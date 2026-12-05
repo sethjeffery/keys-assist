@@ -1,0 +1,17 @@
+PadPlayer
+Copyright (C) 2026 Seth Jeffery
+
+PadPlayer code is licensed under the GNU Affero General Public License version 3
+(AGPL-3.0-only). See LICENSE.
+
+This program includes JUCE 8.0.12 (Raw Material Software Limited), used under
+its AGPLv3 licensing option. Exact JUCE source commit:
+29396c22c93392d6738e021b83196283d6e4d850
+
+Corresponding source, including the pinned JUCE dependency and build instructions,
+is provided as a source ZIP alongside the binary in the same GitHub release:
+https://github.com/sethjeffery/pad-player/releases/tag/v0.3.1
+
+Third-party notices are preserved in LICENSES and in the JUCE source tree.
+The separate Soaking Pads audio download is not covered by PadPlayer's code
+licence; rights in those recordings remain with their respective owners.

@@ -1,0 +1,494 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Seth Jeffery
+
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+
+static void check(bool ok, const char* message) {
+    if (!ok) throw std::runtime_error(message);
+}
+static void waitForLoad(PadPlayerProcessor& p, int key, int attempts = 500) {
+    for (int i = 0; i < attempts; ++i) {
+        if (p.getLoadStatus(key) != "Loading...") return;
+        juce::Thread::sleep(10);
+    }
+    throw std::runtime_error("loader timeout");
+}
+int main(int argc, char** argv) {
+    juce::ScopedJuceInitialiser_GUI init;
+    try {
+        auto file = juce::File("/private/tmp")
+            .getNonexistentChildFile("pad-test", ".wav");
+        struct Cleanup { juce::File file; ~Cleanup() { file.deleteFile(); } } cleanup {file};
+        juce::WavAudioFormat format;
+        std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+        check(stream != nullptr, "temporary output stream");
+        auto writer = format.createWriterFor(stream, juce::AudioFormatWriterOptions{}
+            .withSampleRate(24000).withNumChannels(1).withBitsPerSample(16));
+        check(writer != nullptr, "WAV writer");
+        juce::AudioBuffer<float> fixture(1, 2400);
+        for (int i = 0; i < fixture.getNumSamples(); ++i) fixture.setSample(0, i, 0.5f);
+        check(writer->writeFromAudioSampleBuffer(fixture, 0, fixture.getNumSamples()), "WAV write");
+        writer.reset();
+        PadPlayerProcessor p;
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+            check(editor != nullptr && editor->getNumChildComponents() == 20, "editor controls missing");
+            editor->setSize(900, 400);
+            editor->setSize(760, 310);
+            for (int i = 0; i < editor->getNumChildComponents(); ++i)
+                check(!editor->getChildComponent(i)->getBounds().isEmpty(), "editor control has no bounds");
+            bool hasAssign = false;
+            for (int i = 0; i < editor->getNumChildComponents(); ++i)
+                if (auto* button = dynamic_cast<juce::TextButton*>(editor->getChildComponent(i)))
+                    hasAssign |= button->getButtonText() == "Assign audio";
+            check(hasAssign, "file assignment button missing");
+        }
+        check(!p.loadFile(-1, file), "invalid key accepted");
+        for (int k = 0; k < 12; ++k) { p.loadFile(k, file); waitForLoad(p, k); }
+        check(p.getLoadStatus(0).startsWith("Ready"), "decode failed");
+        p.prepareToPlay(48000, 128);
+        juce::AudioBuffer<float> audio(2, 128);
+        juce::MidiBuffer midi;
+        p.parameters.getParameter("fade")->setValueNotifyingHost(0);
+        p.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
+        p.setPlaying(true);
+        midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100), 64);
+        p.processBlock(audio, midi);
+        check(audio.getSample(0, 127) > 0, "no audio after MIDI");
+        {
+            PadPlayerProcessor timing;
+            timing.loadFile(4, file); waitForLoad(timing, 4);
+            timing.prepareToPlay(48000, 128);
+            timing.parameters.getParameter("fade")->setValueNotifyingHost(0);
+            timing.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
+            timing.setPlaying(true); // Default C is unassigned; E must wait for its MIDI offset.
+            juce::AudioBuffer<float> timedAudio(2, 128);
+            juce::MidiBuffer timedMidi;
+            timedMidi.addEvent(juce::MidiMessage::noteOn(1, 64, (juce::uint8) 100), 64);
+            timing.processBlock(timedAudio, timedMidi);
+            for (int i = 0; i < 64; ++i) check(timedAudio.getSample(0, i) == 0, "MIDI offset ignored");
+            check(timedAudio.getSample(0, 127) > 0, "no audio at MIDI offset");
+            timing.releaseResources();
+        }
+        float previous = audio.getSample(0, 127);
+        for (int block = 0; block < 2500; ++block) {
+            if (block % 7 == 0) midi.addEvent(juce::MidiMessage::noteOn(1, 60 + (block / 7) % 12, (juce::uint8) 100), 17);
+            p.processBlock(audio, midi);
+            for (int i = 0; i < 128; ++i) {
+                const float value = audio.getSample(0, i);
+                check(std::isfinite(value) && std::abs(value) <= 1.0f, "nonfinite/clipped output");
+                check(std::abs(value - previous) < 0.02f, "rapid switch discontinuity");
+                check(std::abs(value - audio.getSample(1, i)) < 0.00001f, "mono not duplicated");
+                previous = value;
+            }
+        }
+        juce::MemoryBlock state;
+        p.getStateInformation(state);
+        PadPlayerProcessor restored;
+        restored.setStateInformation(state.getData(), (int) state.getSize());
+        waitForLoad(restored, 11);
+        check(!restored.isPlaying(), "restore auto-starts audio");
+        check(restored.getFileName(0) == file.getFileName(), "path not restored");
+        p.requestKey(0);
+        for (int i = 0; i < 300; ++i) p.processBlock(audio, midi);
+        const float sounding = audio.getSample(0, 127);
+        p.loadFile(0, file.getSiblingFile("missing-pad-test.wav")); waitForLoad(p, 0);
+        check(p.getLoadStatus(0).startsWith("Missing"), "missing file not reported");
+        for (int i = 0; i < 20; ++i) p.processBlock(audio, midi);
+        check(std::abs(audio.getSample(0, 127) - sounding) < 0.00001f, "import interrupted sounding bank");
+        p.setPlaying(false);
+        for (int i = 0; i < 100; ++i) p.processBlock(audio, midi);
+        check(audio.getMagnitude(0, 128) == 0, "fade out not silent");
+        p.processBlock(audio, midi);
+        p.setPlaying(true);
+        for (int i = 0; i < 100; ++i) p.processBlock(audio, midi);
+        check(audio.getMagnitude(0, 128) == 0, "staged missing assignment not applied");
+        p.requestKey(1);
+        for (int i = 0; i < 300; ++i) p.processBlock(audio, midi);
+        midi.addEvent(juce::MidiMessage::allSoundOff(1), 64);
+        p.processBlock(audio, midi);
+        check(audio.getSample(0, 63) > 0, "panic stopped before MIDI offset");
+        for (int i = 64; i < 128; ++i) check(audio.getSample(0, i) == 0, "panic not immediate");
+        p.prepareToPlay(96000, 1024);
+        audio.setSize(2, 2048);
+        p.processBlock(audio, midi);
+        p.releaseResources();
+        {
+            PadPlayerProcessor live;
+            live.loadFile(0, file); waitForLoad(live, 0);
+            live.prepareToPlay(48000, 128);
+            live.parameters.getParameter("fade")->setValueNotifyingHost(0);
+            live.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
+            live.requestKey(0); live.setPlaying(true);
+            audio.setSize(2, 128);
+            for (int i = 0; i < 500; ++i) live.processBlock(audio, midi);
+            check(live.getPadGainForTesting(0) > 0.79f, "C meter didn't show playback");
+            live.requestKey(4);
+            live.processBlock(audio, midi);
+            check(live.getPadGainForTesting(0) > 0.79f && live.getPadGainForTesting(4) == 0, "selecting empty E interrupted C");
+            live.loadFile(4, file); waitForLoad(live, 4);
+            for (int i = 0; i < 94; ++i) live.processBlock(audio, midi);
+            check(live.isPlaying(), "live assignment stopped playback");
+            check(live.getPadGainForTesting(0) > 0.4f && live.getPadGainForTesting(0) < 0.7f
+                  && live.getPadGainForTesting(4) > 0.4f && live.getPadGainForTesting(4) < 0.7f,
+                  "loading selected E didn't crossfade automatically from C");
+            {
+                std::unique_ptr<juce::AudioProcessorEditor> editor(live.createEditor());
+                const auto* c = dynamic_cast<PadButton*>(editor->getChildComponent(0));
+                auto* e = dynamic_cast<PadButton*>(editor->getChildComponent(4));
+                if (e) e->onClick();
+                check(c && e && std::abs(c->getPlaybackLevel() - live.getPadLevel(0)) < 0.001f
+                      && std::abs(e->getPlaybackLevel() - live.getPadLevel(4)) < 0.001f,
+                      "pad buttons didn't receive live levels");
+                const auto* assignment = dynamic_cast<FileButton*>(editor->findChildWithID("assignAudio"));
+                const auto* unused = dynamic_cast<PadButton*>(editor->getChildComponent(5));
+                check(assignment && assignment->getButtonText() == file.getFileName(), "assignment button didn't show filename");
+                check(c->hasAssignment() && e->hasAssignment() && unused && !unused->hasAssignment(), "unassigned pad styling state incorrect");
+                auto image = editor->createComponentSnapshot(editor->getLocalBounds());
+                juce::FileOutputStream png(juce::File("/private/tmp/padplayer-editor-preview.png"));
+                check(png.openedOk() && png.setPosition(0) && png.truncate().wasOk() && juce::PNGImageFormat().writeImageToStream(image, png), "editor preview failed");
+            }
+            for (int i = 0; i < 75; ++i) live.processBlock(audio, midi);
+            check(live.getPadGainForTesting(0) < 0.05f && live.getPadGainForTesting(0) > 0,
+                  "outgoing fade didn't taper near silence");
+            for (int i = 0; i < 30; ++i) live.processBlock(audio, midi);
+            check(live.getPadGainForTesting(0) == 0 && live.getPadGainForTesting(4) > 0.79f, "crossfade didn't finish cleanly");
+            live.requestKey(0);
+            for (int i = 0; i < 200; ++i) live.processBlock(audio, midi);
+            live.requestKey(4);
+            for (int i = 0; i < 200; ++i) live.processBlock(audio, midi);
+            check(live.getPadGainForTesting(0) == 0 && live.getPadGainForTesting(4) > 0.79f, "loaded E couldn't be reselected");
+            for (int assignment = 0; assignment < 24; ++assignment) {
+                live.loadFile(7, file);
+                int retry = 0;
+                do {
+                    live.processBlock(audio, midi);
+                    check(live.getPadGainForTesting(4) > 0.79f && live.getPadGainForTesting(7) == 0,
+                          "background assignment stole selection or interrupted E");
+                    juce::Thread::sleep(1);
+                } while (live.getLoadStatus(7) == "Loading..." && ++retry < 500);
+                check(retry < 500, "live assignment stress timeout");
+            }
+            live.processBlock(audio, midi);
+            live.setPlaying(false);
+            audio.setSize(2, 1);
+            float previousLevel = live.getPadGainForTesting(4);
+            float largestStep = 0;
+            for (int i = 0; i < 4800; ++i) {
+                live.processBlock(audio, midi);
+                const auto level = live.getPadGainForTesting(4);
+                check(level <= previousLevel && level >= 0, "master fade not monotonic");
+                largestStep = juce::jmax(largestStep, previousLevel - level);
+                if (i == 4319) check(level < 0.025f && level > 0, "master fade didn't taper toward silence");
+                previousLevel = level;
+            }
+            live.processBlock(audio, midi);
+            check(live.getPadGainForTesting(4) == 0 && largestStep < 0.0003f, "master fade ended abruptly or remained audible");
+            live.releaseResources();
+            check(live.getPadGainForTesting(0) == 0 && live.getPadGainForTesting(4) == 0, "meters weren't cleared on release");
+            audio.setSize(2, 128);
+            std::cout << "PASS: live C-to-empty-E assignment, reselection, curved fades, pad level rendering\n";
+        }
+        {
+            auto meterFile = juce::File("/private/tmp").getNonexistentChildFile("pad-meter-test", ".wav");
+            Cleanup meterCleanup {meterFile};
+            std::unique_ptr<juce::OutputStream> meterOutput = meterFile.createOutputStream();
+            auto meterWriter = format.createWriterFor(meterOutput, juce::AudioFormatWriterOptions{}
+                .withSampleRate(48000).withNumChannels(2).withBitsPerSample(16));
+            check(meterWriter != nullptr, "meter fixture writer");
+            juce::AudioBuffer<float> signal(2, 48000);
+            signal.clear();
+            for (int i = 9600; i < 19200; ++i) {
+                signal.setSample(0, i, 0.1f); signal.setSample(1, i, 0.05f);
+            }
+            for (int i = 19200; i < 28800; ++i) {
+                signal.setSample(0, i, 0.2f); signal.setSample(1, i, 0.8f);
+            }
+            check(meterWriter->writeFromAudioSampleBuffer(signal, 0, 48000), "meter fixture write");
+            meterWriter.reset();
+            PadPlayerProcessor meter;
+            meter.loadFile(0, meterFile); waitForLoad(meter, 0);
+            meter.prepareToPlay(48000, 480);
+            meter.parameters.getParameter("fade")->setValueNotifyingHost(0);
+            meter.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
+            meter.requestKey(0); meter.setPlaying(true);
+            audio.setSize(2, 480);
+            for (int i = 0; i < 100; ++i) meter.processBlock(audio, midi);
+            for (int i = 0; i < 40; ++i) meter.processBlock(audio, midi);
+            const float quiet = meter.getPadLevel(0);
+            check(std::abs(quiet - audio.getMagnitude(0, 480)) < 0.00001f, "meter doesn't match quiet output audio");
+            for (int i = 0; i < 20; ++i) meter.processBlock(audio, midi);
+            const float loud = meter.getPadLevel(0);
+            check(loud > quiet * 7.9f && loud < quiet * 8.1f, "meter doesn't follow recording dynamics");
+            check(std::abs(loud - audio.getMagnitude(0, 480)) < 0.00001f, "meter missed the louder right channel");
+            for (int i = 0; i < 40; ++i) meter.processBlock(audio, midi);
+            check(meter.getPadLevel(0) < loud * 0.03f, "meter didn't decay during recorded silence");
+            meter.parameters.getParameter("volume")->setValueNotifyingHost(0);
+            for (int i = 0; i < 60; ++i) meter.processBlock(audio, midi);
+            check(meter.getPadLevel(0) == 0 && audio.getMagnitude(0, 480) == 0, "muted pad still shows audio");
+            check(meter.getPadLevel(1) == 0, "silent pad meter responds to another pad");
+            meter.releaseResources();
+            audio.setSize(2, 128);
+            std::cout << "PASS: audio meters follow quiet/loud stereo content, recorded silence, volume and mute\n";
+        }
+        {
+            PadPlayerProcessor controlled;
+            check(controlled.getParameters().size() == 16, "host controls not exposed");
+            for (int k : {0, 4, 9}) { controlled.loadFile(k, file); waitForLoad(controlled, k); }
+            controlled.prepareToPlay(48000, 128);
+            controlled.parameters.getParameter("fade")->setValueNotifyingHost(0);
+            controlled.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
+            const auto hostPad = [&controlled](int key, bool on) {
+                controlled.parameters.getParameter(PadPlayerProcessor::getPadParameterID(key))->setValueNotifyingHost(on ? 1.0f : 0.0f);
+            };
+            const auto checkFeedback = [&controlled](int selected, bool running) {
+                controlled.syncControllerParametersForTesting();
+                for (int k = 0; k < 12; ++k)
+                    check((controlled.parameters.getParameter(PadPlayerProcessor::getPadParameterID(k))->getValue() > 0.5f) == (k == selected),
+                          "controller pad feedback isn't one-hot");
+                check((controlled.parameters.getParameter("play")->getValue() > 0.5f) == running, "transport feedback wrong");
+            };
+            audio.setSize(2, 128);
+            controlled.parameters.getParameter("play")->setValueNotifyingHost(1);
+            hostPad(4, true);
+            for (int i = 0; i < 250; ++i) controlled.processBlock(audio, midi);
+            check(controlled.getSelectedKey() == 4 && controlled.getPadGainForTesting(4) > 0.79f,
+                  "host pad control didn't select E");
+            checkFeedback(4, true);
+            hostPad(4, false);
+            controlled.processBlock(audio, midi);
+            check(controlled.getSelectedKey() == 4, "controller button release deselected E");
+            checkFeedback(4, true);
+            controlled.requestKey(0);
+            for (int i = 0; i < 250; ++i) controlled.processBlock(audio, midi);
+            checkFeedback(0, true);
+            midi.addEvent(juce::MidiMessage::noteOn(1, 69, (juce::uint8) 100), 64);
+            controlled.processBlock(audio, midi);
+            for (int i = 0; i < 250; ++i) controlled.processBlock(audio, midi);
+            check(controlled.getSelectedKey() == 9 && controlled.getPadGainForTesting(9) > 0.79f, "MIDI selection not reflected");
+            checkFeedback(9, true);
+            {
+                std::unique_ptr<juce::AudioProcessorEditor> editor(controlled.createEditor());
+                const auto* selected = dynamic_cast<PadButton*>(editor->getChildComponent(9));
+                const auto* assignment = dynamic_cast<FileButton*>(editor->findChildWithID("assignAudio"));
+                auto* transport = dynamic_cast<PlaybackButton*>(editor->findChildWithID("playStop"));
+                check(selected && selected->isSelected() && assignment && assignment->getButtonText() == file.getFileName(),
+                      "editor didn't follow controller/MIDI selection");
+                check(transport && transport->getToggleState(), "play icon didn't reflect transport state");
+                transport->setToggleState(false, juce::dontSendNotification); transport->onClick();
+                check(!controlled.isPlaying() && !transport->getToggleState(), "stop icon didn't switch playback off");
+                transport->setToggleState(true, juce::dontSendNotification); transport->onClick();
+                check(controlled.isPlaying() && transport->getToggleState(), "play icon didn't switch playback on");
+            }
+            controlled.parameters.getParameter("play")->setValueNotifyingHost(0);
+            for (int i = 0; i < 100; ++i) controlled.processBlock(audio, midi);
+            check(!controlled.isPlaying() && audio.getMagnitude(0, 128) == 0, "host stop didn't fade out");
+            checkFeedback(9, false);
+            controlled.setPlaying(true);
+            for (int i = 0; i < 100; ++i) controlled.processBlock(audio, midi);
+            checkFeedback(9, true);
+            juce::MemoryBlock controllerState;
+            controlled.getStateInformation(controllerState);
+            PadPlayerProcessor recalled;
+            recalled.setStateInformation(controllerState.getData(), (int) controllerState.getSize());
+            check(!recalled.isPlaying() && recalled.parameters.getParameter("play")->getValue() == 0,
+                  "controller state recall started playback");
+            check(recalled.getSelectedKey() == 9 && recalled.parameters.getParameter("pad_a")->getValue() == 1,
+                  "selected key/controller status not restored");
+            auto legacyValues = controlled.parameters.copyState();
+            for (int i = legacyValues.getNumChildren() - 1; i >= 0; --i) {
+                const auto id = legacyValues.getChild(i).getProperty("id").toString();
+                if (id == "play" || id.startsWith("pad_")) legacyValues.removeChild(i, nullptr);
+            }
+            legacyValues.getChildWithProperty("id", "volume").setProperty("value", 0.42f, nullptr);
+            juce::XmlElement legacy("PadPlayer");
+            legacy.setAttribute("playing", true);
+            legacy.setAttribute("file0", file.getFullPathName());
+            legacy.addChildElement(legacyValues.createXml().release());
+            juce::MemoryBlock legacyState;
+            juce::AudioProcessor::copyXmlToBinary(legacy, legacyState);
+            recalled.setStateInformation(legacyState.getData(), (int) legacyState.getSize());
+            check(!recalled.isPlaying() && recalled.getSelectedKey() == 0
+                  && recalled.parameters.getParameter("pad_c")->getValue() == 1
+                  && std::abs(recalled.parameters.getRawParameterValue("volume")->load() - 0.42f) < 0.00001f,
+                  "legacy concert state not compatible");
+            midi.addEvent(juce::MidiMessage::allSoundOff(1), 64);
+            controlled.processBlock(audio, midi);
+            check(!controlled.isPlaying(), "controller panic didn't stop immediately");
+            controlled.setPlaying(true);
+            check(controlled.isPlaying(), "UI couldn't restart immediately after panic");
+            midi.addEvent(juce::MidiMessage::allSoundOff(1), 0);
+            controlled.processBlock(audio, midi);
+            checkFeedback(9, false);
+            controlled.releaseResources();
+            std::cout << "PASS: host pad selection, one-hot feedback, button release, UI/MIDI sync, transport, panic and safe recall\n";
+        }
+        // Exercise paging, loop interpolation, worker stalls and idle handle cleanup.
+        auto diskFile = juce::File("/private/tmp").getNonexistentChildFile("pad-stream-test", ".wav");
+        Cleanup diskCleanup {diskFile};
+        std::unique_ptr<juce::OutputStream> diskOutput = diskFile.createOutputStream();
+        auto diskWriter = format.createWriterFor(diskOutput, juce::AudioFormatWriterOptions{}
+            .withSampleRate(48000).withNumChannels(2).withBitsPerSample(16));
+        check(diskWriter != nullptr, "stream fixture writer");
+        juce::AudioBuffer<float> diskFixture(2, 400003);
+        for (int i = 0; i < diskFixture.getNumSamples(); ++i) {
+            diskFixture.setSample(0, i, 0.4f * std::sin((float) i * 0.01f));
+            diskFixture.setSample(1, i, 0.3f * std::cos((float) i * 0.02f));
+        }
+        check(diskWriter->writeFromAudioSampleBuffer(diskFixture, 0, diskFixture.getNumSamples()), "stream fixture write");
+        diskWriter.reset();
+        juce::AudioFormatManager diskFormats;
+        diskFormats.registerBasicFormats();
+        PadStream diskStream(diskFile, std::unique_ptr<juce::AudioFormatReader>(diskFormats.createReaderFor(diskFile)));
+        check(diskStream.getBufferBytes() < 3 * 1024 * 1024, "stream memory isn't bounded");
+        for (const juce::int64 position : {0LL, 131071LL, 131072LL, 200000LL, 399999LL, 400002LL, 150000LL}) {
+            diskStream.setDemand(position);
+            float frame[2] {};
+            bool ready = false;
+            for (int retry = 0; retry < 500 && !ready; ++retry) {
+                ready = diskStream.readFrame(position, 0.5f, frame);
+                if (!ready) juce::Thread::sleep(2);
+            }
+            check(ready, "stream page didn't become available");
+            for (int ch = 0; ch < 2; ++ch) {
+                const int next = ((int) position + 1) % diskFixture.getNumSamples();
+                const float expected = 0.5f * (diskFixture.getSample(ch, (int) position) + diskFixture.getSample(ch, next));
+                check(std::abs(frame[ch] - expected) < 0.0001f, "page or loop interpolation incorrect");
+            }
+        }
+        diskStream.pauseWorker(true);
+        juce::Thread::sleep(30);
+        float stalled[2] {};
+        check(!diskStream.readFrame(300000, 0, stalled), "stall fixture page was unexpectedly cached");
+        diskStream.setDemand(300000);
+        diskStream.pauseWorker(false);
+        bool recovered = false;
+        for (int retry = 0; retry < 500 && !recovered; ++retry) {
+            recovered = diskStream.readFrame(300000, 0, stalled);
+            if (!recovered) juce::Thread::sleep(2);
+        }
+        check(recovered, "disk stall didn't recover");
+        diskStream.setDemand(-1);
+        for (int retry = 0; retry < 500 && diskStream.isReaderOpen(); ++retry) juce::Thread::sleep(2);
+        check(!diskStream.isReaderOpen(), "idle decoder wasn't released");
+        check(!diskStream.hasReadError(), "stream reported a decode error");
+        diskStream.setDemand(250000);
+        bool reopened = false;
+        for (int retry = 0; retry < 500 && !reopened; ++retry) {
+            reopened = diskStream.readFrame(250000, 0, stalled);
+            if (!reopened) juce::Thread::sleep(2);
+        }
+        check(reopened && diskStream.isReaderOpen(), "idle stream didn't reopen on demand");
+        diskStream.setDemand(-1);
+        {
+            PadPlayerProcessor stalledPlayer;
+            stalledPlayer.loadFile(0, diskFile); waitForLoad(stalledPlayer, 0);
+            stalledPlayer.prepareToPlay(48000, 128);
+            stalledPlayer.pauseStreamsForTesting(true);
+            juce::Thread::sleep(30);
+            stalledPlayer.parameters.getParameter("fade")->setValueNotifyingHost(0);
+            stalledPlayer.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
+            stalledPlayer.requestKey(0); stalledPlayer.setPlaying(true);
+            audio.setSize(2, 128);
+            float last = 0;
+            for (int block = 0; block < 1200; ++block) {
+                stalledPlayer.processBlock(audio, midi);
+                for (int i = 0; i < audio.getNumSamples(); ++i) {
+                    const auto value = audio.getSample(0, i);
+                    check(std::isfinite(value) && std::abs(value - last) < 0.02f, "underrun caused a discontinuity");
+                    last = value;
+                }
+            }
+            check(stalledPlayer.getUnderrunCount() == 1, "underrun not counted once per stall");
+            check(audio.getMagnitude(0, 128) == 0, "stalled voice didn't fade to silence");
+            stalledPlayer.pauseStreamsForTesting(false);
+            juce::Thread::sleep(40);
+            float recoveredPeak = 0;
+            for (int block = 0; block < 100; ++block) {
+                stalledPlayer.processBlock(audio, midi);
+                recoveredPeak = juce::jmax(recoveredPeak, audio.getMagnitude(0, 128));
+                juce::Thread::sleep(1);
+            }
+            check(recoveredPeak > 0.001f, "voice didn't recover after disk stall");
+            stalledPlayer.releaseResources();
+        }
+        {
+            auto hugeFile = juce::File("/private/tmp").getNonexistentChildFile("pad-huge-test", ".wav");
+            Cleanup hugeCleanup {hugeFile};
+            constexpr int hugeFrames = 70000000;
+            auto out = hugeFile.createOutputStream();
+            check(out != nullptr, "huge-file fixture stream");
+            check(out->write("RIFF", 4) && out->writeInt(36 + hugeFrames * 2)
+                  && out->write("WAVEfmt ", 8) && out->writeInt(16)
+                  && out->writeShort(1) && out->writeShort(1) && out->writeInt(44100)
+                  && out->writeInt(88200) && out->writeShort(2) && out->writeShort(16)
+                  && out->write("data", 4) && out->writeInt(hugeFrames * 2)
+                  && out->setPosition(44 + (juce::int64) hugeFrames * 2 - 1) && out->writeByte(0),
+                  "huge sparse WAV fixture write");
+            out.reset();
+            PadPlayerProcessor hugePad;
+            hugePad.loadFile(0, hugeFile); waitForLoad(hugePad, 0);
+            check(hugePad.getLoadStatus(0).startsWith("Ready"), "old decoded-size limit still applies");
+            hugePad.prepareToPlay(48000, 128);
+            check(hugePad.getStreamBufferBytesForTesting() < 3 * 1024 * 1024, "huge recording allocated whole-file memory");
+            hugePad.releaseResources();
+        }
+        if (argc == 2) {
+            PadPlayerProcessor longPad;
+            for (int k = 0; k < 12; ++k) {
+                longPad.loadFile(k, juce::File(argv[1])); waitForLoad(longPad, k, 12000);
+                check(longPad.getLoadStatus(k).startsWith("Ready"), "long audio bank import failed");
+            }
+            std::cout << "Real-file import: " << longPad.getLoadStatus(0) << '\n';
+            check(longPad.getLoadStatus(0).startsWith("Ready"), "long audio import failed");
+            longPad.prepareToPlay(48000, 128);
+            longPad.parameters.getParameter("fade")->setValueNotifyingHost(0);
+            check(longPad.getStreamBufferBytesForTesting() < 25 * 1024 * 1024, "long-file bank exceeds buffer budget");
+            std::cout << "12-pad audio buffers: " << longPad.getStreamBufferBytesForTesting() << " bytes\n";
+            longPad.parameters.getParameter("crossfade")->setValueNotifyingHost(1);
+            longPad.requestKey(0);
+            longPad.setPlaying(true);
+            float peak = 0;
+            audio.setSize(2, 128);
+            for (int block = 0; block < 2000; ++block) {
+                if (block < 12) midi.addEvent(juce::MidiMessage::noteOn(1, 60 + block, (juce::uint8) 100), 0);
+                longPad.processBlock(audio, midi);
+                const float magnitude = audio.getMagnitude(0, audio.getNumSamples());
+                check(std::isfinite(magnitude) && magnitude <= 1, "invalid long-pad output");
+                peak = juce::jmax(peak, magnitude);
+                juce::Thread::sleep(3);
+            }
+            check(peak > 0.00001f, "long pad produced no audio");
+            check(longPad.getUnderrunCount() == 0, "long MP3 streaming underrun");
+            std::cout << "12-voice MP3 streaming underruns: " << longPad.getUnderrunCount() << '\n';
+            longPad.releaseResources();
+            const juce::File sourceFile(argv[1]);
+            auto reference = std::unique_ptr<juce::AudioFormatReader>(diskFormats.createReaderFor(sourceFile));
+            PadStream seekStream(sourceFile, std::unique_ptr<juce::AudioFormatReader>(diskFormats.createReaderFor(sourceFile)));
+            for (const auto location : {seekStream.getLength() / 2, seekStream.getLength() - 1}) {
+                seekStream.setDemand(location);
+                float actual[2] {};
+                bool available = false;
+                for (int retry = 0; retry < 5000 && !available; ++retry) {
+                    available = seekStream.readFrame(location, 0.5f, actual);
+                    if (!available) juce::Thread::sleep(2);
+                }
+                check(available, "MP3 middle/end seek timed out");
+                juce::AudioBuffer<float> expected(2, 2);
+                check(reference->read(&expected, 0, 1, location, true, true), "MP3 reference frame failed");
+                check(reference->read(&expected, 1, 1, (location + 1) % seekStream.getLength(), true, true), "MP3 loop reference failed");
+                for (int ch = 0; ch < 2; ++ch)
+                    check(std::abs(actual[ch] - 0.5f * (expected.getSample(ch, 0) + expected.getSample(ch, 1))) < 0.0001f,
+                          "MP3 seek/loop sample mismatch");
+            }
+            seekStream.setDemand(-1);
+            std::cout << "PASS: real MP3 seeks and loop-boundary interpolation\n";
+        }
+        std::cout << "PASS: editor lifecycle and controls, decoding, resampling, mono, MIDI offsets, rapid transitions, headroom, stop, restore, missing files, sample-rate/block changes\n";
+        return 0;
+    } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
+}
