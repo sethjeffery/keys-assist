@@ -10,6 +10,8 @@ public:
 private:
     PadPlayerV2Processor& padProcessor;
     struct FlatLook : juce::LookAndFeel_V4 {
+        juce::Label* createSliderTextBox(juce::Slider&) override;
+        void drawLinearSlider(juce::Graphics&,int,int,int,int,float,float,float,juce::Slider::SliderStyle,juce::Slider&) override;
         void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
         void drawButtonBackground(juce::Graphics&,juce::Button&,const juce::Colour&,bool,bool) override;
         void drawTabButton(juce::TabBarButton&,juce::Graphics&,bool,bool) override;

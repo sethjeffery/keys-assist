@@ -4,6 +4,25 @@ namespace {
 constexpr float dialStart=juce::MathConstants<float>::pi*1.25f;
 constexpr float dialEnd=juce::MathConstants<float>::pi*2.75f;
 }
+juce::Label* PadPlayerV2Editor::FlatLook::createSliderTextBox(juce::Slider& slider) {
+    auto* label=juce::LookAndFeel_V4::createSliderTextBox(slider);
+    if (slider.getProperties().contains("ccReadout")) label->setFont(juce::FontOptions(12.f));
+    return label;
+}
+void PadPlayerV2Editor::FlatLook::drawLinearSlider(juce::Graphics& g,int x,int y,int width,int height,
+        float position,float minimum,float maximum,juce::Slider::SliderStyle style,juce::Slider& slider) {
+    if (!slider.getProperties().contains("ccReadout")) {
+        juce::LookAndFeel_V4::drawLinearSlider(g,x,y,width,height,position,minimum,maximum,style,slider);
+        return;
+    }
+    const float centre=(float)x+(float)width*.5f;
+    g.setColour(juce::Colour(0xff43525c));
+    g.fillRoundedRectangle(centre-2,(float)y,4,(float)height,2);
+    const auto colour=slider.findColour(juce::Slider::thumbColourId);
+    g.setColour(colour);
+    g.fillRoundedRectangle(centre-2,position,4,std::max(4.f,(float)(y+height)-position),2);
+    g.fillEllipse(centre-3,position-3,6,6);
+}
 void PadPlayerV2Editor::FlatLook::drawButtonText(juce::Graphics& g,juce::TextButton& button,bool hover,bool down) {
     if (!button.getProperties().contains("octaveLabel")) {
         juce::LookAndFeel_V4::drawButtonText(g,button,hover,down);
@@ -129,6 +148,7 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
         enabled.setButtonText("Modulator "+juce::String((int)slot+1));
         lfoPanel.addAndMakeVisible(enabled);
         auto& readout=lfoReadout[slot];
+        readout.getProperties().set("ccReadout",true);
         readout.setTitle("Modulator "+juce::String((int)slot+1)+" current CC value (read only)");
         readout.setSliderStyle(juce::Slider::LinearVertical);
         readout.setRange(0,127,1);
@@ -344,7 +364,7 @@ void PadPlayerV2Editor::resized() {
     for (size_t slot=0;slot<lfoRanges.size();++slot) {
         const int y=39+(int)slot*88;
         lfoEnabled[slot].setBounds(8,y+25,122,30);
-        lfoReadout[slot].setBounds(676,y,64,80);
+        lfoReadout[slot].setBounds(676,y-4,64,80);
         lfoCC[slot].setBounds(153,y+20,58,36);
         for (size_t i=0;i<lfoRanges[slot].size();++i)
             lfoRanges[slot][i].setBounds(258+(int)i*132,y,112,80);
