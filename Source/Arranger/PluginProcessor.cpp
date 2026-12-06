@@ -1,11 +1,71 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-ArrangerProcessor::ArrangerProcessor():AudioProcessor(BusesProperties()) {
+namespace {
+const char* controlIds[]={"channel","transpose","offset","transition","clock","tempo","run","passNotes","passCC"};
+class SectionParameter final : public juce::AudioProcessorParameterWithID {
+public:
+    SectionParameter(ArrangerProcessor& p,int slot,bool feedback)
+        :AudioProcessorParameterWithID({"section"+juce::String(slot+1)+(feedback?"Active":"Select"),1},
+            "Section "+juce::String(slot+1)+(feedback?" Active":" Select"),
+            juce::AudioProcessorParameterWithIDAttributes{}.withMeta(!feedback)
+                .withCategory(feedback?otherMeter:genericParameter)),processor(p),section(slot),active(feedback) {}
+    float getValue() const override {
+        if(!(processor.enabledSections.load() & (1u<<section)))return 0;
+        if(active)return processor.running.load() && processor.playing.load()==section ? 1.f:0.f;
+        int queued=processor.queued.load();return (queued>=0?queued:processor.playing.load())==section ? 1.f:0.f;
+    }
+    void setValue(float value) override {
+        if(!active && value>=.5f && (processor.enabledSections.load() & (1u<<section)))processor.request(section);
+    }
+    float getDefaultValue() const override { return 0; }
+    int getNumSteps() const override { return 2; }
+    bool isDiscrete() const override { return true; }
+    bool isBoolean() const override { return true; }
+    juce::String getText(float value,int) const override { return value>=.5f?"On":"Off"; }
+    float getValueForText(const juce::String& text) const override { return text.equalsIgnoreCase("On") || text.getFloatValue()>=.5f ? 1.f:0.f; }
+private:
+    ArrangerProcessor& processor;int section;bool active;
+};
+}
+juce::AudioProcessorValueTreeState::ParameterLayout ArrangerProcessor::createParameters() {
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+    auto integer=[&](const char* id,const char* name,int lo,int hi,int value){layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{id,1},name,lo,hi,value));};
+    integer("channel","Output MIDI Channel",1,16,1);integer("transpose","Transpose",-12,12,0);
+    layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"offset",1},"Offset",juce::NormalisableRange<float>{-300,300,1},0,juce::AudioParameterFloatAttributes{}.withLabel("ms")));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"transition",1},"Transition",juce::StringArray{"Live: early / next bar","Immediate","Next beat","Next bar"},0));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"clock",1},"Clock",juce::StringArray{"Host transport","Manual"},0));
+    integer("tempo","Manual BPM",20,300,120);
+    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"run",1},"Manual Run",false));
+    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"passNotes",1},"Pass Notes",true));
+    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"passCC",1},"Pass CC",true));
+    return layout;
+}
+void ArrangerProcessor::readParameters(arranger::Song& s) const {
+    s.channel=(int)controlValues[0]->load();s.transpose=(int)controlValues[1]->load();
+    s.offsetMs=controlValues[2]->load();s.transition=(int)controlValues[3]->load();
+    s.manual=controlValues[4]->load()>=.5f;s.tempo=controlValues[5]->load();
+    s.run=controlValues[6]->load()>=.5f;s.passNotes=controlValues[7]->load()>=.5f;s.passCC=controlValues[8]->load()>=.5f;
+}
+void ArrangerProcessor::writeParameters(const arranger::Song& s) {
+    const float values[]={(float)s.channel,(float)s.transpose,(float)s.offsetMs,(float)s.transition,s.manual?1.f:0.f,(float)s.tempo,s.run?1.f:0.f,s.passNotes?1.f:0.f,s.passCC?1.f:0.f};
+    for(size_t i=0;i<std::size(controlIds);++i){auto* p=parameters.getParameter(controlIds[i]);float value=p->convertTo0to1(values[i]);if(!juce::approximatelyEqual(p->getValue(),value))p->setValueNotifyingHost(value);}
+}
+void ArrangerProcessor::timerCallback() {
+    applyMidiLearn();
+    for(size_t i=0;i<sectionParameters.size();++i){auto* p=sectionParameters[i];float value=p->getValue();if(!juce::approximatelyEqual(value,reportedSections[i])){reportedSections[i]=value;p->sendValueChangedMessageToListeners(value);}}
+}
+ArrangerProcessor::~ArrangerProcessor() {
+    stopTimer();for(auto* id:controlIds)parameters.removeParameterListener(id,this);
+}
+ArrangerProcessor::ArrangerProcessor():AudioProcessor(BusesProperties()),parameters(*this,nullptr,"Parameters",createParameters()) {
     arranger::Song initial;
     std::snprintf(initial.name.data(),64,"Untitled song");
     std::snprintf(initial.sections[0].name.data(),48,"Arrangement 1");
     for(auto& s:snapshots) s=initial;
+    for(size_t i=0;i<std::size(controlIds);++i){controlValues[i]=parameters.getRawParameterValue(controlIds[i]);parameters.addParameterListener(controlIds[i],this);}
+    for(int i=0;i<8;++i)for(int feedback=0;feedback<2;++feedback){auto* p=new SectionParameter(*this,i,feedback!=0);addParameter(p);sectionParameters[(size_t)(i*2+feedback)]=p;}
+    reportedSections.fill(-1);
     startTimerHz(30);
 }
 void ArrangerProcessor::applyMidiLearn() {
@@ -22,9 +82,9 @@ arranger::Song ArrangerProcessor::song() const {
 }
 void ArrangerProcessor::copySong(arranger::Song& result,uint64_t* revisionNumber) const {
     const juce::ScopedLock lock(producerLock);
-    result=snapshots[(size_t)published.load()];if(revisionNumber)*revisionNumber=stateRevision.load();
+    result=snapshots[(size_t)published.load()];readParameters(result);if(revisionNumber)*revisionNumber=stateRevision.load();
 }
-void ArrangerProcessor::update(const arranger::Song& incomingSong) {
+void ArrangerProcessor::update(const arranger::Song& incomingSong,bool syncControls) {
     const juce::ScopedLock lock(producerLock);
     int slot=0;while(slot==published.load() || slot==reader.load())++slot;
     // Validate in the unpublished fixed slot instead of copying entire songs on the GUI stack.
@@ -54,6 +114,8 @@ void ArrangerProcessor::update(const arranger::Song& incomingSong) {
         }
         std::sort(section.nodes.begin(),section.nodes.begin()+section.nodeCount,[](auto a,auto b){return a.tick<b.tick;});
     }
+    unsigned enabled=0;for(int i=0;i<s.count;++i)if(s.sections[(size_t)i].enabled)enabled|=1u<<i;
+    enabledSections.store(enabled);if(syncControls)writeParameters(s);else readParameters(s);
     published.store(slot);stateRevision.fetch_add(1);
 }
 void ArrangerProcessor::prepareToPlay(double sampleRate,int block) {
@@ -64,7 +126,8 @@ void ArrangerProcessor::processBlockBypassed(juce::AudioBuffer<float>& a,juce::M
 void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer& midi,bool bypass) {
     juce::ScopedNoDenormals noDenormals; audio.clear();
     int slot; do { slot=published.load(); reader.store(slot); } while(slot!=published.load());
-    const auto& s=snapshots[(size_t)slot];
+    renderSong=snapshots[(size_t)slot];
+    readParameters(renderSong);const auto& s=renderSong;
     double tempo=s.tempo,beat=manualBeat; int num=4,den=4;
     bool play=s.manual && s.run,available=false,meter=false;
     if(!s.manual) if(auto* head=getPlayHead()) if(auto p=head->getPosition()) {

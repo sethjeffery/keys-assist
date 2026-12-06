@@ -39,6 +39,24 @@ int main(int argc,char** argv) {
     AudioComponentDescription desc{'aumi','Arng','PdPl',0,0};
     auto component=AudioComponentRegister(&desc,CFSTR("Seth Jeffery: Arranger"),0x20000,factory);
     AudioUnit unit{}; check(AudioComponentInstanceNew(component,&unit));
+    UInt32 parameterBytes=0;Boolean writable=false;
+    check(AudioUnitGetPropertyInfo(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,&parameterBytes,&writable));
+    std::vector<AudioUnitParameterID> parameters(parameterBytes/sizeof(AudioUnitParameterID));
+    check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,parameters.data(),&parameterBytes));
+    if(parameters.size()!=25)return 7;
+    AudioUnitParameterID selectSecond=0,activeSecond=0,activeFirst=0;int selects=0,actives=0;
+    for(auto id:parameters){
+        AudioUnitParameterInfo info{};UInt32 infoSize=sizeof(info);
+        check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterInfo,kAudioUnitScope_Global,id,&info,&infoSize));
+        char name[128]{};if(info.cfNameString)CFStringGetCString(info.cfNameString,name,sizeof(name),kCFStringEncodingUTF8);
+        if(std::strstr(name," Select")){++selects;if(!(info.flags&kAudioUnitParameterFlag_IsWritable))return 8;}
+        if(std::strstr(name," Active")){++actives;if((info.flags&kAudioUnitParameterFlag_IsWritable) || !(info.flags&kAudioUnitParameterFlag_IsReadable))return 9;}
+        if(std::strcmp(name,"Section 2 Select")==0)selectSecond=id;
+        if(std::strcmp(name,"Section 2 Active")==0)activeSecond=id;
+        if(std::strcmp(name,"Section 1 Active")==0)activeFirst=id;
+        if(info.flags&kAudioUnitParameterFlag_CFNameRelease)CFRelease(info.cfNameString);
+    }
+    if(selects!=8 || actives!=8)return 10;
     CFPropertyListRef state{};UInt32 size=sizeof(state);
     check(AudioUnitGetProperty(unit,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&state,&size));
     auto dictionary=CFDictionaryCreateMutableCopy(nullptr,0,(CFDictionaryRef)state);CFRelease(state);
@@ -57,14 +75,28 @@ int main(int argc,char** argv) {
     check(AudioUnitInitialize(unit));
     float data[2][512]{};
     struct { UInt32 count; AudioBuffer buffers[2]; } storage{2,{{1,sizeof(data[0]),data[0]},{1,sizeof(data[1]),data[1]}}};
+    auto render=[&]{
+        AudioTimeStamp ts{};ts.mSampleTime=hostSample;ts.mFlags=kAudioTimeStampSampleTimeValid;
+        AudioUnitRenderActionFlags flags=0;
+        check(AudioUnitRender(unit,&flags,&ts,0,512,(AudioBufferList*)&storage));
+    };
     for (int i=0;i<8000;++i) {
         hostSample=i*512; hostPlaying=i<7000;
         if(i==7001)check(MusicDeviceMIDIEvent(unit,0x91,75,100,27));
         if(i==7002)check(MusicDeviceMIDIEvent(unit,0x81,75,0,31));
-        AudioTimeStamp ts{}; ts.mSampleTime=hostSample; ts.mFlags=kAudioTimeStampSampleTimeValid;
-        AudioUnitRenderActionFlags flags=0;
-        check(AudioUnitRender(unit,&flags,&ts,0,512,(AudioBufferList*)&storage));
+        render();
     }
+    check(AudioUnitSetParameter(unit,selectSecond,kAudioUnitScope_Global,0,1,0));
+    hostSample+=512;render();
+    AudioUnitParameterValue selected=0,active=0,previous=0;
+    check(AudioUnitGetParameter(unit,selectSecond,kAudioUnitScope_Global,0,&selected));
+    check(AudioUnitGetParameter(unit,activeSecond,kAudioUnitScope_Global,0,&active));
+    if(selected!=1 || active!=0)return 11;
+    hostPlaying=true;hostSample+=512;render();
+    check(AudioUnitGetParameter(unit,activeSecond,kAudioUnitScope_Global,0,&active));
+    check(AudioUnitGetParameter(unit,activeFirst,kAudioUnitScope_Global,0,&previous));
+    if(active!=1 || previous!=0)return 12;
+    std::printf("AU mapping: %zu parameters, %d selection controls, %d read-only active indicators; host selection/feedback passed\n",parameters.size(),selects,actives);
     check(AudioUnitUninitialize(unit)); check(AudioComponentInstanceDispose(unit));
     std::printf("Arranger AU probe: generated note-ons=%d note-offs=%d CC11=%d transport queries=%d stopped MIDI input=%d/%d\n",ons,offs,cc,transportCalls,inputOns,inputOffs);
     return ons>1 && ons==offs && cc>0 && transportCalls>0 && inputOns==1 && inputOffs==1 ? 0:1;

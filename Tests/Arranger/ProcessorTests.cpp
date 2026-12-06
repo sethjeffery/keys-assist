@@ -30,8 +30,33 @@ static void testAudition(){
     f.p.stopAudition();f.midi.clear();f.block();CHECK(f.midi.getNumEvents()==2);auto it=f.midi.begin();CHECK((*it).getMessage().isNoteOff());++it;CHECK((*it).getMessage().isNoteOn() && (*it).getMessage().getVelocity()==100);
     f.h.play=false;f.midi.clear();f.block();f.p.auditionNote(61,70);f.midi.clear();f.block();f.p.releaseResources();f.midi.clear();f.block();CHECK(f.midi.getNumEvents()==1 && (*f.midi.begin()).getMessage().isNoteOff());
 }
+static void testMapping(){
+    Fixture f;CHECK(f.p.getParameters().size()==25);
+    auto find=[&](const char* id)->juce::AudioProcessorParameter*{for(auto* p:f.p.getParameters())if(auto* named=dynamic_cast<juce::AudioProcessorParameterWithID*>(p))if(named->paramID==id)return p;CHECK(false);return nullptr;};
+    auto set=[&](const char* id,float value){auto* p=f.p.parameters.getParameter(id);CHECK(p);p->setValueNotifyingHost(p->convertTo0to1(value));};
+    auto* select=find("section2Select");auto* active=find("section2Active");
+    CHECK(select->isMetaParameter() && active->getCategory()==juce::AudioProcessorParameter::otherMeter);
+    f.block();CHECK(find("section1Active")->getValue()==1 && active->getValue()==0);
+    set("transition",3);select->setValueNotifyingHost(1);f.midi.clear();f.block();CHECK(f.p.queued.load()==1 && select->getValue()==1 && active->getValue()==0);
+    // A button release leaves the queued request intact; actual playback feedback waits for the boundary.
+    select->setValueNotifyingHost(0);while(f.h.beat<4.01){f.midi.clear();f.block();}CHECK(active->getValue()==1 && find("section1Active")->getValue()==0);
+    active->setValueNotifyingHost(0);CHECK(active->getValue()==1 && f.p.requested.load()==-1);
+    set("transition",1);select->setValueNotifyingHost(1);f.block();CHECK(f.p.playing.load()==1 && f.p.queued.load()==-1);
+    find("section8Select")->setValueNotifyingHost(1);CHECK(f.p.requested.load()==-1 && find("section8Select")->getValue()==0);
+    set("channel",7);set("transpose",12);set("tempo",99);set("passNotes",0);set("passCC",0);
+    f.midi.clear();f.block();bool routed=false;for(auto event:f.midi)routed|=event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==73 && event.getMessage().getChannel()==7;CHECK(routed);set("offset",25);
+    auto song=f.p.song();CHECK(song.channel==7 && song.transpose==12 && song.offsetMs==25 && song.tempo==99 && !song.passNotes && !song.passCC);
+    // A section edit from a stale editor snapshot must not undo host automation.
+    auto stale=song;set("channel",8);stale.sections[0].bars=3;f.p.update(stale,false);CHECK(f.p.song().channel==8);
+    song.channel=9;f.p.update(song);CHECK(f.p.parameters.getRawParameterValue("channel")->load()==9);
+    juce::MemoryBlock state;f.p.getStateInformation(state);ArrangerProcessor restored;restored.setStateInformation(state.getData(),(int)state.getSize());auto saved=restored.song();CHECK(saved.channel==9 && saved.transpose==12 && saved.offsetMs==25 && saved.tempo==99 && saved.transition==1 && !saved.passNotes && !saved.passCC);
+    // Host and manual transport both drive feedback; transient run state is never restored.
+    f.h.play=false;f.block();CHECK(active->getValue()==0);
+    set("clock",1);set("run",1);f.block();CHECK(f.p.running.load() && active->getValue()==1);
+    f.p.getStateInformation(state);restored.setStateInformation(state.getData(),(int)state.getSize());CHECK(restored.song().manual && !restored.song().run);
+}
 int main(){
-    juce::ScopedJuceInitialiser_GUI init;testAudition();
+    juce::ScopedJuceInitialiser_GUI init;testAudition();testMapping();
     // Independent instances switch at the same absolute host sample despite different block sizes and lengths.
     for(int size:{128,512}){Fixture f;auto s=f.p.song();s.transition=3;s.sections[0].bars=size==128?4:8;f.p.update(s);int switched=-1;while(f.sample<110000){f.midi.clear();if(f.sample<=60000 && f.sample+size>60000)f.midi.addEvent(juce::MidiMessage::noteOn(16,37,(juce::uint8)100),60000-f.sample);int start=f.sample;f.block(size);for(auto e:f.midi)if(e.getMessage().isNoteOn() && e.getMessage().getNoteNumber()==61)switched=start+e.samplePosition;}CHECK(switched==96000);}
     // Early live switch retains current beat and starts only notes that are still sounding.
@@ -154,6 +179,6 @@ int main(){
     auto globalImage=editor->createComponentSnapshot(editor->getLocalBounds());auto globalOutput=juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerGlobalUI.png").createOutputStream();CHECK(globalOutput && globalOutput->setPosition(0) && globalOutput->truncate().wasOk());CHECK(juce::PNGImageFormat().writeImageToStream(globalImage,*globalOutput));
     // Bypass releases generated notes and passes new trigger notes unchanged.
     Fixture bypass;bypass.block();bypass.midi.clear();bypass.midi.addEvent(juce::MidiMessage::noteOn(16,37,(juce::uint8)100),20);juce::AudioBuffer<float> bypassAudio(0,128);bypass.p.processBlockBypassed(bypassAudio,bypass.midi);bool forwardedTrigger=false;for(auto event:bypass.midi)forwardedTrigger|=event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==37;CHECK(forwardedTrigger && !bypass.p.running.load());
-    ArrangerProcessor probe;auto probeSong=probe.song();probeSong.sections[0].count=1;probeSong.sections[0].notes[0]={60,100,1,0,480};probeSong.sections[0].nodeCount=2;probeSong.sections[0].nodes[0]={0,20};probeSong.sections[0].nodes[1]={1920,100};probe.update(probeSong);juce::MemoryBlock probeState;probe.getStateInformation(probeState);CHECK(juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerProbeState.bin").replaceWithData(probeState.getData(),probeState.getSize()));
+    ArrangerProcessor probe;auto probeSong=probe.song();probeSong.count=2;probeSong.sections[0].count=1;probeSong.sections[0].notes[0]={60,100,1,0,480};probeSong.sections[0].nodeCount=2;probeSong.sections[0].nodes[0]={0,20};probeSong.sections[0].nodes[1]={1920,100};probe.update(probeSong);juce::MemoryBlock probeState;probe.getStateInformation(probeState);CHECK(juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerProbeState.bin").replaceWithData(probeState.getData(),probeState.getSize()));
     std::puts("Arranger tests passed: global boundaries, 128/512 alignment, early jumps, queue replacement, stop, filtering, CC, state, validation, loops, offset, tempo, UI");
 }

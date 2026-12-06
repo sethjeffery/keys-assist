@@ -39,6 +39,14 @@ In MainStage, add **MIDI FX > Seth Jeffery > Arranger** above an instrument. Use
 
 Complete song content, mappings, settings, and names are embedded in versioned concert state. No external song files are needed.
 
+## MainStage mapping
+
+Arranger exposes 25 AU parameters. Map the global Output MIDI Channel, Transpose, Offset, Transition, Clock, Manual BPM, Manual Run, Pass Notes, and Pass CC controls through MainStage’s screen-control parameter mapping.
+
+Each of the eight stable slots exposes **Section N Select** and **Section N Active**, including slots that have not been added yet. Map a button to Select (On/1 requests the section; Off/0 does nothing). Select reads On for the queued section, or the current section when nothing is queued. **Active** is a read-only 0/1 playback indicator: it turns on only when that section is actually playing, and all Active indicators turn off when transport stops or the plug-in is bypassed. Deleted and unused slots ignore selection and report Off. Names and slot IDs stay fixed when arrangements are renamed or reordered. Selection and playback feedback follow GUI requests, learned MIDI triggers, and automatic Next transitions as well as host mappings.
+
+Global parameter changes update the editor, playback, and saved concert state. Manual Run still restores Off; section request/feedback parameters are transient. Existing concert state remains compatible. After installing an updated component, reload the plug-in or rescan it in MainStage’s Plug-In Manager if the new parameter list is not visible. Native AU checks verify parameter discovery, write access, and selection/active feedback; the MainStage mapping interface still needs hands-on validation.
+
 ## Implementation and checks
 
 `Source/Arranger/Engine.h` implements musical-time scheduling, note lifetimes, global-boundary transitions, looping and CC interpolation. The processor follows the established Generator AU setup. Three fixed snapshots with an atomic reader slot let producers validate directly into an unpublished buffer and publish edits without audio-thread mutexes, snapshot allocation, or object destruction. Producers are serialized off the audio thread. Note clicks no longer copy entire song objects through the GUI stack or rebuild the full control layout. Revision counters replace raw struct/padding comparisons, so playback polling does not spuriously refresh selection. Audition commands cross to the audio thread atomically; colliding sequencer notes are suppressed during audition and restored at their original velocity on release if still held. Audio processing uses fixed note/voice/node limits; snapshot changes apply at the next block.

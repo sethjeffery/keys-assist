@@ -16,6 +16,7 @@ private:
     double zoom=1;
     double barTicks() const;
     void clearLearn();
+    void setGlobal(const char* id,float value);
     void commit(); void refresh(); void refreshNames(); void refreshLearn(); void timerCallback() override;
     struct SectionButton:juce::TextButton {
         ArrangerEditor* owner=nullptr;int slot=-1;bool dragging=false,dropTarget=false,dropAfter=false;

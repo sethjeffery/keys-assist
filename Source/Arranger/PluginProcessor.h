@@ -2,17 +2,19 @@
 #pragma once
 #include <JuceHeader.h>
 #include "Engine.h"
-class ArrangerProcessor : public juce::AudioProcessor, private juce::Timer {
+class ArrangerProcessor : public juce::AudioProcessor, private juce::Timer, private juce::AudioProcessorValueTreeState::Listener {
 public:
     ArrangerProcessor();
-    ~ArrangerProcessor() override { stopTimer(); }
+    ~ArrangerProcessor() override;
+    juce::AudioProcessorValueTreeState parameters;
+    std::atomic<unsigned> enabledSections{1};
     std::atomic<int> learnSlot{-1};
     void applyMidiLearn();
     void cancelMidiLearn() { learnSlot.store(-1);learnedTrigger.store(-1); }
     arranger::Song song() const;
     void copySong(arranger::Song&,uint64_t* revision=nullptr) const;
     uint64_t revision() const { return stateRevision.load(); }
-    void update(const arranger::Song&);
+    void update(const arranger::Song&,bool syncControls=true);
     void auditionNote(int pitch,int velocity);
     void stopAudition() { setAuditionCommand(0); }
     void releaseAuditionNote() { setAuditionCommand(0x8000); }
@@ -46,6 +48,14 @@ private:
     std::atomic<uint64_t> stateRevision{0};
     mutable juce::CriticalSection producerLock;
     arranger::Engine engine;
+    arranger::Song renderSong;
+    std::array<std::atomic<float>*,9> controlValues{};
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
+    void readParameters(arranger::Song&) const;
+    void writeParameters(const arranger::Song&);
+    void parameterChanged(const juce::String&,float) override { stateRevision.fetch_add(1); }
+    std::array<juce::AudioProcessorParameter*,16> sectionParameters{};
+    std::array<float,16> reportedSections{};
     juce::MidiBuffer input;
     std::array<std::array<bool,128>,16> forwarded{};
     std::array<std::array<uint16_t,128>,16> consumed{};
@@ -56,7 +66,7 @@ private:
     double rate=44100,manualBeat=0,expectedBeat=0;
     int ccClock=0,lastTranspose=0,lastChannel=1;
     std::atomic<int> learnedTrigger{-1};
-    void timerCallback() override { applyMidiLearn(); }
+    void timerCallback() override;
     std::atomic<bool> reset{false};
     void process(juce::AudioBuffer<float>&,juce::MidiBuffer&,bool);
 };

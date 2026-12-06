@@ -68,13 +68,13 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
     length.onChange=[this]{data.sections[(size_t)selected].bars=length.getSelectedId();commit();refresh();};
     grid.onChange=[this]{const int values[]={3840,1920,960,480,240,320,160,720};data.grid=values[std::max(0,grid.getSelectedId()-1)];commit();};
     next.onChange=[this]{data.sections[(size_t)selected].next=next.getSelectedId()-2;commit();};
-    transition.onChange=[this]{data.transition=transition.getSelectedId()-1;commit();};
-    mode.onChange=[this]{data.manual=mode.getSelectedId()==2;data.run=false;commit();refresh();};
+    transition.onChange=[this]{setGlobal("transition",(float)(transition.getSelectedId()-1));};
+    mode.onChange=[this]{setGlobal("run",0);setGlobal("clock",mode.getSelectedId()==2?1.f:0.f);refresh();};
     velocity.onValueChange=[this]{noteVelocity=(int)velocity.getValue();auto& s=data.sections[(size_t)selected];if(note>=0 && note<s.count){s.notes[(size_t)note].velocity=(int)velocity.getValue();commit();}};
-    channel.onValueChange=[this]{data.channel=(int)channel.getValue();commit();};
+    channel.onValueChange=[this]{setGlobal("channel",(float)channel.getValue());};
     cc.onValueChange=[this]{data.sections[(size_t)selected].cc=(int)cc.getValue();commit();};
-    offset.onValueChange=[this]{data.offsetMs=offset.getValue();commit();};tempo.onValueChange=[this]{data.tempo=tempo.getValue();commit();};transpose.onValueChange=[this]{data.transpose=(int)transpose.getValue();commit();};
-    notesPass.onClick=[this]{data.passNotes=notesPass.getToggleState();commit();};ccPass.onClick=[this]{data.passCC=ccPass.getToggleState();commit();};run.onClick=[this]{data.run=run.getToggleState();commit();};
+    offset.onValueChange=[this]{setGlobal("offset",(float)offset.getValue());};tempo.onValueChange=[this]{setGlobal("tempo",(float)tempo.getValue());};transpose.onValueChange=[this]{setGlobal("transpose",(float)transpose.getValue());};
+    notesPass.onClick=[this]{setGlobal("passNotes",notesPass.getToggleState()?1.f:0.f);};ccPass.onClick=[this]{setGlobal("passCC",ccPass.getToggleState()?1.f:0.f);};run.onClick=[this]{setGlobal("run",run.getToggleState()?1.f:0.f);};
     const char* names[]={"Length","Next","Velocity","Channel","CC","Quantize","Transition","Clock","Manual BPM","Offset","Transpose (semitones)"};
     for(int i=0;i<11;++i){((i<5 && i!=3) || i==5?performancePanel:globalPanel).addAndMakeVisible(labels[(size_t)i]);labels[(size_t)i].setText(names[i],juce::dontSendNotification);labels[(size_t)i].setFont(juce::FontOptions(12.f));}
     viewport.setViewedComponent(&roll,false);keyboardView.setViewedComponent(&keys,false);ccView.setViewedComponent(&curve,false);
@@ -84,7 +84,12 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
 ArrangerEditor::~ArrangerEditor(){stopTimer();arrangerProcessor.stopAudition();arrangerProcessor.learnSlot.store(-1);setLookAndFeel(nullptr);}
 void ArrangerEditor::clearLearn(){arrangerProcessor.cancelMidiLearn();data.sections[(size_t)selected].trigger=-1;commit();refreshNames();}
 bool ArrangerEditor::keyPressed(const juce::KeyPress& key){if(key!=juce::KeyPress::escapeKey)return false;clearLearn();return true;}
-void ArrangerEditor::commit(){arrangerProcessor.update(data);arrangerProcessor.copySong(data,&displayedRevision);roll.repaint();curve.repaint();}
+void ArrangerEditor::setGlobal(const char* id,float value){
+    auto* parameter=arrangerProcessor.parameters.getParameter(id);
+    parameter->beginChangeGesture();parameter->setValueNotifyingHost(parameter->convertTo0to1(value));parameter->endChangeGesture();
+    arrangerProcessor.copySong(data,&displayedRevision);
+}
+void ArrangerEditor::commit(){arrangerProcessor.update(data,false);arrangerProcessor.copySong(data,&displayedRevision);roll.repaint();curve.repaint();}
 void ArrangerEditor::refreshNames(){
     for(int i=0;i<8;++i){auto& b=sections[(size_t)i];b.setVisible(i<data.count && data.sections[(size_t)i].enabled);b.setButtonText(data.sections[(size_t)i].name.data());b.triggerName=noteName(data.sections[(size_t)i].trigger);b.repaint();}
     next.clear(juce::dontSendNotification);next.addItem("Loop",1);
