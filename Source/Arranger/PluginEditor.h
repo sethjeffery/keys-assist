@@ -16,7 +16,15 @@ private:
     double barTicks() const;
     void clearLearn();
     void commit(); void refresh(); void refreshNames(); void refreshLearn(); void timerCallback() override;
-    struct SectionButton:juce::TextButton { juce::String triggerName; };
+    struct SectionButton:juce::TextButton {
+        ArrangerEditor* owner=nullptr;int slot=-1;bool dragging=false,dropTarget=false,dropAfter=false;
+        juce::String triggerName;
+        void mouseDown(const juce::MouseEvent&) override;
+        void mouseDrag(const juce::MouseEvent&) override;
+        void mouseUp(const juce::MouseEvent&) override;
+    };
+    int dropSlot(juce::Point<int>) const;
+    void reorderSection(int source,int target);
     struct FlatLook:juce::LookAndFeel_V4 {
         void drawButtonBackground(juce::Graphics&,juce::Button&,const juce::Colour&,bool,bool) override;
         void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
@@ -48,10 +56,10 @@ private:
     juce::Viewport viewport,keyboardView,ccView;
     juce::Component performancePanel,globalPanel;
     juce::TabbedComponent tabs{juce::TabbedButtonBar::TabsAtTop};
-    juce::Label title,status,name;
+    juce::Label title,status,name,sectionsLabel;
     std::array<SectionButton,8> sections;
-    juce::TextButton remove{"Delete"},up{"Up"},down{"Down"};
-    juce::TextButton add{"+ Add"},duplicate{"Duplicate"},clear{"Clear"},cancel{"Cancel queue"},restart{"Restart"},learn{"Learn trigger"};
+    juce::TextButton remove{"Delete"};
+    juce::TextButton add{"+ Add"},duplicate{"Duplicate"},clear{"Clear"},learn{"Learn trigger"};
     juce::ComboBox length,grid,next,transition,mode;
     juce::Slider velocity,channel,cc,offset,tempo,transpose;
     juce::ToggleButton notesPass{"Pass notes"},ccPass{"Pass controllers"},run{"Run"};

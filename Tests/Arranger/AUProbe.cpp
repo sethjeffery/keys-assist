@@ -9,7 +9,7 @@
 #include <vector>
 static double hostSample=0;
 static bool hostPlaying=true;
-static int ons=0, offs=0, cc=0, transportCalls=0;
+static int ons=0, offs=0, cc=0, transportCalls=0,inputOns=0,inputOffs=0;
 static void checked(OSStatus s, int line) { if (s) { std::fprintf(stderr,"AU error %d at line %d\n",(int)s,line); std::exit(1); } }
 #define check(s) checked((s), __LINE__)
 static OSStatus output(void*, const AudioTimeStamp*, UInt32, const MIDIPacketList* list) {
@@ -17,8 +17,10 @@ static OSStatus output(void*, const AudioTimeStamp*, UInt32, const MIDIPacketLis
     for (UInt32 i=0;i<list->numPackets;++i,p=MIDIPacketNext(p)) {
         for (int j=0;j+2<p->length;j+=3) {
             auto status=p->data[j]&0xf0;
-            if (status==0x90 && p->data[j+2]) ++ons;
-            if (status==0x80 || (status==0x90 && !p->data[j+2])) ++offs;
+            const bool on=status==0x90 && p->data[j+2];
+            const bool off=status==0x80 || (status==0x90 && !p->data[j+2]);
+            if((p->data[j]&0x0f)==0){if(on)++ons;if(off)++offs;}
+            if((p->data[j]&0x0f)==1 && p->data[j+1]==75){if(on)++inputOns;if(off)++inputOffs;}
             if (status==0xb0 && p->data[j+1]==11) ++cc;
         }
     }
@@ -57,11 +59,13 @@ int main(int argc,char** argv) {
     struct { UInt32 count; AudioBuffer buffers[2]; } storage{2,{{1,sizeof(data[0]),data[0]},{1,sizeof(data[1]),data[1]}}};
     for (int i=0;i<8000;++i) {
         hostSample=i*512; hostPlaying=i<7000;
+        if(i==7001)check(MusicDeviceMIDIEvent(unit,0x91,75,100,27));
+        if(i==7002)check(MusicDeviceMIDIEvent(unit,0x81,75,0,31));
         AudioTimeStamp ts{}; ts.mSampleTime=hostSample; ts.mFlags=kAudioTimeStampSampleTimeValid;
         AudioUnitRenderActionFlags flags=0;
         check(AudioUnitRender(unit,&flags,&ts,0,512,(AudioBufferList*)&storage));
     }
     check(AudioUnitUninitialize(unit)); check(AudioComponentInstanceDispose(unit));
-    std::printf("Arranger AU probe: generated note-ons=%d note-offs=%d CC11=%d transport queries=%d\n",ons,offs,cc,transportCalls);
-    return ons>1 && ons==offs && cc>0 && transportCalls>0 ? 0:1;
+    std::printf("Arranger AU probe: generated note-ons=%d note-offs=%d CC11=%d transport queries=%d stopped MIDI input=%d/%d\n",ons,offs,cc,transportCalls,inputOns,inputOffs);
+    return ons>1 && ons==offs && cc>0 && transportCalls>0 && inputOns==1 && inputOffs==1 ? 0:1;
 }

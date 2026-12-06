@@ -91,9 +91,11 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
     if(request==-2) engine.queued=-1;
     else if(request>=0) engine.select(request,beat,bar,s,0,emit);
     auto it=input.begin(); const auto end=input.end();
-    for(int sample=0;sample<audio.getNumSamples();++sample) {
+    const int frames=audio.getNumSamples();
+    // MIDI-only host callbacks may contain no audio frames, including while stopped.
+    for(int sample=0;sample<std::max(1,frames);++sample) {
         double now=beat+sample*step;
-        while(it!=end && (*it).samplePosition<=sample) {
+        while(it!=end && (frames==0 || (*it).samplePosition<=sample)) {
             auto msg=(*it).getMessage(); ++it;
             int ch=msg.getChannel()-1,pitch=msg.isNoteOnOrOff() ? msg.getNoteNumber() : 0;
             bool trigger=false;
@@ -120,7 +122,7 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
                 }
             } else if(bypass || !msg.isController() || s.passCC) midi.addEvent(msg,sample);
         }
-        if(engine.running && !bypass) {
+        if(frames>0 && engine.running && !bypass) {
             engine.step(now-shift,bar,s,sample,emit);
             if(now-shift>=engine.origin && --ccClock<=0) {
                 ccClock=std::max(1,(int)(rate/200));
