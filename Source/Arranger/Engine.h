@@ -19,7 +19,7 @@ struct Song {
     std::array<char,64> name{};
     std::array<Section,8> sections{};
     std::array<int,8> order{{0,1,2,3,4,5,6,7}};
-    int count=1,numerator=4,denominator=4,grid=240,transition=0;
+    int count=1,numerator=4,denominator=4,grid=240,transition=0,transpose=0;
     bool passNotes=true,passCC=true,manual=false,run=false;
     double offsetMs=0,tempo=120;
 };
@@ -75,13 +75,15 @@ struct Engine {
             bool crossed=previous<=tick ? n.start>previous && n.start<=tick : n.start>previous || n.start<=tick;
             if(restart) crossed=n.start<=tick && n.start+n.duration>tick;
             if(!crossed || n.start>=length*ppq) continue;
+            int pitch=n.pitch+song.transpose;
+            if(pitch<0 || pitch>127)continue;
             // MIDI 1 has no per-note IDs: repeated pitches use cut-and-retrigger.
-            for(auto& v:voices) if(v.active && v.pitch==n.pitch && v.channel==n.channel) {
+            for(auto& v:voices) if(v.active && v.pitch==pitch && v.channel==n.channel) {
                 emit(sample,false,v.channel,v.pitch,0); v.active=false;
             }
             for(auto& v:voices) if(!v.active) {
-                v={true,n.pitch,n.channel,beat+(n.start+n.duration-phase*ppq)/ppq};
-                emit(sample,true,n.channel,n.pitch,n.velocity); break;
+                v={true,pitch,n.channel,beat+(n.start+n.duration-phase*ppq)/ppq};
+                emit(sample,true,n.channel,pitch,n.velocity); break;
             }
         }
     }

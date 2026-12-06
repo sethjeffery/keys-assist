@@ -10,35 +10,48 @@ public:
 private:
     ArrangerProcessor& arrangerProcessor;
     arranger::Song data;
-    int selected=0,note=-1,node=-1;
+    int selected=0,note=-1,node=-1,controllerHeight=112;
     double zoom=1;
     double barTicks() const;
-    void commit(); void refresh(); void timerCallback() override;
+    void commit(); void refresh(); void refreshNames(); void refreshLearn(); void timerCallback() override;
+    struct SectionButton:juce::TextButton { juce::String triggerName; };
     struct FlatLook:juce::LookAndFeel_V4 {
         void drawButtonBackground(juce::Graphics&,juce::Button&,const juce::Colour&,bool,bool) override;
+        void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
     } look;
     struct Roll:juce::Component {
-        ArrangerEditor& owner; bool controller=false,resize=false; int dragX=0,dragY=0;
+        ArrangerEditor& owner; bool controller=false,resize=false,creating=false; int dragX=0,dragY=0;
         arranger::Note original;
         Roll(ArrangerEditor& o,bool c):owner(o),controller(c) { setWantsKeyboardFocus(true); }
         void paint(juce::Graphics&) override;
         void mouseDown(const juce::MouseEvent&) override;
         void mouseDrag(const juce::MouseEvent&) override;
         void mouseMove(const juce::MouseEvent&) override;
+        void mouseMagnify(const juce::MouseEvent&,float) override;
         bool keyPressed(const juce::KeyPress&) override;
+        float valueY(int value) const { return 8+(127-value)*(getHeight()-16.f)/127; }
+        int yValue(int y) const { return juce::jlimit(0,127,juce::roundToInt((getHeight()-8-y)*127.f/(getHeight()-16))); }
         double xTick(float) const; float tickX(double) const;
         int hit(juce::Point<int>) const;
     } roll,curve;
+    struct Divider:juce::Component {
+        ArrangerEditor& owner;int initial=112;
+        explicit Divider(ArrangerEditor& o):owner(o){setMouseCursor(juce::MouseCursor::UpDownResizeCursor);setName("Controller height");}
+        void paint(juce::Graphics&) override;
+        void mouseDown(const juce::MouseEvent&) override;
+        void mouseDrag(const juce::MouseEvent&) override;
+    } divider;
     struct Keys:juce::Component { void paint(juce::Graphics&) override; } keys;
     juce::Viewport viewport,keyboardView,ccView;
-    juce::Label title,status,name,help,songName;
-    std::array<juce::TextButton,8> sections;
+    juce::Component performancePanel,globalPanel;
+    juce::TabbedComponent tabs{juce::TabbedButtonBar::TabsAtTop};
+    juce::Label title,status,name;
+    std::array<SectionButton,8> sections;
     juce::TextButton remove{"Delete"},up{"Up"},down{"Down"};
-    juce::TextButton add{"+ Add"},duplicate{"Duplicate"},clear{"Clear"},cancel{"Cancel queue"},restart{"Restart"};
-    juce::ComboBox length,grid,next,meter,transition,preset,mode,zoomChoice;
-    juce::Slider velocity,channel,trigger,cc,offset,tempo;
+    juce::TextButton add{"+ Add"},duplicate{"Duplicate"},clear{"Clear"},cancel{"Cancel"},restart{"Restart"},learn{"Learn trigger"},unlearn{"x"};
+    juce::ComboBox length,grid,next,transition,mode;
+    juce::Slider velocity,channel,cc,offset,tempo,transpose;
     juce::ToggleButton notesPass{"Pass notes"},ccPass{"Pass controllers"},run{"Run"};
-    std::array<juce::Label,12> labels;
+    std::array<juce::Label,11> labels;
     int freeSlot() const;
-    void loadPreset(int);
 };

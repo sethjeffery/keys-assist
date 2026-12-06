@@ -2,9 +2,12 @@
 #pragma once
 #include <JuceHeader.h>
 #include "Engine.h"
-class ArrangerProcessor : public juce::AudioProcessor {
+class ArrangerProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
     ArrangerProcessor();
+    ~ArrangerProcessor() override { stopTimer(); }
+    std::atomic<int> learnSlot{-1};
+    void applyMidiLearn();
     arranger::Song song() const;
     void update(arranger::Song);
     void request(int slot) { requested.store(slot); }
@@ -40,7 +43,9 @@ private:
     std::array<std::array<bool,128>,16> forwarded{};
     std::array<std::array<uint16_t,128>,16> consumed{};
     double rate=44100,manualBeat=0,expectedBeat=0;
-    int ccClock=0;
+    int ccClock=0,lastTranspose=0;
+    std::atomic<int> learnedTrigger{-1};
+    void timerCallback() override { applyMidiLearn(); }
     std::atomic<bool> reset{false};
     void process(juce::AudioBuffer<float>&,juce::MidiBuffer&,bool);
 };

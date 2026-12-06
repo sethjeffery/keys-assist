@@ -6,6 +6,16 @@ ArrangerProcessor::ArrangerProcessor():AudioProcessor(BusesProperties()) {
     std::snprintf(initial.name.data(),64,"Untitled song");
     std::snprintf(initial.sections[0].name.data(),48,"Arrangement 1");
     for(auto& s:snapshots) s=initial;
+    startTimerHz(30);
+}
+void ArrangerProcessor::applyMidiLearn() {
+    int learned=learnedTrigger.exchange(-1);
+    if(learned<0)return;
+    const juce::ScopedLock lock(producerLock);
+    auto s=song();int section=learned/128;
+    if(section>=s.count || !s.sections[(size_t)section].enabled)return;
+    for(auto& item:s.sections)if(item.trigger==learned%128)item.trigger=-1;
+    s.sections[(size_t)section].trigger=learned%128;update(s);
 }
 arranger::Song ArrangerProcessor::song() const {
     const juce::ScopedLock lock(producerLock);
@@ -16,8 +26,7 @@ void ArrangerProcessor::update(arranger::Song s) {
     std::array<bool,8> seen{};bool validOrder=true;
     for(int index:s.order) { if(index<0 || index>=8 || seen[(size_t)juce::jlimit(0,7,index)])validOrder=false;else seen[(size_t)index]=true; }
     if(!validOrder)s.order={{0,1,2,3,4,5,6,7}};
-    s.count=juce::jlimit(1,8,s.count); s.numerator=juce::jlimit(1,16,s.numerator);
-    if(s.denominator!=2 && s.denominator!=4 && s.denominator!=8 && s.denominator!=16) s.denominator=4;
+    s.count=juce::jlimit(1,8,s.count); s.numerator=4;s.denominator=4;s.transpose=juce::jlimit(-12,12,s.transpose);
     s.grid=juce::jlimit(40,3840,s.grid); s.transition=juce::jlimit(0,3,s.transition);
     s.offsetMs=std::isfinite(s.offsetMs) ? juce::jlimit(-300.0,300.0,s.offsetMs) : 0;
     bool any=false;for(int i=0;i<s.count;++i)any|=s.sections[(size_t)i].enabled;if(!any)s.sections[0].enabled=true;
@@ -51,7 +60,7 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
     juce::ScopedNoDenormals noDenormals; audio.clear();
     int slot; do { slot=published.load(); reader.store(slot); } while(slot!=published.load());
     const auto& s=snapshots[(size_t)slot];
-    double tempo=s.tempo,beat=manualBeat; int num=s.numerator,den=s.denominator;
+    double tempo=s.tempo,beat=manualBeat; int num=4,den=4;
     bool play=s.manual && s.run,available=false,meter=false;
     if(!s.manual) if(auto* head=getPlayHead()) if(auto p=head->getPosition()) {
         if(auto t=p->getBpm()) if(std::isfinite(*t) && *t>0) tempo=*t;
@@ -72,8 +81,11 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
         engine.flush(0,emit); engine.queued=-1; engine.running=false;
     }
     if(play && !bypass && !engine.running) {
-        engine.origin=std::floor(beat/bar)*bar; engine.lastTick=-1; engine.running=true;
+        // Hosts may start their timeline at a nonzero PPQ or just before a bar boundary.
+        engine.origin=beat; engine.lastTick=-1; engine.running=true;
     }
+    if(lastTranspose!=s.transpose)engine.flush(0,emit);
+    lastTranspose=s.transpose;
     engine.lastBar=bar;
     int request=requested.exchange(-1);
     if(request==-2) engine.queued=-1;
@@ -88,7 +100,13 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
             if(msg.isNoteOnOrOff()) {
                 auto& eaten=consumed[(size_t)ch][(size_t)pitch];
                 if(msg.isNoteOff() && eaten) { --eaten; trigger=true; }
-                if(msg.isNoteOn() && !bypass) for(int i=0;i<s.count;++i) if(s.sections[(size_t)i].enabled && s.sections[(size_t)i].trigger==pitch) {
+                if(msg.isNoteOn() && !bypass) {
+                    int learning=learnSlot.exchange(-1);
+                    if(learning>=0 && learning<s.count && s.sections[(size_t)learning].enabled) {
+                        learnedTrigger.store(learning*128+pitch);if(eaten<65535)++eaten;trigger=true;
+                    }
+                }
+                if(msg.isNoteOn() && !bypass && !trigger) for(int i=0;i<s.count;++i) if(s.sections[(size_t)i].enabled && s.sections[(size_t)i].trigger==pitch) {
                     engine.select(i,now,bar,s,sample,emit); if(eaten<65535)++eaten; trigger=true; break;
                 }
                 auto& passed=forwarded[(size_t)ch][(size_t)pitch];
@@ -123,9 +141,10 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
     reader.store(-1);
 }
 void ArrangerProcessor::getStateInformation(juce::MemoryBlock& data) {
-    auto s=song(); juce::ValueTree root("Arranger"); root.setProperty("version",1,nullptr);
+    applyMidiLearn();auto s=song(); juce::ValueTree root("Arranger"); root.setProperty("version",1,nullptr);
     root.setProperty("name",juce::String(s.name.data()),nullptr);
     root.setProperty("count",s.count,nullptr); root.setProperty("num",s.numerator,nullptr); root.setProperty("den",s.denominator,nullptr);
+    root.setProperty("transpose",s.transpose,nullptr);
     root.setProperty("grid",s.grid,nullptr); root.setProperty("transition",s.transition,nullptr);
     root.setProperty("passNotes",s.passNotes,nullptr); root.setProperty("passCC",s.passCC,nullptr);
     root.setProperty("offset",s.offsetMs,nullptr); root.setProperty("manual",s.manual,nullptr); root.setProperty("tempo",s.tempo,nullptr);
@@ -150,6 +169,7 @@ void ArrangerProcessor::setStateInformation(const void* data,int size) {
     auto xml=getXmlFromBinary(data,size); if(!xml || !xml->hasTagName("Arranger")) return;
     auto root=juce::ValueTree::fromXml(*xml); if((int)root.getProperty("version")!=1) return;
     arranger::Song s; std::snprintf(s.name.data(),64,"%s",root.getProperty("name","Untitled song").toString().toRawUTF8()); s.count=(int)root.getProperty("count",1); s.numerator=(int)root.getProperty("num",4); s.denominator=(int)root.getProperty("den",4);
+    s.transpose=(int)root.getProperty("transpose",0);
     s.grid=(int)root.getProperty("grid",240); s.transition=(int)root.getProperty("transition",0);
     s.passNotes=(bool)root.getProperty("passNotes",true); s.passCC=(bool)root.getProperty("passCC",true);
     s.offsetMs=(double)root.getProperty("offset",0); s.manual=(bool)root.getProperty("manual",false); s.tempo=(double)root.getProperty("tempo",120);
@@ -166,6 +186,7 @@ void ArrangerProcessor::setStateInformation(const void* data,int size) {
                 (juce::int64)v.getProperty("tick",0),(int)v.getProperty("value",64)};
         }
     }
+    learnSlot.store(-1);learnedTrigger.store(-1);
     update(s); reset.store(true);
 }
 juce::AudioProcessorEditor* ArrangerProcessor::createEditor() { return new ArrangerEditor(*this); }
