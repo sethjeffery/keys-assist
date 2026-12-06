@@ -316,7 +316,26 @@ int main(int argc, char** argv) {
             };
             audio.setSize(2, 128);
             controlled.parameters.getParameter("play")->setValueNotifyingHost(1);
+            hostPad(7, true);
+            checkFeedback(7, true);
+            struct FeedbackListener : juce::AudioProcessorParameter::Listener {
+                int begins = 0, ends = 0;
+                bool offInsideGesture = false, editing = false;
+                void parameterValueChanged(int, float value) override {
+                    if (value == 0) offInsideGesture = editing;
+                }
+                void parameterGestureChanged(int, bool starting) override {
+                    editing = starting;
+                    if (starting) ++begins; else ++ends;
+                }
+            } feedback;
+            auto* gParameter = controlled.parameters.getParameter(PadPlayerProcessor::getPadParameterID(7));
+            gParameter->addListener(&feedback);
             hostPad(4, true);
+            checkFeedback(4, true);
+            gParameter->removeListener(&feedback);
+            check(feedback.offInsideGesture && feedback.begins == 1 && feedback.ends == 1,
+                  "G-to-E selection didn't send a complete Off feedback gesture");
             for (int i = 0; i < 250; ++i) controlled.processBlock(audio, midi);
             check(controlled.getSelectedKey() == 4 && controlled.getPadGainForTesting(4) > 0.79f,
                   "host pad control didn't select E");

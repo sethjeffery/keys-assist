@@ -1,6 +1,6 @@
-# Auto-Pad Player development
+# Multitrack Playback development
 
-Auto-Pad Player is a twelve-pad, disk-streaming, latching AU instrument built with JUCE 8.0.12. It retains the original AU identifier `aumu Pd12 Cstm`.
+Multitrack Playback is a twelve-pad, disk-streaming, latching AU instrument built with JUCE 8.0.12. It retains the original AU identifier `aumu Pd12 Cstm`.
 
 ## Build
 
@@ -20,7 +20,7 @@ cmake --build build --config Release --target PadPlayer_AU PadPlayerTests -j 4
 ctest --test-dir build --output-on-failure
 ```
 
-AU output: `build/PadPlayer_artefacts/Release/AU/Auto-Pad Player.component`.
+AU output: `build/PadPlayer_artefacts/Release/AU/Multitrack Playback.component`.
 
 The current release is arm64 only, targets macOS 11+, and is not Developer ID signed or notarized. The deployment target is not a substitute for testing on older operating systems. For an Intel/universal release, build with `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` and validate on the target machines.
 

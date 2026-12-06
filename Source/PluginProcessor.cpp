@@ -82,7 +82,12 @@ void PadPlayerProcessor::syncControllerParameters() {
     for (int k = 0; k < 12; ++k) {
         auto* parameter = parameters.getParameter(getPadParameterID(k));
         const float value = selectedPad.load() == k ? 1.0f : 0.0f;
-        if (std::abs(parameter->getValue() - value) > 0.5f) parameter->setValueNotifyingHost(value);
+        if (std::abs(parameter->getValue() - value) > 0.5f) {
+            // MainStage needs a complete edit gesture to update mapped switch feedback.
+            parameter->beginChangeGesture();
+            parameter->setValueNotifyingHost(value);
+            parameter->endChangeGesture();
+        }
     }
     feedbackThread.store(previousThread);
 }

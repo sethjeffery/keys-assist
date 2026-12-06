@@ -1,6 +1,6 @@
 # Auto-Pad Generator — generative MIDI FX
 
-Auto-Pad Generator creates slow, pentatonic MIDI notes and expression for an existing MainStage instrument. It contains no synthesis, audio playback, instrument hosting or recorded pads. Its companion in the Auto-Pad package is **Auto-Pad Player**, an audio instrument that plays recordings. Both plug-ins retain their original Audio Unit identities.
+Auto-Pad Generator creates slow, pentatonic MIDI notes and expression for an existing MainStage instrument. It contains no synthesis, audio playback, instrument hosting or recorded pads. Its companion in the Auto-Pad package is **Multitrack Playback**, an audio instrument that plays recordings. Both plug-ins retain their original Audio Unit identities.
 
 ## Build and install
 
@@ -18,7 +18,7 @@ For a fresh build, build `PadPlayerTests` too before running all CTest tests. En
 
 AU output: `build/PadPlayerV2_artefacts/Release/AU/Auto-Pad Generator.component`.
 
-Quit MainStage before installing or replacing the component. Copy that whole bundle to `~/Library/Audio/Plug-Ins/Components/`, alongside Auto-Pad Player. When upgrading, keep only one installed copy of each plug-in. The older generator bundle was named `Pad Player v2.component`. The development build is not Developer ID signed or notarized. In MainStage, use Plug-In Manager to rescan if needed, then look in a software instrument strip's **MIDI FX → Audio Units → Seth Jeffery → Auto-Pad Generator** menu. Do not load it in the instrument or audio-effect slot. Menu wording may vary by host version.
+Quit MainStage before installing or replacing the component. Copy that whole bundle to `~/Library/Audio/Plug-Ins/Components/`, alongside Multitrack Playback. When upgrading, keep only one installed copy of each plug-in. The older generator bundle was named `Pad Player v2.component`. The development build is not Developer ID signed or notarized. In MainStage, use Plug-In Manager to rescan if needed, then look in a software instrument strip's **MIDI FX → Audio Units → Seth Jeffery → Auto-Pad Generator** menu. Do not load it in the instrument or audio-effect slot. Menu wording may vary by host version.
 
 ```sh
 auval -v aumi PdV2 PdPl
