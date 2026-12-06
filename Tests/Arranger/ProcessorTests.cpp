@@ -36,9 +36,9 @@ int main(){
     for(int size:{128,512}){Fixture f;auto s=f.p.song();s.transition=3;s.sections[0].bars=size==128?4:8;f.p.update(s);int switched=-1;while(f.sample<110000){f.midi.clear();if(f.sample<=60000 && f.sample+size>60000)f.midi.addEvent(juce::MidiMessage::noteOn(16,37,(juce::uint8)100),60000-f.sample);int start=f.sample;f.block(size);for(auto e:f.midi)if(e.getMessage().isNoteOn() && e.getMessage().getNoteNumber()==61)switched=start+e.samplePosition;}CHECK(switched==96000);}
     // Early live switch retains current beat and starts only notes that are still sounding.
     Fixture early;early.block();early.h.beat=1;early.p.request(1);early.midi.clear();early.block();CHECK(early.p.playing.load()==1);CHECK(early.p.position.load()>1 && early.p.position.load()<1.01);
-    Fixture queued;queued.h.beat=2.5;queued.block();queued.p.request(1);queued.midi.clear();queued.block();CHECK(queued.p.queued.load()==1);queued.p.request(2);queued.midi.clear();queued.block();CHECK(queued.p.queued.load()==2);
+    Fixture queued;while(queued.h.beat<2.5){queued.midi.clear();queued.block();}queued.p.request(1);queued.midi.clear();queued.block();CHECK(queued.p.queued.load()==1);queued.p.request(2);queued.midi.clear();queued.block();CHECK(queued.p.queued.load()==2);
     queued.h.beat=4;queued.midi.clear();queued.block();CHECK(queued.p.playing.load()==0); // discontinuity clears the queue
-    Fixture cancelled;cancelled.h.beat=2.5;cancelled.block();cancelled.p.request(1);cancelled.midi.clear();cancelled.block();CHECK(cancelled.p.queued.load()==1);cancelled.p.request(-2);cancelled.midi.clear();cancelled.block();CHECK(cancelled.p.queued.load()==-1 && cancelled.p.playing.load()==0);
+    Fixture cancelled;while(cancelled.h.beat<2.5){cancelled.midi.clear();cancelled.block();}cancelled.p.request(1);cancelled.midi.clear();cancelled.block();CHECK(cancelled.p.queued.load()==1);cancelled.p.request(-2);cancelled.midi.clear();cancelled.block();CHECK(cancelled.p.queued.load()==-1 && cancelled.p.playing.load()==0);
     // Boundary-accurate engine tests including replacement, restarts, meter, and auto-next.
     arranger::Song song;song.count=3;song.transition=3;song.sections[0].bars=8;
     arranger::Engine e;e.running=true;auto discard=[](int,bool,int,int,int){};
@@ -67,9 +67,16 @@ int main(){
     // Publishing edits concurrently never blocks playback or exposes partially written notes.
     Fixture live;std::thread producer([&]{for(int i=0;i<1000;++i){auto edit=live.p.song();edit.sections[0].notes[0].pitch=60+i%12;live.p.update(edit);}});
     for(int i=0;i<1000;++i){live.midi.clear();live.block();for(auto event:live.midi)if(event.getMessage().isNoteOn())CHECK(event.getMessage().getNoteNumber()>=60 && event.getMessage().getNoteNumber()<72);}producer.join();
-    // Early switches use the current bar origin, even when the old section began many bars ago.
-    song={};song.count=2;e={};e.running=true;e.origin=0;e.select(1,17,4,song,0,discard);CHECK(e.active==1 && e.origin==16 && e.queued==-1);
-    e.select(0,18,4,song,0,discard);CHECK(e.queued==0 && e.boundary==20);
+    // Early switching is limited to the first two meter beats of the set, never later bars or loops.
+    for(int den:{4,8})for(double elapsed:{0.0,0.5,1.999,2.0,4.5,8.5,16.5}) {
+        song={};song.count=2;song.numerator=den==8?6:4;song.denominator=den;song.sections[0].bars=2;
+        double meterBeat=4.0/den,bar=song.numerator*meterBeat;
+        e={};e.running=true;e.origin=16;
+        double beat=e.origin+elapsed*meterBeat;
+        e.select(1,beat,bar,song,0,discard);
+        if(elapsed<2)CHECK(e.active==1 && e.queued==-1);
+        else {CHECK(e.active==0 && e.queued==1);CHECK(e.boundary==(std::floor(beat/bar)+1)*bar);e.step(e.boundary,bar,song,0,discard);CHECK(e.active==1);}
+    }
     // Every transport start begins at pattern beat zero, even at a nonzero or near-boundary host PPQ.
     for(double hostBeat:{0.0,3.99999,5.5,20.0}){Fixture start;start.h.beat=hostBeat;start.block();bool on=false;for(auto event:start.midi)on|=event.samplePosition==0 && event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==60;CHECK(on && start.p.position.load()<.01);start.h.play=false;start.midi.clear();start.block();start.h.beat=hostBeat+2.25;start.h.play=true;start.midi.clear();start.block();CHECK(start.p.position.load()<.01);}
     // Host meter wins; absent meter always uses 4/4, including older custom fallback state.

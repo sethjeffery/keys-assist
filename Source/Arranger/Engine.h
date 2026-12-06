@@ -36,8 +36,8 @@ struct Engine {
     }
     template<class Emit> void select(int slot,double beat,double bar,const Song& song,int sample,Emit emit) {
         if(slot<0 || slot>=song.count || !song.sections[(size_t)slot].enabled) return;
-        double inBar=beat-std::floor(beat/bar)*bar;
-        if(!running || song.transition==1 || (song.transition==0 && inBar<2.0*bar/song.numerator-1e-9)) {
+        double elapsed=beat-origin;
+        if(!running || song.transition==1 || (song.transition==0 && elapsed>=0 && elapsed<std::min(bar,2.0*bar/song.numerator)-1e-9)) {
             flush(sample,emit); active=slot; queued=-1;
             origin=running ? std::floor(beat/bar)*bar : beat;
         } else {
