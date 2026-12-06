@@ -46,3 +46,26 @@ if(BUILD_TESTING)
   target_link_libraries(PadPlayerV2ProcessorTests PRIVATE PadPlayerV2)
   add_test(NAME PadPlayerV2ProcessorTests COMMAND PadPlayerV2ProcessorTests)
 endif()
+
+# Independent transport-driven MIDI arranger.
+juce_add_plugin(Arranger VERSION 1.0.0 COMPANY_NAME "Seth Jeffery"
+  BUNDLE_ID "com.padplayer.arranger" PLUGIN_MANUFACTURER_CODE PdPl PLUGIN_CODE Arng
+  FORMATS AU PRODUCT_NAME "Arranger" AU_EXPORT_PREFIX ArrangerAU
+  IS_SYNTH FALSE IS_MIDI_EFFECT TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT TRUE
+  AU_MAIN_TYPE kAudioUnitType_MIDIProcessor COPY_PLUGIN_AFTER_BUILD FALSE)
+juce_generate_juce_header(Arranger)
+target_sources(Arranger PRIVATE Source/Arranger/PluginProcessor.cpp Source/Arranger/PluginEditor.cpp)
+target_compile_definitions(Arranger PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(Arranger PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+if(BUILD_TESTING)
+  add_executable(ArrangerTests Tests/Arranger/ProcessorTests.cpp)
+  target_include_directories(ArrangerTests PRIVATE Source/Arranger $<TARGET_PROPERTY:Arranger,INCLUDE_DIRECTORIES>)
+  target_compile_definitions(ArrangerTests PRIVATE $<TARGET_PROPERTY:Arranger,COMPILE_DEFINITIONS>)
+  target_link_libraries(ArrangerTests PRIVATE Arranger)
+  add_test(NAME ArrangerTests COMMAND ArrangerTests)
+endif()
+
+if(BUILD_TESTING AND APPLE)
+  add_executable(ArrangerAUProbe Tests/Arranger/AUProbe.cpp)
+  target_link_libraries(ArrangerAUProbe PRIVATE "-framework AudioToolbox" "-framework CoreMIDI" "-framework CoreFoundation")
+endif()

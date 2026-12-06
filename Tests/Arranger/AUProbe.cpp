@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include <AudioToolbox/AudioToolbox.h>
+#include <CoreMIDI/CoreMIDI.h>
+#include <CoreFoundation/CoreFoundation.h>
+#include <dlfcn.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+static double hostSample=0;
+static bool hostPlaying=true;
+static int ons=0, offs=0, cc=0, transportCalls=0;
+static void checked(OSStatus s, int line) { if (s) { std::fprintf(stderr,"AU error %d at line %d\n",(int)s,line); std::exit(1); } }
+#define check(s) checked((s), __LINE__)
+static OSStatus output(void*, const AudioTimeStamp*, UInt32, const MIDIPacketList* list) {
+    auto* p=&list->packet[0];
+    for (UInt32 i=0;i<list->numPackets;++i,p=MIDIPacketNext(p)) {
+        for (int j=0;j+2<p->length;j+=3) {
+            auto status=p->data[j]&0xf0;
+            if (status==0x90 && p->data[j+2]) ++ons;
+            if (status==0x80 || (status==0x90 && !p->data[j+2])) ++offs;
+            if (status==0xb0 && p->data[j+1]==11) ++cc;
+        }
+    }
+    return noErr;
+}
+static OSStatus transport(void*, Boolean* playing, Boolean* changed, Float64* sample, Boolean* cycle, Float64* start, Float64* end) {
+    ++transportCalls; *playing=hostPlaying; *changed=false; *sample=hostSample; *cycle=false; *start=0; *end=0; return noErr;
+}
+int main(int argc,char** argv) {
+    if (argc!=3) return 2;
+    auto url=CFURLCreateFromFileSystemRepresentation(nullptr,(const UInt8*)argv[1],(CFIndex)std::strlen(argv[1]),true);
+    auto bundle=CFBundleCreate(nullptr,url); CFRelease(url);
+    if (!bundle || !CFBundleLoadExecutable(bundle)) return 3;
+    auto factory=(AudioComponentFactoryFunction)CFBundleGetFunctionPointerForName(bundle,CFSTR("ArrangerAUFactory"));
+    if (!factory) { std::puts("Missing factory"); return 4; }
+    AudioComponentDescription desc{'aumi','Arng','PdPl',0,0};
+    auto component=AudioComponentRegister(&desc,CFSTR("Seth Jeffery: Arranger"),0x20000,factory);
+    AudioUnit unit{}; check(AudioComponentInstanceNew(component,&unit));
+    CFPropertyListRef state{};UInt32 size=sizeof(state);
+    check(AudioUnitGetProperty(unit,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&state,&size));
+    auto dictionary=CFDictionaryCreateMutableCopy(nullptr,0,(CFDictionaryRef)state);CFRelease(state);
+    auto* file=std::fopen(argv[2],"rb");if(!file)return 5;std::fseek(file,0,SEEK_END);auto bytes=std::ftell(file);std::rewind(file);
+    std::vector<UInt8> storageBytes((size_t)bytes);if(std::fread(storageBytes.data(),1,(size_t)bytes,file)!=(size_t)bytes)return 6;std::fclose(file);
+    auto stateData=CFDataCreate(nullptr,storageBytes.data(),bytes);CFDictionarySetValue(dictionary,CFSTR("jucePluginState"),stateData);CFRelease(stateData);
+    check(AudioUnitSetProperty(unit,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&dictionary,sizeof(dictionary)));CFRelease(dictionary);
+    AUMIDIOutputCallbackStruct cb{output,nullptr};
+    check(AudioUnitSetProperty(unit,kAudioUnitProperty_MIDIOutputCallback,kAudioUnitScope_Global,0,&cb,sizeof(cb)));
+    HostCallbackInfo host{}; host.transportStateProc=transport;
+    host.beatAndTempoProc=[](void*,Float64* beat,Float64* tempo)->OSStatus{if(beat)*beat=hostSample*2/44100;if(tempo)*tempo=120;return noErr;};
+    host.musicalTimeLocationProc=[](void*,UInt32* offset,Float32* num,UInt32* den,Float64* downbeat)->OSStatus{if(offset)*offset=0;if(num)*num=4;if(den)*den=4;if(downbeat)*downbeat=0;return noErr;};
+    check(AudioUnitSetProperty(unit,kAudioUnitProperty_HostCallbacks,kAudioUnitScope_Global,0,&host,sizeof(host)));
+    Float64 rate=44100;
+    check(AudioUnitSetProperty(unit,kAudioUnitProperty_SampleRate,kAudioUnitScope_Output,0,&rate,sizeof(rate)));
+    check(AudioUnitInitialize(unit));
+    float data[2][512]{};
+    struct { UInt32 count; AudioBuffer buffers[2]; } storage{2,{{1,sizeof(data[0]),data[0]},{1,sizeof(data[1]),data[1]}}};
+    for (int i=0;i<8000;++i) {
+        hostSample=i*512; hostPlaying=i<7000;
+        AudioTimeStamp ts{}; ts.mSampleTime=hostSample; ts.mFlags=kAudioTimeStampSampleTimeValid;
+        AudioUnitRenderActionFlags flags=0;
+        check(AudioUnitRender(unit,&flags,&ts,0,512,(AudioBufferList*)&storage));
+    }
+    check(AudioUnitUninitialize(unit)); check(AudioComponentInstanceDispose(unit));
+    std::printf("Arranger AU probe: generated note-ons=%d note-offs=%d CC11=%d transport queries=%d\n",ons,offs,cc,transportCalls);
+    return ons>1 && ons==offs && cc>0 && transportCalls>0 ? 0:1;
+}

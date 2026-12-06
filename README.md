@@ -1,9 +1,10 @@
 # Auto-Pad for MainStage
 
-Auto-Pad contains two plug-ins for live music in MainStage.
+Auto-Pad contains three plug-ins for live music in MainStage.
 
 - **Auto-Pad Player** plays recordings assigned to musical keys and crossfades between them. Long recordings stream from disk.
 - **Auto-Pad Generator** is a MIDI effect that generates notes and modulation for a software instrument.
+- **Arranger** is a transport-driven MIDI sequencer with live arrangement switching, a piano roll, and CC curves. See [Arranger setup and build instructions](docs/ARRANGER.md).
 
 The Player instructions below refer to the published 0.3.1 release, which uses the original 12-Key Pad Player name. Current source builds produce `Auto-Pad Player.component` and `Auto-Pad Generator.component`. Current builds list both plug-ins under **Seth Jeffery**. When updating from an older build, replace its bundle so MainStage sees one copy of each Audio Unit.
 

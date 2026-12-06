@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "PluginProcessor.h"
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
+#define CHECK(x) do { if(!(x)){std::fprintf(stderr,"FAILED %d: %s\n",__LINE__,#x);std::exit(1);} }while(false)
+struct Head:juce::AudioPlayHead {
+    double beat=0,tempo=120; bool play=true; int num=4,den=4;
+    juce::Optional<PositionInfo> getPosition() const override { PositionInfo p;p.setIsPlaying(play);p.setBpm(tempo);p.setPpqPosition(beat);p.setTimeSignature(TimeSignature{num,den});return p; }
+};
+struct Fixture {
+    ArrangerProcessor p;Head h;juce::MidiBuffer midi;int sample=0;
+    Fixture(){p.setPlayHead(&h);p.prepareToPlay(48000,512);midi.ensureSize(65536);auto s=p.song();s.count=3;for(int i=0;i<3;++i){s.sections[(size_t)i].trigger=36+i;s.sections[(size_t)i].count=1;s.sections[(size_t)i].notes[0]={60+i,100,1,0,4800};}p.update(s);}
+    void block(int size=128){juce::AudioBuffer<float>a(0,size);p.processBlock(a,midi);h.beat+=size*h.tempo/(60*48000);sample+=size;}
+};
+int main(){
+    juce::ScopedJuceInitialiser_GUI init;
+    // Independent instances switch at the same absolute host sample despite different block sizes and lengths.
+    for(int size:{128,512}){Fixture f;auto s=f.p.song();s.transition=3;s.sections[0].bars=size==128?4:8;f.p.update(s);int switched=-1;while(f.sample<110000){f.midi.clear();if(f.sample<=60000 && f.sample+size>60000)f.midi.addEvent(juce::MidiMessage::noteOn(16,37,(juce::uint8)100),60000-f.sample);int start=f.sample;f.block(size);for(auto e:f.midi)if(e.getMessage().isNoteOn() && e.getMessage().getNoteNumber()==61)switched=start+e.samplePosition;}CHECK(switched==96000);}
+    // Early live switch retains current beat and starts only notes that are still sounding.
+    Fixture early;early.block();early.h.beat=1;early.p.request(1);early.midi.clear();early.block();CHECK(early.p.playing.load()==1);CHECK(early.p.position.load()>1 && early.p.position.load()<1.01);
+    Fixture queued;queued.h.beat=2.5;queued.block();queued.p.request(1);queued.midi.clear();queued.block();CHECK(queued.p.queued.load()==1);queued.p.request(2);queued.midi.clear();queued.block();CHECK(queued.p.queued.load()==2);
+    queued.h.beat=4;queued.midi.clear();queued.block();CHECK(queued.p.playing.load()==0); // discontinuity clears the queue
+    // Boundary-accurate engine tests including replacement, restarts, meter, and auto-next.
+    arranger::Song song;song.count=3;song.transition=3;song.sections[0].bars=8;
+    arranger::Engine e;e.running=true;auto discard=[](int,bool,int,int,int){};
+    e.select(1,3.99,4,song,0,discard);CHECK(e.boundary==4);e.select(2,3.999,4,song,0,discard);e.step(4,4,song,0,discard);CHECK(e.active==2 && e.origin==4);
+    e.select(2,4,4,song,0,discard);CHECK(e.boundary==8);e.step(8,4,song,0,discard);CHECK(e.origin==8);
+    e.select(1,2.9,3,song,0,discard);CHECK(e.boundary==3);
+    song.sections[0].bars=1;song.sections[0].next=1;e.active=0;e.origin=0;e.queued=-1;e.step(4,4,song,0,discard);CHECK(e.active==1);
+    // Stop releases generated notes only; pass-through and trigger note-offs stay correct.
+    Fixture stop;stop.block();stop.h.play=false;stop.midi.clear();stop.block();int off=0;for(auto m:stop.midi){CHECK(!m.getMessage().isNoteOn());off+=m.getMessage().isNoteOff();}CHECK(off==1);
+    stop.midi.clear();stop.block();CHECK(stop.midi.isEmpty());
+    auto s=stop.p.song();s.passNotes=false;s.passCC=false;stop.p.update(s);stop.midi.addEvent(juce::MidiMessage::noteOn(2,75,(juce::uint8)90),2);stop.midi.addEvent(juce::MidiMessage::controllerEvent(2,11,55),4);stop.midi.addEvent(juce::MidiMessage::pitchWheel(2,9000),5);stop.block();CHECK(stop.midi.getNumEvents()==1);
+    // CC interpolation loops across endpoints, state restores every note and node, manual run stays stopped.
+    auto& section=s.sections[1];section.nodeCount=2;section.nodes[0]={0,0};section.nodes[1]={1920,127};s.offsetMs=-250;s.manual=true;s.run=true;s.grid=160;stop.p.update(s);
+    e.origin=0;CHECK(e.controller(1,4,section)==64);CHECK(e.controller(3,4,section)==64);
+    juce::MemoryBlock state;stop.p.getStateInformation(state);ArrangerProcessor restored;restored.setStateInformation(state.getData(),(int)state.getSize());auto r=restored.song();CHECK(r.count==3 && r.offsetMs==-250 && r.grid==160 && !r.run);CHECK(r.sections[1].nodes[1].value==127 && r.sections[1].notes[0].duration==4800);
+    // Invalid state values are constrained before publication.
+    r.count=100;r.sections[0].count=999;r.sections[0].notes[0].pitch=200;r.offsetMs=999;restored.update(r);r=restored.song();CHECK(r.count==8 && r.sections[0].count==256 && r.sections[0].notes[0].pitch==127 && r.offsetMs==300);
+    // Notes crossing loop boundaries and repeated pitches never leave orphaned voices.
+    song={};song.sections[0].count=1;song.sections[0].notes[0]={60,100,1,3600,960};e={};e.running=true;int ons=0,offs=0;
+    auto count=[&](int,bool on,int,int,int){if(on)++ons;else ++offs;};
+    for(int t=0;t<9000;++t)e.step(t/960.0,4,song,t,count);e.flush(9000,count);CHECK(ons==2 && offs==2);
+    // Positive offset delays initial notes; negative offset begins at the advanced pattern phase.
+    Fixture delayed;auto d=delayed.p.song();d.offsetMs=300;delayed.p.update(d);delayed.block();for(auto m:delayed.midi)CHECK(!m.getMessage().isNoteOn());
+    // Tempo changes remain continuous when PPQ follows the host.
+    Fixture tempo;tempo.block();tempo.h.tempo=84;tempo.midi.clear();tempo.block();for(auto m:tempo.midi)CHECK(!m.getMessage().isNoteOff());
+    // Publishing edits concurrently never blocks playback or exposes partially written notes.
+    Fixture live;std::thread producer([&]{for(int i=0;i<1000;++i){auto edit=live.p.song();edit.sections[0].notes[0].pitch=60+i%12;live.p.update(edit);}});
+    for(int i=0;i<1000;++i){live.midi.clear();live.block();for(auto event:live.midi)if(event.getMessage().isNoteOn())CHECK(event.getMessage().getNoteNumber()>=60 && event.getMessage().getNoteNumber()<72);}producer.join();
+    // Early switches use the current bar origin, even when the old section began many bars ago.
+    song={};song.count=2;e={};e.running=true;e.origin=0;e.select(1,17,4,song,0,discard);CHECK(e.active==1 && e.origin==16 && e.queued==-1);
+    e.select(0,18,4,song,0,discard);CHECK(e.queued==0 && e.boundary==20);
+    // Editor lifecycle and visual snapshot.
+    auto previewSong=early.p.song();previewSong.sections[0].count=3;previewSong.sections[0].notes[0]={60,100,1,0,480};previewSong.sections[0].notes[1]={64,100,1,960,720};previewSong.sections[0].notes[2]={67,100,1,1920,1440};previewSong.sections[0].nodeCount=3;previewSong.sections[0].nodes[0]={0,24};previewSong.sections[0].nodes[1]={1920,110};previewSong.sections[0].nodes[2]={3600,48};restored.update(previewSong);
+    auto editor=std::unique_ptr<juce::AudioProcessorEditor>(restored.createEditor());CHECK(editor->getWidth()==980);
+    juce::Component *piano=nullptr,*curve=nullptr;
+    for(auto* child:editor->getChildren())if(auto* v=dynamic_cast<juce::Viewport*>(child)){if(v->getViewedComponent()->getHeight()==128*14 && v->getWidth()>100)piano=v->getViewedComponent();if(v->getViewedComponent()->getHeight()==112)curve=v->getViewedComponent();}
+    CHECK(piano && curve);
+    auto mouse=[&](juce::Component* target,float x,float y){auto time=juce::Time::getCurrentTime();return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,target,target,time,{x,y},time,1,false);};
+    auto before=restored.song().sections[0].count;piano->mouseDown(mouse(piano,550,(127-69)*14+5));CHECK(restored.song().sections[0].count==before+1);
+    auto created=restored.song().sections[0].notes[(size_t)before];float right=(float)((created.start+created.duration)*676/3840.0);
+    piano->mouseDown(mouse(piano,right-2,(127-69)*14+5));piano->mouseDrag(mouse(piano,right+85,(127-69)*14+5));CHECK(restored.song().sections[0].notes[(size_t)before].duration>created.duration);
+    CHECK(piano->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));CHECK(restored.song().sections[0].count==before);
+    curve->mouseDown(mouse(curve,250,50));CHECK(restored.song().sections[0].nodeCount==4);CHECK(curve->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));CHECK(restored.song().sections[0].nodeCount==3);
+    auto image=editor->createComponentSnapshot(editor->getLocalBounds());auto output=juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerUI.png").createOutputStream();CHECK(output && output->setPosition(0) && output->truncate().wasOk());CHECK(juce::PNGImageFormat().writeImageToStream(image,*output));
+    auto click=[&](const juce::String& text){for(auto* child:editor->getChildren())if(auto* button=dynamic_cast<juce::TextButton*>(child))if(button->getButtonText()==text){button->onClick();return;}CHECK(false);};
+    click("Down");CHECK(restored.song().order[0]==1 && restored.song().sections[0].notes[0].pitch==60);
+    click("Delete");CHECK(!restored.song().sections[0].enabled && restored.song().sections[1].enabled);
+    click("+ Add");CHECK(restored.song().sections[0].enabled && restored.song().count==3);
+    restored.getStateInformation(state);ArrangerProcessor ordered;ordered.setStateInformation(state.getData(),(int)state.getSize());CHECK(ordered.song().order[0]==1);
+    // Bypass releases generated notes and passes new trigger notes unchanged.
+    Fixture bypass;bypass.block();bypass.midi.clear();bypass.midi.addEvent(juce::MidiMessage::noteOn(16,37,(juce::uint8)100),20);juce::AudioBuffer<float> bypassAudio(0,128);bypass.p.processBlockBypassed(bypassAudio,bypass.midi);bool forwardedTrigger=false;for(auto event:bypass.midi)forwardedTrigger|=event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==37;CHECK(forwardedTrigger && !bypass.p.running.load());
+    ArrangerProcessor probe;auto probeSong=probe.song();probeSong.sections[0].count=1;probeSong.sections[0].notes[0]={60,100,1,0,480};probeSong.sections[0].nodeCount=2;probeSong.sections[0].nodes[0]={0,20};probeSong.sections[0].nodes[1]={1920,100};probe.update(probeSong);juce::MemoryBlock probeState;probe.getStateInformation(probeState);CHECK(juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerProbeState.bin").replaceWithData(probeState.getData(),probeState.getSize()));
+    std::puts("Arranger tests passed: global boundaries, 128/512 alignment, early jumps, queue replacement, stop, filtering, CC, state, validation, loops, offset, tempo, UI");
+}

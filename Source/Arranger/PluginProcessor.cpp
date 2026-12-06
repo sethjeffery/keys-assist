@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+ArrangerProcessor::ArrangerProcessor():AudioProcessor(BusesProperties()) {
+    arranger::Song initial;
+    std::snprintf(initial.name.data(),64,"Untitled song");
+    std::snprintf(initial.sections[0].name.data(),48,"Arrangement 1");
+    for(auto& s:snapshots) s=initial;
+}
+arranger::Song ArrangerProcessor::song() const {
+    const juce::ScopedLock lock(producerLock);
+    return snapshots[(size_t)published.load()];
+}
+void ArrangerProcessor::update(arranger::Song s) {
+    s.name.back()=0;
+    std::array<bool,8> seen{};bool validOrder=true;
+    for(int index:s.order) { if(index<0 || index>=8 || seen[(size_t)juce::jlimit(0,7,index)])validOrder=false;else seen[(size_t)index]=true; }
+    if(!validOrder)s.order={{0,1,2,3,4,5,6,7}};
+    s.count=juce::jlimit(1,8,s.count); s.numerator=juce::jlimit(1,16,s.numerator);
+    if(s.denominator!=2 && s.denominator!=4 && s.denominator!=8 && s.denominator!=16) s.denominator=4;
+    s.grid=juce::jlimit(40,3840,s.grid); s.transition=juce::jlimit(0,3,s.transition);
+    s.offsetMs=std::isfinite(s.offsetMs) ? juce::jlimit(-300.0,300.0,s.offsetMs) : 0;
+    bool any=false;for(int i=0;i<s.count;++i)any|=s.sections[(size_t)i].enabled;if(!any)s.sections[0].enabled=true;
+    s.tempo=std::isfinite(s.tempo) ? juce::jlimit(20.0,300.0,s.tempo) : 120;
+    for(auto& section:s.sections) {
+        section.name.back()=0; section.bars=juce::jlimit(1,64,section.bars);
+        section.trigger=juce::jlimit(-1,127,section.trigger); section.next=juce::jlimit(-1,s.count-1,section.next);
+        section.cc=juce::jlimit(0,119,section.cc); section.channel=juce::jlimit(1,16,section.channel);
+        section.count=juce::jlimit(0,arranger::maxNotes,section.count);
+        section.nodeCount=juce::jlimit(0,arranger::maxNodes,section.nodeCount);
+        for(int i=0;i<section.count;++i) {
+            auto& n=section.notes[(size_t)i]; n.pitch=juce::jlimit(0,127,n.pitch);
+            n.velocity=juce::jlimit(1,127,n.velocity); n.channel=juce::jlimit(1,16,n.channel);
+            n.start=juce::jlimit<int64_t>(0,64*32*960,n.start); n.duration=juce::jlimit<int64_t>(1,64*32*960,n.duration);
+        }
+        for(int i=0;i<section.nodeCount;++i) {
+            auto& n=section.nodes[(size_t)i]; n.tick=juce::jlimit<int64_t>(0,64*32*960,n.tick); n.value=juce::jlimit(0,127,n.value);
+        }
+        std::sort(section.nodes.begin(),section.nodes.begin()+section.nodeCount,[](auto a,auto b){return a.tick<b.tick;});
+    }
+    const juce::ScopedLock lock(producerLock);
+    int slot=0; while(slot==published.load() || slot==reader.load()) ++slot;
+    snapshots[(size_t)slot]=s; published.store(slot);
+}
+void ArrangerProcessor::prepareToPlay(double sampleRate,int block) {
+    rate=sampleRate; input.ensureSize((size_t)std::max(65536,block*32)); reset.store(true);
+}
+void ArrangerProcessor::processBlock(juce::AudioBuffer<float>& a,juce::MidiBuffer& m) { process(a,m,false); }
+void ArrangerProcessor::processBlockBypassed(juce::AudioBuffer<float>& a,juce::MidiBuffer& m) { process(a,m,true); }
+void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer& midi,bool bypass) {
+    juce::ScopedNoDenormals noDenormals; audio.clear();
+    int slot; do { slot=published.load(); reader.store(slot); } while(slot!=published.load());
+    const auto& s=snapshots[(size_t)slot];
+    double tempo=s.tempo,beat=manualBeat; int num=s.numerator,den=s.denominator;
+    bool play=s.manual && s.run,available=false,meter=false;
+    if(!s.manual) if(auto* head=getPlayHead()) if(auto p=head->getPosition()) {
+        if(auto t=p->getBpm()) if(std::isfinite(*t) && *t>0) tempo=*t;
+        if(auto ts=p->getTimeSignature()) { num=std::max(1,ts->numerator); den=std::max(1,ts->denominator); meter=true; }
+        if(auto ppq=p->getPpqPosition()) if(std::isfinite(*ppq)) { beat=*ppq; available=true; }
+        play=p->getIsPlaying() && available;
+    }
+    if(s.manual) available=true;
+    double step=tempo/(60*rate),bar=num*4.0/den;
+    // Positive offset delays the generated pattern; triggers always use the unshifted host timeline.
+    double shift=s.offsetMs*tempo/60000.0;
+    bool discontinuity=engine.running && (std::abs(beat-expectedBeat)>std::max(.01,step*4) || std::abs(bar-engine.lastBar)>1e-9);
+    auto emit=[&](int at,bool on,int ch,int pitch,int velocity) {
+        midi.addEvent(on ? juce::MidiMessage::noteOn(ch,pitch,(juce::uint8)velocity) : juce::MidiMessage::noteOff(ch,pitch),at);
+    };
+    input.swapWith(midi); midi.clear();
+    if(reset.exchange(false) || discontinuity || bypass || !play) {
+        engine.flush(0,emit); engine.queued=-1; engine.running=false;
+    }
+    if(play && !bypass && !engine.running) {
+        engine.origin=std::floor(beat/bar)*bar; engine.lastTick=-1; engine.running=true;
+    }
+    engine.lastBar=bar;
+    int request=requested.exchange(-1);
+    if(request==-2) engine.queued=-1;
+    else if(request>=0) engine.select(request,beat,bar,s,0,emit);
+    auto it=input.begin(); const auto end=input.end();
+    for(int sample=0;sample<audio.getNumSamples();++sample) {
+        double now=beat+sample*step;
+        while(it!=end && (*it).samplePosition<=sample) {
+            auto msg=(*it).getMessage(); ++it;
+            int ch=msg.getChannel()-1,pitch=msg.isNoteOnOrOff() ? msg.getNoteNumber() : 0;
+            bool trigger=false;
+            if(msg.isNoteOnOrOff()) {
+                auto& eaten=consumed[(size_t)ch][(size_t)pitch];
+                if(msg.isNoteOff() && eaten) { --eaten; trigger=true; }
+                if(msg.isNoteOn() && !bypass) for(int i=0;i<s.count;++i) if(s.sections[(size_t)i].enabled && s.sections[(size_t)i].trigger==pitch) {
+                    engine.select(i,now,bar,s,sample,emit); if(eaten<65535)++eaten; trigger=true; break;
+                }
+                auto& passed=forwarded[(size_t)ch][(size_t)pitch];
+                if(!trigger && ((msg.isNoteOff() && passed) || s.passNotes || bypass)) {
+                    if(msg.isNoteOn()) {
+                        for(auto& v:engine.voices) if(v.active && v.channel==ch+1 && v.pitch==pitch) {
+                            emit(sample,false,v.channel,v.pitch,0); v.active=false;
+                        }
+                    }
+                    midi.addEvent(msg,sample); passed=msg.isNoteOn();
+                }
+            } else if(bypass || !msg.isController() || s.passCC) midi.addEvent(msg,sample);
+        }
+        if(engine.running && !bypass) {
+            engine.step(now-shift,bar,s,sample,emit);
+            if(now-shift>=engine.origin && --ccClock<=0) {
+                ccClock=std::max(1,(int)(rate/200));
+                const auto& section=s.sections[(size_t)engine.active];
+                int value=engine.controller(now-shift,bar,section);
+                if(value>=0 && value!=engine.lastCC) {
+                    midi.addEvent(juce::MidiMessage::controllerEvent(section.channel,section.cc,value),sample); engine.lastCC=value;
+                }
+            }
+        }
+    }
+    input.clear(); expectedBeat=beat+audio.getNumSamples()*step;
+    if(s.manual) manualBeat=play ? expectedBeat : 0;
+    engine.running=play && !bypass;
+    playing.store(engine.active); queued.store(engine.queued); running.store(engine.running);
+    position.store(std::fmod(std::max(0.0,expectedBeat-shift-engine.origin),s.sections[(size_t)engine.active].bars*bar));
+    bpm.store(tempo); numerator.store(num); denominator.store(den); hostMeter.store(meter);
+    reader.store(-1);
+}
+void ArrangerProcessor::getStateInformation(juce::MemoryBlock& data) {
+    auto s=song(); juce::ValueTree root("Arranger"); root.setProperty("version",1,nullptr);
+    root.setProperty("name",juce::String(s.name.data()),nullptr);
+    root.setProperty("count",s.count,nullptr); root.setProperty("num",s.numerator,nullptr); root.setProperty("den",s.denominator,nullptr);
+    root.setProperty("grid",s.grid,nullptr); root.setProperty("transition",s.transition,nullptr);
+    root.setProperty("passNotes",s.passNotes,nullptr); root.setProperty("passCC",s.passCC,nullptr);
+    root.setProperty("offset",s.offsetMs,nullptr); root.setProperty("manual",s.manual,nullptr); root.setProperty("tempo",s.tempo,nullptr);
+    for(int i=0;i<s.count;++i) {
+        const auto& section=s.sections[(size_t)i]; juce::ValueTree t("Section");
+        t.setProperty("enabled",section.enabled,nullptr);t.setProperty("order",s.order[(size_t)i],nullptr);
+        t.setProperty("slot",i,nullptr); t.setProperty("name",juce::String(section.name.data()),nullptr);
+        t.setProperty("bars",section.bars,nullptr); t.setProperty("trigger",section.trigger,nullptr);
+        t.setProperty("next",section.next,nullptr); t.setProperty("cc",section.cc,nullptr); t.setProperty("channel",section.channel,nullptr);
+        for(int j=0;j<section.count;++j) { const auto& n=section.notes[(size_t)j]; juce::ValueTree v("Note");
+            v.setProperty("pitch",n.pitch,nullptr); v.setProperty("velocity",n.velocity,nullptr); v.setProperty("channel",n.channel,nullptr);
+            v.setProperty("start",(juce::int64)n.start,nullptr); v.setProperty("duration",(juce::int64)n.duration,nullptr); t.appendChild(v,nullptr);
+        }
+        for(int j=0;j<section.nodeCount;++j) { const auto& n=section.nodes[(size_t)j]; juce::ValueTree v("Node");
+            v.setProperty("tick",(juce::int64)n.tick,nullptr); v.setProperty("value",n.value,nullptr); t.appendChild(v,nullptr);
+        }
+        root.appendChild(t,nullptr);
+    }
+    copyXmlToBinary(*root.createXml(),data);
+}
+void ArrangerProcessor::setStateInformation(const void* data,int size) {
+    auto xml=getXmlFromBinary(data,size); if(!xml || !xml->hasTagName("Arranger")) return;
+    auto root=juce::ValueTree::fromXml(*xml); if((int)root.getProperty("version")!=1) return;
+    arranger::Song s; std::snprintf(s.name.data(),64,"%s",root.getProperty("name","Untitled song").toString().toRawUTF8()); s.count=(int)root.getProperty("count",1); s.numerator=(int)root.getProperty("num",4); s.denominator=(int)root.getProperty("den",4);
+    s.grid=(int)root.getProperty("grid",240); s.transition=(int)root.getProperty("transition",0);
+    s.passNotes=(bool)root.getProperty("passNotes",true); s.passCC=(bool)root.getProperty("passCC",true);
+    s.offsetMs=(double)root.getProperty("offset",0); s.manual=(bool)root.getProperty("manual",false); s.tempo=(double)root.getProperty("tempo",120);
+    for(auto t:root) {
+        int slot=(int)t.getProperty("slot",-1); if(!t.hasType("Section") || slot<0 || slot>=8) continue;
+        auto& section=s.sections[(size_t)slot]; section.enabled=(bool)t.getProperty("enabled",true);s.order[(size_t)slot]=(int)t.getProperty("order",slot); std::snprintf(section.name.data(),48,"%s",t.getProperty("name").toString().toRawUTF8());
+        section.bars=(int)t.getProperty("bars",1); section.trigger=(int)t.getProperty("trigger",-1); section.next=(int)t.getProperty("next",-1);
+        section.cc=(int)t.getProperty("cc",11); section.channel=(int)t.getProperty("channel",1);
+        for(auto v:t) {
+            if(v.hasType("Note") && section.count<arranger::maxNotes) section.notes[(size_t)section.count++]={
+                (int)v.getProperty("pitch",60),(int)v.getProperty("velocity",100),(int)v.getProperty("channel",1),
+                (juce::int64)v.getProperty("start",0),(juce::int64)v.getProperty("duration",240)};
+            if(v.hasType("Node") && section.nodeCount<arranger::maxNodes) section.nodes[(size_t)section.nodeCount++]={
+                (juce::int64)v.getProperty("tick",0),(int)v.getProperty("value",64)};
+        }
+    }
+    update(s); reset.store(true);
+}
+juce::AudioProcessorEditor* ArrangerProcessor::createEditor() { return new ArrangerEditor(*this); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new ArrangerProcessor(); }
