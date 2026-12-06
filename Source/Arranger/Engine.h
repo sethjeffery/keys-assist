@@ -6,6 +6,7 @@
 #include <cstdint>
 namespace arranger {
 constexpr int ppq=960, maxNotes=256, maxNodes=128;
+// Per-note and per-section channel fields are retained only to read legacy state.
 struct Note { int pitch=60,velocity=100,channel=1; int64_t start=0,duration=240; };
 struct Node { int64_t tick=0; int value=64; };
 struct Section {
@@ -19,7 +20,7 @@ struct Song {
     std::array<char,64> name{};
     std::array<Section,8> sections{};
     std::array<int,8> order{{0,1,2,3,4,5,6,7}};
-    int count=1,numerator=4,denominator=4,grid=240,transition=0,transpose=0;
+    int count=1,numerator=4,denominator=4,grid=240,transition=0,transpose=0,channel=1;
     bool passNotes=true,passCC=true,manual=false,run=false;
     double offsetMs=0,tempo=120;
 };
@@ -78,12 +79,12 @@ struct Engine {
             int pitch=n.pitch+song.transpose;
             if(pitch<0 || pitch>127)continue;
             // MIDI 1 has no per-note IDs: repeated pitches use cut-and-retrigger.
-            for(auto& v:voices) if(v.active && v.pitch==pitch && v.channel==n.channel) {
+            for(auto& v:voices) if(v.active && v.pitch==pitch && v.channel==song.channel) {
                 emit(sample,false,v.channel,v.pitch,0); v.active=false;
             }
             for(auto& v:voices) if(!v.active) {
-                v={true,pitch,n.channel,beat+(n.start+n.duration-phase*ppq)/ppq};
-                emit(sample,true,n.channel,pitch,n.velocity); break;
+                v={true,pitch,song.channel,beat+(n.start+n.duration-phase*ppq)/ppq};
+                emit(sample,true,song.channel,pitch,n.velocity); break;
             }
         }
     }

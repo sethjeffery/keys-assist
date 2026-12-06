@@ -7,17 +7,20 @@ public:
     ~ArrangerEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
+    bool keyPressed(const juce::KeyPress&) override;
 private:
     ArrangerProcessor& arrangerProcessor;
     arranger::Song data;
-    int selected=0,note=-1,node=-1,controllerHeight=112;
+    int selected=0,note=-1,node=-1,controllerHeight=164;
     double zoom=1;
     double barTicks() const;
+    void clearLearn();
     void commit(); void refresh(); void refreshNames(); void refreshLearn(); void timerCallback() override;
     struct SectionButton:juce::TextButton { juce::String triggerName; };
     struct FlatLook:juce::LookAndFeel_V4 {
         void drawButtonBackground(juce::Graphics&,juce::Button&,const juce::Colour&,bool,bool) override;
         void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
+        void drawTabButton(juce::TabBarButton&,juce::Graphics&,bool,bool) override;
     } look;
     struct Roll:juce::Component {
         ArrangerEditor& owner; bool controller=false,resize=false,creating=false; int dragX=0,dragY=0;
@@ -35,7 +38,7 @@ private:
         int hit(juce::Point<int>) const;
     } roll,curve;
     struct Divider:juce::Component {
-        ArrangerEditor& owner;int initial=112;
+        ArrangerEditor& owner;int initial=164;
         explicit Divider(ArrangerEditor& o):owner(o){setMouseCursor(juce::MouseCursor::UpDownResizeCursor);setName("Controller height");}
         void paint(juce::Graphics&) override;
         void mouseDown(const juce::MouseEvent&) override;
@@ -48,7 +51,7 @@ private:
     juce::Label title,status,name;
     std::array<SectionButton,8> sections;
     juce::TextButton remove{"Delete"},up{"Up"},down{"Down"};
-    juce::TextButton add{"+ Add"},duplicate{"Duplicate"},clear{"Clear"},cancel{"Cancel"},restart{"Restart"},learn{"Learn trigger"},unlearn{"x"};
+    juce::TextButton add{"+ Add"},duplicate{"Duplicate"},clear{"Clear"},cancel{"Cancel queue"},restart{"Restart"},learn{"Learn trigger"};
     juce::ComboBox length,grid,next,transition,mode;
     juce::Slider velocity,channel,cc,offset,tempo,transpose;
     juce::ToggleButton notesPass{"Pass notes"},ccPass{"Pass controllers"},run{"Run"};

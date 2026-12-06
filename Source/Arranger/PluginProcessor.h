@@ -8,6 +8,7 @@ public:
     ~ArrangerProcessor() override { stopTimer(); }
     std::atomic<int> learnSlot{-1};
     void applyMidiLearn();
+    void cancelMidiLearn() { learnSlot.store(-1);learnedTrigger.store(-1); }
     arranger::Song song() const;
     void update(arranger::Song);
     void request(int slot) { requested.store(slot); }
@@ -43,7 +44,7 @@ private:
     std::array<std::array<bool,128>,16> forwarded{};
     std::array<std::array<uint16_t,128>,16> consumed{};
     double rate=44100,manualBeat=0,expectedBeat=0;
-    int ccClock=0,lastTranspose=0;
+    int ccClock=0,lastTranspose=0,lastChannel=1;
     std::atomic<int> learnedTrigger{-1};
     void timerCallback() override { applyMidiLearn(); }
     std::atomic<bool> reset{false};
