@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "PluginProcessor.h"
+#include <cstdio>
+#include <cstdlib>
+#define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"FAILED line %d: %s\n",__LINE__,#x); std::exit(1); } } while(false)
+static void set(PadPlayerV2Processor& p,const char* id,float value) {
+    auto* parameter=p.parameters.getParameter(id);
+    parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+}
+struct Playhead:juce::AudioPlayHead {
+    bool playing=true; int64_t sample=0; bool available=true;
+    juce::Optional<PositionInfo> getPosition() const override {
+        if (!available) return {};
+        PositionInfo p; p.setIsPlaying(playing); p.setTimeInSamples(sample); p.setBpm(90); return p;
+    }
+};
+int main() {
+    juce::ScopedJuceInitialiser_GUI init;
+    PadPlayerV2Processor p; p.prepareToPlay(1000,128);
+    juce::AudioBuffer<float> audio(0,128); juce::MidiBuffer midi; midi.ensureSize(65536);
+    p.processBlock(audio,midi); CHECK(midi.isEmpty()); CHECK(!p.running.load());
+    set(p,"mode",1); set(p,"run",1); p.processBlock(audio,midi); CHECK(p.running.load());
+    int pitch=-1;
+    for (auto m:midi) if (m.getMessage().isNoteOn()) pitch=m.getMessage().getNoteNumber();
+    CHECK(pitch>=0);
+    // Hand off the same pitch/channel before forwarding the performer's note-on.
+    midi.clear(); midi.addEvent(juce::MidiMessage::noteOn(1,pitch,(juce::uint8)100),0);
+    p.processBlock(audio,midi);
+    bool off=false,on=false;
+    for (auto m:midi) {
+        auto message=m.getMessage();
+        if (message.isNoteOff() && message.getNoteNumber()==pitch) { CHECK(!on); off=true; }
+        if (message.isNoteOn() && message.getNoteNumber()==pitch) { CHECK(off); on=true; }
+    }
+    CHECK(off && on);
+    midi.clear(); set(p,"run",0); p.processBlock(audio,midi); CHECK(!p.running.load());
+    // State restores settings and always disables saved manual Run.
+    set(p,"root",7); set(p,"lfo2_enabled",1); p.togglePitch(36); p.toggleLock(36);
+    const auto savedPitches=p.selectedPitches(); set(p,"run",1);
+    juce::MemoryBlock state; p.getStateInformation(state);
+    PadPlayerV2Processor restored; restored.prepareToPlay(1000,128); restored.setStateInformation(state.getData(),(int)state.getSize());
+    CHECK(restored.parameters.getRawParameterValue("root")->load()==7);
+    CHECK(restored.parameters.getRawParameterValue("lfo2_enabled")->load()==1);
+    CHECK(restored.selectedPitches()==savedPitches);
+    CHECK(restored.lockedPitches()==1);
+    CHECK(restored.parameters.getRawParameterValue("run")->load()==0);
+    midi.clear(); restored.processBlock(audio,midi); CHECK(!restored.running.load());
+    juce::ValueTree legacy("PadPlayerV2");
+    legacy.setProperty("version",2,nullptr);
+    juce::ValueTree oldBase("PARAM");
+    oldBase.setProperty("id","base",nullptr);
+    oldBase.setProperty("value",63,nullptr);
+    legacy.appendChild(oldBase,nullptr);
+    juce::AudioProcessor::copyXmlToBinary(*legacy.createXml(),state);
+    PadPlayerV2Processor migrated;
+    migrated.setStateInformation(state.getData(),(int)state.getSize());
+    CHECK(migrated.parameters.getRawParameterValue("lfo1_valueMin")->load()==6);
+    juce::ValueTree oldDrone("PadPlayerV2");
+    oldDrone.setProperty("version",4,nullptr);
+    juce::ValueTree style("PARAM");
+    style.setProperty("id","style",nullptr);
+    style.setProperty("value",0,nullptr);
+    oldDrone.appendChild(style,nullptr);
+    juce::AudioProcessor::copyXmlToBinary(*oldDrone.createXml(),state);
+    migrated.setStateInformation(state.getData(),(int)state.getSize());
+    CHECK(migrated.selectedPitches()==4 && migrated.lockedPitches()==4);
+    CHECK(migrated.parameters.getRawParameterValue("densityMax")->load()<.5f);
+    // Pass-through includes non-note messages; disabled mode removes input.
+    midi.addEvent(juce::MidiMessage::pitchWheel(3,10000),34); restored.processBlock(audio,midi);
+    CHECK(midi.getNumEvents()==1); CHECK((*midi.begin()).samplePosition==34);
+    set(restored,"passThrough",0); restored.processBlock(audio,midi); CHECK(midi.isEmpty());
+    set(restored,"passThrough",1);
+    midi.addEvent(juce::MidiMessage::noteOn(4,70,(juce::uint8)90),0); restored.processBlock(audio,midi);
+    set(restored,"passThrough",0); midi.clear();
+    midi.addEvent(juce::MidiMessage::noteOff(4,70),9); restored.processBlock(audio,midi);
+    CHECK(midi.getNumEvents()==1 && (*midi.begin()).getMessage().isNoteOff());
+    auto checkFilters=[&](bool notes,bool cc) {
+        set(restored,"passThrough",notes ? 1.f : 0.f);
+        set(restored,"ccPassThrough",cc ? 1.f : 0.f);
+        midi.clear();
+        midi.addEvent(juce::MidiMessage::noteOn(3,66,(juce::uint8)90),0);
+        midi.addEvent(juce::MidiMessage::controllerEvent(3,1,100),1);
+        midi.addEvent(juce::MidiMessage::noteOff(3,66),2);
+        restored.processBlock(audio,midi);
+        CHECK(midi.getNumEvents()==(notes ? 2 : 0)+(cc ? 1 : 0));
+        for (auto event:midi) CHECK(event.getMessage().isController() ? cc : notes);
+    };
+    checkFilters(false,true);
+    checkFilters(true,false);
+    checkFilters(false,false);
+    checkFilters(true,true);
+    midi.clear();
+    set(restored,"passThrough",0);
+    set(restored,"ccPassThrough",0);
+    // Transport and discontinuities, absence of playhead info, bypass and lifecycle flush.
+    Playhead playhead; restored.setPlayHead(&playhead); set(restored,"mode",0);
+    restored.processBlock(audio,midi); CHECK(restored.running.load());
+    midi.clear(); playhead.sample=100000; restored.processBlock(audio,midi);
+    bool sawOff=false; for (auto m:midi) sawOff|=m.getMessage().isNoteOff(); CHECK(sawOff);
+    midi.clear(); playhead.playing=false; restored.processBlock(audio,midi); CHECK(!restored.running.load());
+    playhead.playing=true; restored.processBlock(audio,midi); CHECK(restored.running.load());
+    midi.clear(); restored.processBlockBypassed(audio,midi); CHECK(!restored.running.load());
+    restored.processBlock(audio,midi); restored.releaseResources();
+    midi.clear(); playhead.playing=false; restored.prepareToPlay(2000,128); restored.processBlock(audio,midi);
+    sawOff=false; for (auto m:midi) sawOff|=m.getMessage().isNoteOff(); CHECK(sawOff);
+    // Missing host positions don't reset manual generation each block.
+    set(restored,"mode",1); set(restored,"run",1); playhead.available=false;
+    midi.clear(); restored.processBlock(audio,midi); CHECK(restored.running.load());
+    midi.clear(); restored.processBlock(audio,midi);
+    for (auto event:midi) CHECK(!event.getMessage().isNoteOn());
+    PadPlayerV2Processor presets;
+    presets.setCurrentProgram(2);
+    CHECK(presets.selectedPitches()==((uint64_t{1}<<14)|(uint64_t{1}<<21)));
+    CHECK(presets.lockedPitches()==presets.selectedPitches());
+    set(presets,"root",4);
+    CHECK(presets.lockedPitches()==((uint64_t{1}<<16)|(uint64_t{1}<<23)));
+    presets.setCurrentProgram(3);
+    CHECK(presets.lockedPitches()==0);
+    CHECK((int)presets.parameters.getRawParameterValue("densityMin")->load()==2);
+    CHECK((int)presets.parameters.getRawParameterValue("densityMax")->load()==4);
+    for (int program:{3,4,5,6}) {
+        presets.setCurrentProgram(program);
+        for (int root=0;root<12;++root) {
+            set(presets,"root",(float)root);
+            const auto selected=presets.selectedPitches();
+            for (int note=padv2::firstPitch;note<padv2::endPitch;++note) {
+                const bool inWindow=program==3 ? note>=60 && note<=71 : program==4 ? note>=54 && note<=77 : note>=67 && note<=83;
+                const bool expected=inWindow && padv2::ScaleEngine::contains(note,root,0);
+                CHECK(((selected>>(note-padv2::firstPitch))&1u)==(uint64_t)expected);
+            }
+        }
+    }
+    set(presets,"root",11);
+    presets.togglePitch(95);
+    presets.toggleLock(95);
+    presets.getStateInformation(state);
+    PadPlayerV2Processor upper;
+    upper.setStateInformation(state.getData(),(int)state.getSize());
+    CHECK(upper.selectedPitches()==presets.selectedPitches());
+    CHECK(upper.lockedPitches()==(uint64_t{1}<<59));
+    presets.setCurrentProgram(3);
+    set(presets,"root",2);
+    const auto dDefault=presets.selectedPitches();
+    presets.togglePitch(95);
+    presets.toggleLock(95);
+    const auto editedD=presets.selectedPitches();
+    CHECK(editedD==(dDefault | (uint64_t{1}<<59)));
+    set(presets,"root",7);
+    CHECK(presets.lockedPitches()==0);
+    CHECK((presets.selectedPitches() & (uint64_t{1}<<59))==0);
+    const auto gDefault=presets.selectedPitches();
+    for (int note=padv2::firstPitch;note<padv2::endPitch;++note)
+        if (gDefault & (uint64_t{1}<<(note-padv2::firstPitch))) presets.togglePitch(note);
+    CHECK(presets.selectedPitches()==0);
+    set(presets,"root",2);
+    CHECK(presets.selectedPitches()==editedD && presets.lockedPitches()==(uint64_t{1}<<59));
+    presets.getStateInformation(state);
+    upper.setStateInformation(state.getData(),(int)state.getSize());
+    CHECK(upper.selectedPitches()==editedD && upper.lockedPitches()==(uint64_t{1}<<59));
+    set(upper,"root",7);
+    CHECK(upper.selectedPitches()==0 && upper.lockedPitches()==0);
+    upper.setCurrentProgram(3);
+    CHECK(upper.selectedPitches()==gDefault);
+    set(upper,"root",2);
+    CHECK(upper.selectedPitches()==dDefault && upper.lockedPitches()==0);
+    // MainStage-style On/Off button input latches the new tonic on the next block.
+    PadPlayerV2Processor mapped;
+    mapped.prepareToPlay(1000,128);
+    mapped.setCurrentProgram(0);
+    set(mapped,"mode",1);
+    set(mapped,"run",1);
+    midi.clear(); mapped.processBlock(audio,midi);
+    set(mapped,"key_g",1);
+    set(mapped,"key_g",0);
+    CHECK(mapped.selectedRoot()==7);
+    midi.clear(); mapped.processBlock(audio,midi);
+    bool releasedD=false, startedG=false;
+    for (auto event:midi) {
+        auto message=event.getMessage();
+        releasedD|=message.isNoteOff() && message.getNoteNumber()==50;
+        startedG|=message.isNoteOn() && message.getNoteNumber()==55;
+    }
+    CHECK(releasedD && startedG);
+    mapped.getStateInformation(state);
+    PadPlayerV2Processor mappingRestored;
+    mappingRestored.setStateInformation(state.getData(),(int)state.getSize());
+    CHECK(mappingRestored.selectedRoot()==7);
+    CHECK(mappingRestored.parameters.getParameter("key_g")->getValue()>.5f);
+    CHECK(mappingRestored.parameters.getParameter("key_d")->getValue()<.5f);
+    mappingRestored.requestRoot(0);
+    CHECK(mappingRestored.selectedRoot()==0);
+    CHECK(mappingRestored.parameters.getParameter("key_c")->getValue()>.5f);
+    CHECK(mappingRestored.parameters.getParameter("key_g")->getValue()<.5f);
+    PadPlayerV2Processor tonic;
+    tonic.prepareToPlay(1000,128);
+    tonic.setCurrentProgram(0);
+    set(tonic,"mode",1);
+    set(tonic,"run",1);
+    set(tonic,"tonicFromMidi",1);
+    set(tonic,"tonicChannel",16);
+    set(tonic,"tonicOctave",6); // MIDI 60–71, C4.
+    set(tonic,"passThrough",0);
+    midi.clear();
+    midi.addEvent(juce::MidiMessage::noteOn(1,64,(juce::uint8)100),7);
+    midi.addEvent(juce::MidiMessage::noteOn(16,53,(juce::uint8)100),14);
+    midi.addEvent(juce::MidiMessage::noteOn(16,67,(juce::uint8)100),44);
+    tonic.processBlock(audio,midi);
+    CHECK(tonic.selectedRoot()==7);
+    bool oldOff=false,newOn=false;
+    for (auto event:midi) {
+        const auto message=event.getMessage();
+        CHECK(message.getChannel()!=16);
+        if (message.isNoteOff() && message.getNoteNumber()==50) oldOff=event.samplePosition==44;
+        if (message.isNoteOn() && message.getNoteNumber()==55) newOn=event.samplePosition==44;
+    }
+    CHECK(oldOff && newOn);
+    set(tonic,"passThrough",1);
+    set(tonic,"tonicFromMidi",0);
+    midi.clear();
+    midi.addEvent(juce::MidiMessage::noteOff(16,67),0);
+    tonic.processBlock(audio,midi);
+    for (auto event:midi) CHECK(event.getMessage().getChannel()!=16);
+    CHECK(tonic.selectedRoot()==7);
+    set(tonic,"tonicFromMidi",1);
+    set(tonic,"consumeTonic",0);
+    midi.clear();
+    midi.addEvent(juce::MidiMessage::noteOn(16,61,(juce::uint8)100),3);
+    midi.addEvent(juce::MidiMessage::noteOff(16,61),4);
+    tonic.processBlock(audio,midi);
+    CHECK(tonic.selectedRoot()==1);
+    int triggerEvents=0;
+    for (auto event:midi) triggerEvents+=event.getMessage().getChannel()==16;
+    CHECK(triggerEvents==2);
+    // Editor controls and rendering lifecycle; save a preview for visual inspection.
+    auto editor=std::unique_ptr<juce::AudioProcessorEditor>(restored.createEditor());
+    CHECK(editor->getWidth()==800); CHECK(editor->getHeight()==508);
+    auto preview=editor->createComponentSnapshot(editor->getLocalBounds());
+    auto output=juce::File::getCurrentWorkingDirectory().getChildFile("PadPlayerV2UI.png").createOutputStream();
+    if (output && output->setPosition(0) && output->truncate().wasOk())
+        juce::PNGImageFormat().writeImageToStream(preview,*output);
+    for (auto* child:editor->getChildren()) if (auto* tabs=dynamic_cast<juce::TabbedComponent*>(child)) {
+        tabs->setCurrentTabIndex(1);
+        auto lfoPreview=editor->createComponentSnapshot(editor->getLocalBounds());
+        auto lfoOutput=juce::File::getCurrentWorkingDirectory().getChildFile("PadPlayerV2LFO.png").createOutputStream();
+        if (lfoOutput && lfoOutput->setPosition(0) && lfoOutput->truncate().wasOk())
+            juce::PNGImageFormat().writeImageToStream(lfoPreview,*lfoOutput);
+    }
+    std::puts("V2 processor tests passed: manual/transport, collision ordering, pass-through, restore, jump/bypass/rate flush, missing position, editor");
+}

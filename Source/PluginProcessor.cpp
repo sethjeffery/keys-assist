@@ -22,6 +22,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout PadPlayerProcessor::createPa
     for (int k = 0; k < 12; ++k)
         p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{getPadParameterID(k), 1},
             "Pad " + juce::String(notes[k]), k == 0, juce::AudioParameterBoolAttributes{}.withMeta(true)));
+    p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"midiTrigger", 1}, "Trigger via MIDI note", false));
+    p.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"playbackMode", 1}, "Playback mode", juce::StringArray{"Manual", "Transport"}, 0));
     return {p.begin(),p.end()};
 }
 PadPlayerProcessor::PadPlayerProcessor()
@@ -32,6 +34,7 @@ PadPlayerProcessor::PadPlayerProcessor()
     bank = std::make_unique<Bank>();
     published.store(bank.get());
     parameters.addParameterListener("play", this);
+    parameters.addParameterListener("playbackMode", this);
     for (int k = 0; k < 12; ++k) parameters.addParameterListener(getPadParameterID(k), this);
     startTimerHz(30);
     startThread();
@@ -39,6 +42,7 @@ PadPlayerProcessor::PadPlayerProcessor()
 PadPlayerProcessor::~PadPlayerProcessor() {
     stopTimer();
     parameters.removeParameterListener("play", this);
+    parameters.removeParameterListener("playbackMode", this);
     for (int k = 0; k < 12; ++k) parameters.removeParameterListener(getPadParameterID(k), this);
     stopThread(-1);
 }
@@ -54,6 +58,7 @@ void PadPlayerProcessor::requestKey(int key) {
     syncControllerParameters();
 }
 void PadPlayerProcessor::setPlaying(bool shouldPlay) {
+    if (isTransportMode()) return;
     playing.store(shouldPlay);
     auto* parameter = parameters.getParameter("play");
     parameter->beginChangeGesture();
@@ -62,7 +67,8 @@ void PadPlayerProcessor::setPlaying(bool shouldPlay) {
 }
 void PadPlayerProcessor::parameterChanged(const juce::String& id, float value) {
     if (const auto owner = feedbackThread.load(); owner != nullptr && owner == juce::Thread::getCurrentThreadId()) return;
-    if (id == "play") { playing.store(value >= 0.5f); return; }
+    if (id == "playbackMode") { playing.store(false); return; }
+    if (id == "play") { if (!isTransportMode()) playing.store(value >= 0.5f); return; }
     if (value < 0.5f) return; // Releasing a key button doesn't deselect the latched pad.
     for (int k = 0; k < 12; ++k)
         if (id == getPadParameterID(k)) { selectedPad.store(k); pendingKey.store(k); return; }
@@ -225,6 +231,13 @@ void PadPlayerProcessor::beginTransition(int key) {
 }
 void PadPlayerProcessor::processBlock(juce::AudioBuffer<float>& output, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
+    if (isTransportMode()) {
+        bool hostPlaying = false;
+        if (auto* playHead = getPlayHead())
+            if (const auto position = playHead->getPosition()) hostPlaying = position->getIsPlaying();
+        playing.store(hostPlaying);
+    }
+    const bool midiTrigger = parameters.getRawParameterValue("midiTrigger")->load() >= 0.5f;
     acquireBank();
     const int key = pendingKey.exchange(-1);
     if (key >= 0) beginTransition(key);
@@ -244,7 +257,7 @@ void PadPlayerProcessor::processBlock(juce::AudioBuffer<float>& output, juce::Mi
             const auto metadata = *event;
             if (metadata.numBytes == 3) {
                 const auto* data = metadata.data;
-                if ((data[0] & 0xf0) == 0x90 && data[2] != 0) beginTransition((int) data[1] - 60);
+                if (midiTrigger && (data[0] & 0xf0) == 0x90 && data[2] != 0) beginTransition((int) data[1] % 12);
                 if ((data[0] & 0xf0) == 0xb0 && data[1] == 120) { masterGain = 0; masterPosition = 0; playing.store(false); }
             }
             ++event;
@@ -324,6 +337,8 @@ void PadPlayerProcessor::setStateInformation(const void* data,int size) {
             if (!child.isValid()) { child = juce::ValueTree("PARAM"); child.setProperty("id", id, nullptr); state.addChild(child, -1, nullptr); }
             child.setProperty("value", value, nullptr);
         };
+        if (!state.getChildWithProperty("id", "midiTrigger").isValid()) setValue("midiTrigger", 0);
+        if (!state.getChildWithProperty("id", "playbackMode").isValid()) setValue("playbackMode", 0);
         setValue("play", 0); // A restored concert must never start sounding unexpectedly.
         for (int k = 0; k < 12; ++k) setValue(getPadParameterID(k), k == selected ? 1.0f : 0.0f);
         parameters.replaceState(state);

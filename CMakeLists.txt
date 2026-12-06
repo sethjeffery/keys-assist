@@ -3,7 +3,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 project(PadPlayer VERSION 0.3.1)
 set(CMAKE_CXX_STANDARD 17)
 add_subdirectory(JUCE)
-juce_add_plugin(PadPlayer COMPANY_NAME "Custom Audio" BUNDLE_ID "com.customaudio.padplayer" PLUGIN_MANUFACTURER_CODE Cstm PLUGIN_CODE Pd12 FORMATS AU Standalone PRODUCT_NAME "12-Key Pad Player" IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE COPY_PLUGIN_AFTER_BUILD FALSE)
+juce_add_plugin(PadPlayer COMPANY_NAME "Seth Jeffery" BUNDLE_ID "com.customaudio.padplayer" PLUGIN_MANUFACTURER_CODE Cstm PLUGIN_CODE Pd12 FORMATS AU Standalone PRODUCT_NAME "Auto-Pad Player" AU_EXPORT_PREFIX _12_Key_Pad_PlayerAU IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE COPY_PLUGIN_AFTER_BUILD FALSE)
 juce_generate_juce_header(PadPlayer)
 target_sources(PadPlayer PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/PadStream.cpp)
 target_compile_definitions(PadPlayer PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
@@ -18,4 +18,31 @@ if(BUILD_TESTING)
   target_compile_definitions(PadPlayerTests PRIVATE PADPLAYER_TESTING=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
   target_link_libraries(PadPlayerTests PRIVATE juce::juce_audio_utils juce::juce_audio_processors juce::juce_dsp juce::juce_recommended_config_flags)
   add_test(NAME PadPlayerTests COMMAND PadPlayerTests)
+endif()
+
+# Separate MIDI processor identity; the v1 instrument remains unchanged.
+juce_add_plugin(PadPlayerV2
+  VERSION 2.0.0 COMPANY_NAME "Seth Jeffery" BUNDLE_ID "com.padplayer.v2.midifx"
+  PLUGIN_MANUFACTURER_CODE PdPl PLUGIN_CODE PdV2
+  FORMATS AU PRODUCT_NAME "Auto-Pad Generator" AU_EXPORT_PREFIX Pad_Player_v2AU
+  IS_SYNTH FALSE IS_MIDI_EFFECT TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT TRUE
+  AU_MAIN_TYPE kAudioUnitType_MIDIProcessor COPY_PLUGIN_AFTER_BUILD FALSE)
+juce_generate_juce_header(PadPlayerV2)
+target_sources(PadPlayerV2 PRIVATE Source/V2/PluginProcessor.cpp Source/V2/PluginEditor.cpp)
+target_compile_definitions(PadPlayerV2 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(PadPlayerV2 PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+if(BUILD_TESTING)
+  add_executable(PadPlayerV2EngineTests Tests/V2/EngineTests.cpp)
+  target_include_directories(PadPlayerV2EngineTests PRIVATE Source/V2)
+  add_test(NAME PadPlayerV2EngineTests COMMAND PadPlayerV2EngineTests)
+  if(APPLE)
+    add_executable(PadPlayerV2AUProbe Tests/V2/AUSpike.cpp)
+    target_link_libraries(PadPlayerV2AUProbe PRIVATE "-framework AudioToolbox" "-framework CoreMIDI" "-framework CoreFoundation")
+  endif()
+  add_executable(PadPlayerV2ProcessorTests Tests/V2/ProcessorTests.cpp)
+  target_include_directories(PadPlayerV2ProcessorTests PRIVATE Source/V2 $<TARGET_PROPERTY:PadPlayerV2,INCLUDE_DIRECTORIES>)
+  target_compile_definitions(PadPlayerV2ProcessorTests PRIVATE $<TARGET_PROPERTY:PadPlayerV2,COMPILE_DEFINITIONS>)
+  target_link_libraries(PadPlayerV2ProcessorTests PRIVATE PadPlayerV2)
+  add_test(NAME PadPlayerV2ProcessorTests COMMAND PadPlayerV2ProcessorTests)
 endif()

@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
         PadPlayerProcessor p;
         for (int attempt = 0; attempt < 3; ++attempt) {
             std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-            check(editor != nullptr && editor->getNumChildComponents() == 20, "editor controls missing");
+            check(editor != nullptr && editor->getNumChildComponents() == 23, "editor controls missing");
             editor->setSize(900, 400);
             editor->setSize(760, 310);
             for (int i = 0; i < editor->getNumChildComponents(); ++i)
@@ -47,6 +47,66 @@ int main(int argc, char** argv) {
                     hasAssign |= button->getButtonText() == "Assign audio";
             check(hasAssign, "file assignment button missing");
         }
+        {
+            struct Host : juce::AudioPlayHead {
+                bool running = false, available = true;
+                juce::Optional<PositionInfo> getPosition() const override {
+                    if (!available) return {};
+                    PositionInfo info; info.setIsPlaying(running); return info;
+                }
+            } host;
+            PadPlayerProcessor controls;
+            controls.prepareToPlay(48000, 128);
+            juce::AudioBuffer<float> block(2, 128);
+            juce::MidiBuffer notes;
+            notes.addEvent(juce::MidiMessage::noteOn(1, 49, (juce::uint8) 100), 0);
+            controls.processBlock(block, notes);
+            check(controls.getSelectedKey() == 0, "MIDI triggering must default off");
+            controls.parameters.getParameter("midiTrigger")->setValueNotifyingHost(1);
+            for (int note = 0; note < 128; ++note) {
+                notes.addEvent(juce::MidiMessage::noteOn(16, note, (juce::uint8) 100), 64);
+                controls.processBlock(block, notes);
+                check(controls.getSelectedKey() == note % 12, "octave-independent selection failed");
+            }
+            notes.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+            notes.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 0), 0);
+            controls.processBlock(block, notes);
+            check(controls.getSelectedKey() == 7, "note release changed selection");
+            controls.setPlayHead(&host);
+            controls.parameters.getParameter("playbackMode")->setValueNotifyingHost(1);
+            controls.processBlock(block, notes);
+            check(!controls.isPlaying(), "stopped host started playback");
+            host.running = true;
+            controls.processBlock(block, notes);
+            check(controls.isPlaying(), "host start ignored");
+            controls.setPlaying(false);
+            check(controls.isPlaying(), "manual control overrode transport");
+            {
+                std::unique_ptr<juce::AudioProcessorEditor> editor(controls.createEditor());
+                check(!editor->findChildWithID("playStop")->isVisible(), "transport mode shows play button");
+                auto* mode = dynamic_cast<juce::ComboBox*>(editor->findChildWithID("playbackMode"));
+                mode->setSelectedId(1, juce::sendNotificationSync);
+                check(editor->findChildWithID("playStop")->isVisible(), "manual mode hides play button");
+                mode->setSelectedId(2, juce::sendNotificationSync);
+            }
+            host.running = false;
+            controls.processBlock(block, notes);
+            check(!controls.isPlaying(), "host stop ignored");
+            host.running = true; host.available = false;
+            controls.processBlock(block, notes);
+            check(!controls.isPlaying(), "missing position started playback");
+            controls.setPlayHead(nullptr);
+            controls.processBlock(block, notes);
+            check(!controls.isPlaying(), "missing host started playback");
+            juce::MemoryBlock state;
+            controls.getStateInformation(state);
+            PadPlayerProcessor restored;
+            restored.setStateInformation(state.getData(), (int) state.getSize());
+            check(restored.isTransportMode() && restored.parameters.getRawParameterValue("midiTrigger")->load() == 1,
+                  "trigger and mode settings not restored");
+            controls.releaseResources();
+            std::cout << "PASS: optional MIDI, all octaves, host transport, mode controls and settings recall\n";
+        }
         check(!p.loadFile(-1, file), "invalid key accepted");
         for (int k = 0; k < 12; ++k) { p.loadFile(k, file); waitForLoad(p, k); }
         check(p.getLoadStatus(0).startsWith("Ready"), "decode failed");
@@ -55,6 +115,7 @@ int main(int argc, char** argv) {
         juce::MidiBuffer midi;
         p.parameters.getParameter("fade")->setValueNotifyingHost(0);
         p.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
+        p.parameters.getParameter("midiTrigger")->setValueNotifyingHost(1);
         p.setPlaying(true);
         midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100), 64);
         p.processBlock(audio, midi);
@@ -65,6 +126,7 @@ int main(int argc, char** argv) {
             timing.prepareToPlay(48000, 128);
             timing.parameters.getParameter("fade")->setValueNotifyingHost(0);
             timing.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
+            timing.parameters.getParameter("midiTrigger")->setValueNotifyingHost(1);
             timing.setPlaying(true); // Default C is unassigned; E must wait for its MIDI offset.
             juce::AudioBuffer<float> timedAudio(2, 128);
             juce::MidiBuffer timedMidi;
@@ -237,7 +299,7 @@ int main(int argc, char** argv) {
         }
         {
             PadPlayerProcessor controlled;
-            check(controlled.getParameters().size() == 16, "host controls not exposed");
+            check(controlled.getParameters().size() == 18, "host controls not exposed");
             for (int k : {0, 4, 9}) { controlled.loadFile(k, file); waitForLoad(controlled, k); }
             controlled.prepareToPlay(48000, 128);
             controlled.parameters.getParameter("fade")->setValueNotifyingHost(0);
@@ -266,6 +328,7 @@ int main(int argc, char** argv) {
             controlled.requestKey(0);
             for (int i = 0; i < 250; ++i) controlled.processBlock(audio, midi);
             checkFeedback(0, true);
+            controlled.parameters.getParameter("midiTrigger")->setValueNotifyingHost(1);
             midi.addEvent(juce::MidiMessage::noteOn(1, 69, (juce::uint8) 100), 64);
             controlled.processBlock(audio, midi);
             for (int i = 0; i < 250; ++i) controlled.processBlock(audio, midi);
@@ -450,6 +513,7 @@ int main(int argc, char** argv) {
             check(longPad.getStreamBufferBytesForTesting() < 25 * 1024 * 1024, "long-file bank exceeds buffer budget");
             std::cout << "12-pad audio buffers: " << longPad.getStreamBufferBytesForTesting() << " bytes\n";
             longPad.parameters.getParameter("crossfade")->setValueNotifyingHost(1);
+            longPad.parameters.getParameter("midiTrigger")->setValueNotifyingHost(1);
             longPad.requestKey(0);
             longPad.setPlaying(true);
             float peak = 0;

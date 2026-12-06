@@ -17,7 +17,7 @@ public:
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "12-Key Pad Player"; }
+    const juce::String getName() const override { return "Auto-Pad Player"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -36,6 +36,7 @@ public:
     void setPlaying(bool shouldPlay);
     int getSelectedKey() const { return selectedPad.load(); }
     static const char* getPadParameterID(int key);
+    bool isTransportMode() const { return parameters.getRawParameterValue("playbackMode")->load() >= 0.5f; }
     bool isPlaying() const { return playing.load(); }
     juce::String getFileName(int key) const;
     juce::String getLoadStatus(int key) const;

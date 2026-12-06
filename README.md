@@ -1,6 +1,11 @@
-# PadPlayer for MainStage
+# Auto-Pad for MainStage
 
-A simple ambient pad player for live music. Assign a recording to a musical key, press play, and switch keys with smooth crossfades. Long recordings stream from disk, keeping memory use small.
+Auto-Pad contains two plug-ins for live music in MainStage.
+
+- **Auto-Pad Player** plays recordings assigned to musical keys and crossfades between them. Long recordings stream from disk.
+- **Auto-Pad Generator** is a MIDI effect that generates notes and modulation for a software instrument.
+
+The Player instructions below refer to the published 0.3.1 release, which uses the original 12-Key Pad Player name. Current source builds produce `Auto-Pad Player.component` and `Auto-Pad Generator.component`. Current builds list both plug-ins under **Seth Jeffery**. When updating from an older build, replace its bundle so MainStage sees one copy of each Audio Unit.
 
 ![PadPlayer interface](docs/padplayer.png)
 
@@ -69,7 +74,8 @@ Assignments save **file locations**, not copies of the audio. Keep the recording
 - **Add a pad while playing:** select an empty key and assign a recording. The current pad continues until the new recording is ready, then crossfades to it. If you select another key while loading, that newer selection takes priority.
 - **Stop:** click the lit stop square. Playback fades smoothly to silence.
 - **Crossfade:** sets the time used when changing keys.
-- **Fade:** sets the play/stop fade duration.
+- **Playback:** choose **Manual** (default) to use the Play/Stop button, or **Transport** to follow the host’s start/stop state. Transport mode hides the Play/Stop button and stays stopped when the host supplies no transport information. Switching modes stops playback until a manual start or the next host transport update.
+- **Fade:** sets the play/stop fade duration, including host transport changes.
 - **Volume:** adjusts the instrument’s output level.
 
 The selected key has a bright outline. Unassigned keys have softer borders. Each key’s teal fill follows its actual audio level, including fading tails. PadPlayer reserves output headroom for overlapping pads, so set the MainStage channel-strip level during rehearsal.
@@ -91,7 +97,7 @@ In MainStage’s Edit view, select the screen control, enable **Map Parameter**,
 
 Pad switches act as a radio group: the selected key reports **On** and the others report **Off**. Releasing a momentary key button does not stop the pad. **Start / Stop** is a normal toggle: On plays; Off fades out. Selection stays synchronized when you use the editor, MIDI notes or mapped controls, even with the editor closed. Hardware lamp feedback depends on your controller and MainStage routing.
 
-You can also select keys with **MIDI note numbers 60–71**, corresponding to C through B chromatically, on any channel. MainStage’s displayed octave names may differ; use note numbers. Note-offs do not stop the latched pad. MIDI **CC120 / All Sound Off** immediately silences it.
+Enable **Trigger via MIDI note** (off by default) to select keys with notes from **any octave**, on any channel. Each note selects its matching pitch class: every C selects C, every C# selects C#, and so on. Note-offs do not stop the latched pad. MIDI **CC120 / All Sound Off** immediately silences it.
 
 ## Troubleshooting
 
@@ -108,3 +114,7 @@ Rehearse your full set with the actual recordings and audio interface before usi
 PadPlayer’s **code** is licensed under [AGPLv3](LICENSE). Copyright © 2026 Seth Jeffery. This does not grant a licence to the separately supplied audio recordings; rights in those recordings remain with their respective owners.
 
 The release includes the [complete corresponding source](https://github.com/sethjeffery/pad-player/releases/download/v0.3.1/PadPlayer-0.3.1-source.zip), including the pinned JUCE dependency. For development and build instructions, see [DEVELOPMENT.md](docs/DEVELOPMENT.md). Third-party notices are in [LICENSES](LICENSES) and [NOTICE](NOTICE).
+
+## Auto-Pad Generator
+
+The Generator drives an existing instrument. See [build, setup, validation status and MainStage checklist](docs/PAD_PLAYER_V2.md). MainStage/Alchemy playback validation is still pending.

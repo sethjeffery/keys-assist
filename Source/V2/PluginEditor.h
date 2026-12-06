@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#pragma once
+#include "PluginProcessor.h"
+class PadPlayerV2Editor : public juce::AudioProcessorEditor,private juce::Timer {
+public:
+    explicit PadPlayerV2Editor(PadPlayerV2Processor&);
+    ~PadPlayerV2Editor() override;
+    void paint(juce::Graphics&) override;
+    void resized() override;
+private:
+    PadPlayerV2Processor& padProcessor;
+    struct FlatLook : juce::LookAndFeel_V4 {
+        void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
+        void drawButtonBackground(juce::Graphics&,juce::Button&,const juce::Colour&,bool,bool) override;
+        void drawTabButton(juce::TabBarButton&,juce::Graphics&,bool,bool) override;
+    } look;
+    struct RangeDial : juce::Component {
+        RangeDial();
+        juce::Slider minimum, maximum;
+        juce::String unit;
+        bool expandLowValues=false;
+        std::function<juce::String(double)> format;
+        void paint(juce::Graphics&) override;
+        void mouseDown(const juce::MouseEvent&) override;
+        void mouseDrag(const juce::MouseEvent&) override;
+    private:
+        juce::Slider* dragged=nullptr;
+        double valueAt(juce::Point<float>);
+    };
+    struct LockButton : juce::Button {
+        LockButton() : Button("Lock note") {}
+        void paintButton(juce::Graphics&,bool,bool) override;
+    };
+    juce::Label title;
+    juce::Component playbackPanel,lfoPanel,globalPanel;
+    juce::TabbedComponent tabs{juce::TabbedButtonBar::TabsAtTop};
+    std::array<juce::ToggleButton,4> lfoEnabled;
+    std::array<juce::Label,4> lfoReadout;
+    std::array<juce::Label,4> lfoLabels;
+    std::array<juce::Label,4> lfoCC;
+    std::array<std::unique_ptr<juce::ParameterAttachment>,4> ccAttachments;
+    std::array<std::array<RangeDial,3>,4> lfoRanges;
+    std::array<juce::Label,6> labels;
+    std::array<juce::ComboBox,3> choices;
+    std::array<juce::Label,2> tonicLabels;
+    juce::Label rootLabel;
+    juce::ComboBox presets;
+    juce::ToggleButton tempoSync{"Sync"}, chordMovement{"Chord Movement"};
+    bool syncDisplayed=false;
+    std::array<juce::TextButton,12> rootKeys;
+    juce::Slider midiChannel, jumpBias;
+    juce::Label jumpBiasLabel;
+    std::array<RangeDial,3> playbackRanges;
+    std::array<juce::ToggleButton,5> toggles;
+    juce::Component keyboard;
+    juce::Viewport keyboardViewport;
+    std::array<juce::TextButton,padv2::pitchCount> keys;
+    std::array<LockButton,padv2::pitchCount> locks;
+    using State=juce::AudioProcessorValueTreeState;
+    std::vector<std::unique_ptr<State::ComboBoxAttachment>> choiceAttachments;
+    std::vector<std::unique_ptr<State::SliderAttachment>> sliderAttachments;
+    std::vector<std::unique_ptr<State::ButtonAttachment>> buttonAttachments;
+    void timerCallback() override;
+};

@@ -71,6 +71,18 @@ PadPlayerEditor::PadPlayerEditor(PadPlayerProcessor& p):AudioProcessorEditor(p),
     choose.setComponentID("assignAudio");
     play.setComponentID("playStop");
     play.setTitle("Playback");
+    midiTrigger.setComponentID("midiTrigger");
+    midiTrigger.setTooltip("Select pads with MIDI notes from any octave. Note-offs leave the pad selected.");
+    playbackMode.setComponentID("playbackMode");
+    playbackMode.addItemList({"Manual", "Transport"}, 1);
+    playbackModeLabel.setText("Playback", juce::dontSendNotification);
+    playbackModeLabel.setColour(juce::Label::textColourId, juce::Colour(0xffa8bdc6));
+    addAndMakeVisible(midiTrigger);
+    addAndMakeVisible(playbackMode);
+    addAndMakeVisible(playbackModeLabel);
+    midiTriggerAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.parameters, "midiTrigger", midiTrigger);
+    playbackModeAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(p.parameters, "playbackMode", playbackMode);
+    playbackMode.onChange = [this] { timerCallback(); };
     addAndMakeVisible(choose);addAndMakeVisible(play);
     addAndMakeVisible(crossfade);addAndMakeVisible(fade);addAndMakeVisible(volume);
     addAndMakeVisible(crossfadeLabel);addAndMakeVisible(fadeLabel);addAndMakeVisible(volumeLabel);
@@ -112,7 +124,7 @@ PadPlayerEditor::PadPlayerEditor(PadPlayerProcessor& p):AudioProcessorEditor(p),
     play.onClick=[this]{padProcessor.setPlaying(play.getToggleState());timerCallback();};
     // setSize invokes resized(), so every control must exist first.
     setOpaque(true);
-    setSize(800,320);
+    setSize(800,360);
     startTimerHz(30);timerCallback();
 }
 void PadPlayerEditor::timerCallback() {
@@ -123,6 +135,8 @@ void PadPlayerEditor::timerCallback() {
     const auto status = padProcessor.getLoadStatus(selectedKey);
     if (status.isNotEmpty() && status != "Ready" && status != "Unassigned") tooltip += "\n" + status;
     choose.setTooltip(tooltip);
+    const bool manual = !padProcessor.isTransportMode();
+    if (play.isVisible() != manual) { play.setVisible(manual); resized(); repaint(); }
     const bool running = padProcessor.isPlaying();
     play.setToggleState(running, juce::dontSendNotification);
     play.setButtonText(running ? "Stop playback" : "Start playback");
@@ -134,7 +148,7 @@ void PadPlayerEditor::timerCallback() {
 void PadPlayerEditor::paint(juce::Graphics& g) {
     g.fillAll(background);
     g.setColour(juce::Colour(0xff2b3b43));
-    const float y = (float) play.getBottom() + 18;
+    const float y = (float) choose.getBottom() + 18;
     g.drawLine(24, y, (float) getWidth() - 24, y, 1);
 }
 void PadPlayerEditor::resized() {
@@ -147,12 +161,20 @@ void PadPlayerEditor::resized() {
     }
     r.removeFromTop(18);
     auto buttons = r.removeFromTop(60);
-    play.setBounds(buttons.removeFromRight(64));
-    buttons.removeFromRight(12);
+    if (play.isVisible()) {
+        play.setBounds(buttons.removeFromRight(64));
+        buttons.removeFromRight(12);
+    }
     choose.setBounds(buttons);
     r.removeFromTop(26);
+    auto options = r.removeFromTop(36);
+    playbackModeLabel.setBounds(options.removeFromLeft(94));
+    playbackMode.setBounds(options.removeFromLeft(140).reduced(0, 4));
+    options.removeFromLeft(24);
+    midiTrigger.setBounds(options);
+    const int sliderHeight = juce::jmin(36, r.getHeight() / 3);
     for (auto pair : {std::pair<juce::Label*, juce::Slider*>{&crossfadeLabel, &crossfade}, {&fadeLabel, &fade}, {&volumeLabel, &volume}}) {
-        auto line = r.removeFromTop(36);
+        auto line = r.removeFromTop(sliderHeight);
         pair.first->setBounds(line.removeFromLeft(94));
         pair.second->setBounds(line);
     }
