@@ -59,14 +59,15 @@ void PadPlayerV2Editor::RangeDial::paint(juce::Graphics& g) {
     const auto [low,high]=std::minmax({position(minimum),position(maximum)});
     arc(dialStart,dialEnd,juce::Colour(0xff43525c));
     const juce::Colour yellow(0xfff3cc57);
-    arc(low,high,yellow);
+    arc(singleValue ? dialStart : low,singleValue ? position(minimum) : high,yellow);
     g.setColour(yellow);
     g.setFont(juce::FontOptions(12.f));
     auto text=[&](double value) { return format ? format(value) : juce::String((int)value); };
-    g.drawText(text(std::min(minimum.getValue(),maximum.getValue()))+" - "+
+    g.drawText(singleValue ? text(minimum.getValue())+unit :
+               text(std::min(minimum.getValue(),maximum.getValue()))+" - "+
                text(std::max(minimum.getValue(),maximum.getValue()))+unit,
                getLocalBounds().withTop(56).withHeight(21),juce::Justification::centred);
-    for (float angle:{low,high})
+    for (float angle: singleValue ? std::initializer_list<float>{position(minimum)} : std::initializer_list<float>{low,high})
         g.fillEllipse((float)getWidth()*.5f+23*std::sin(angle)-3,28-23*std::cos(angle)-3,6,6);
 }
 double PadPlayerV2Editor::RangeDial::valueAt(juce::Point<float> point) {
@@ -79,13 +80,13 @@ double PadPlayerV2Editor::RangeDial::valueAt(juce::Point<float> point) {
 void PadPlayerV2Editor::RangeDial::mouseDown(const juce::MouseEvent& e) {
     const auto value=valueAt(e.position);
     const double low=minimum.getValue(), high=maximum.getValue();
-    dragged=(std::abs(low-high)<.5 ? value<low : std::abs(value-low)<std::abs(value-high)) ? &minimum : &maximum;
+    dragged=singleValue ? &minimum : (std::abs(low-high)<.5 ? value<low : std::abs(value-low)<std::abs(value-high)) ? &minimum : &maximum;
     mouseDrag(e);
 }
 void PadPlayerV2Editor::RangeDial::mouseDrag(const juce::MouseEvent& e) {
     if (dragged==nullptr) return;
     const double value=valueAt(e.position);
-    dragged->setValue(dragged==&minimum ? std::min(value,maximum.getValue())
+    dragged->setValue(singleValue ? value : dragged==&minimum ? std::min(value,maximum.getValue())
                                         : std::max(value,minimum.getValue()),juce::sendNotificationSync);
 }
 void PadPlayerV2Editor::LockButton::paintButton(juce::Graphics& g,bool hover,bool down) {
@@ -118,7 +119,7 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
     tabs.addTab("Modulation",juce::Colour(0xff202d34),&lfoPanel,false);
     tabs.addTab("Global",juce::Colour(0xff202d34),&globalPanel,false);
     addAndMakeVisible(tabs);
-    const char* headings[]={"MIDI CC","Value","Wait","Glide"};
+    const char* headings[]={"MIDI CC","Value","Wait","Glide","Current"};
     for (size_t i=0;i<lfoLabels.size();++i) {
         lfoLabels[i].setText(headings[i],juce::dontSendNotification);
         lfoPanel.addAndMakeVisible(lfoLabels[i]);
@@ -127,7 +128,22 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
         auto& enabled=lfoEnabled[slot];
         enabled.setButtonText("Modulator "+juce::String((int)slot+1));
         lfoPanel.addAndMakeVisible(enabled);
-        lfoPanel.addAndMakeVisible(lfoReadout[slot]);
+        auto& readout=lfoReadout[slot];
+        readout.setTitle("Modulator "+juce::String((int)slot+1)+" current CC value (read only)");
+        readout.setSliderStyle(juce::Slider::LinearVertical);
+        readout.setRange(0,127,1);
+        readout.setTextBoxStyle(juce::Slider::TextBoxBelow,true,48,20);
+        readout.setColour(juce::Slider::thumbColourId,juce::Colours::white);
+        readout.setColour(juce::Slider::trackColourId,juce::Colours::white);
+        readout.setColour(juce::Slider::textBoxTextColourId,juce::Colours::white);
+        readout.setColour(juce::Slider::textBoxOutlineColourId,juce::Colours::transparentBlack);
+        readout.setInterceptsMouseClicks(false,false);
+        readout.setWantsKeyboardFocus(false);
+        readout.setScrollWheelEnabled(false);
+        readout.textFromValueFunction=[this,slot](double value) {
+            return padProcessor.lfoValues[slot].load()<0 ? juce::String("—") : juce::String((int)value);
+        };
+        lfoPanel.addAndMakeVisible(readout);
         buttonAttachments.push_back(std::make_unique<State::ButtonAttachment>(p.parameters,p.lfoId((int)slot,0),enabled));
         auto attach=[&](juce::Slider& control,int index) {
             const auto id=p.lfoId((int)slot,index);
@@ -224,16 +240,15 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
         sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[endpoints[i][0]],dial.minimum));
         sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[endpoints[i][1]],dial.maximum));
     }
-    jumpBias.setTitle("Jump Bias");
-    jumpBias.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    jumpBias.setTextBoxStyle(juce::Slider::TextBoxBelow,false,70,20);
-    jumpBias.setTextValueSuffix("%");
-    jumpBias.setTooltip("Allowed pitch jump: low for close melody lines, middle for texture chords, high for sparkle. Sparse selections use the nearest available note.");
+    jumpBias.singleValue=true;
+    jumpBias.unit="%";
+    jumpBias.minimum.setTitle("Jump Bias");
+    jumpBias.minimum.setTooltip("Allowed pitch jump: low for close melody lines, middle for texture chords, high for sparkle. Sparse selections use the nearest available note.");
     playbackPanel.addAndMakeVisible(jumpBias);
     jumpBiasLabel.setText("Jump Bias",juce::dontSendNotification);
     jumpBiasLabel.setJustificationType(juce::Justification::centred);
     playbackPanel.addAndMakeVisible(jumpBiasLabel);
-    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.jumpBias],jumpBias));
+    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.jumpBias],jumpBias.minimum));
     midiChannel.setTitle("MIDI Channel");
     midiChannel.setTextBoxStyle(juce::Slider::TextBoxLeft,false,54,24);
     labels[4].setText("MIDI Channel",juce::dontSendNotification);
@@ -324,15 +339,15 @@ void PadPlayerV2Editor::resized() {
     jumpBias.setBounds(610,120,112,80);
     for (size_t i=0;i<lfoLabels.size();++i) {
         lfoLabels[i].setJustificationType(juce::Justification::centred);
-        lfoLabels[i].setBounds(138+(int)i*148,6,112,26);
+        lfoLabels[i].setBounds(126+(int)i*132,6,112,26);
     }
     for (size_t slot=0;slot<lfoRanges.size();++slot) {
         const int y=39+(int)slot*88;
-        lfoEnabled[slot].setBounds(16,y+8,122,30);
-        lfoReadout[slot].setBounds(26,y+38,108,24);
-        lfoCC[slot].setBounds(165,y+20,58,36);
+        lfoEnabled[slot].setBounds(8,y+25,122,30);
+        lfoReadout[slot].setBounds(676,y,64,80);
+        lfoCC[slot].setBounds(153,y+20,58,36);
         for (size_t i=0;i<lfoRanges[slot].size();++i)
-            lfoRanges[slot][i].setBounds(286+(int)i*148,y,112,80);
+            lfoRanges[slot][i].setBounds(258+(int)i*132,y,112,80);
     }
     constexpr int whiteKeyWidth=36;
     keyboardViewport.setBounds(10,216,21*whiteKeyWidth,164);
@@ -381,6 +396,7 @@ void PadPlayerV2Editor::timerCallback() {
     }
     for (size_t slot=0;slot<lfoReadout.size();++slot) {
         const int value=padProcessor.lfoValues[slot].load();
-        lfoReadout[slot].setText(value<0 ? "Inactive" : "Value "+juce::String(value),juce::dontSendNotification);
+        lfoReadout[slot].setValue(std::max(0,value),juce::dontSendNotification);
+        lfoReadout[slot].updateText();
     }
 }

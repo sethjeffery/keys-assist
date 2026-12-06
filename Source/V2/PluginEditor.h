@@ -18,7 +18,7 @@ private:
         RangeDial();
         juce::Slider minimum, maximum;
         juce::String unit;
-        bool expandLowValues=false;
+        bool expandLowValues=false, singleValue=false;
         std::function<juce::String(double)> format;
         void paint(juce::Graphics&) override;
         void mouseDown(const juce::MouseEvent&) override;
@@ -35,8 +35,8 @@ private:
     juce::Component playbackPanel,lfoPanel,globalPanel;
     juce::TabbedComponent tabs{juce::TabbedButtonBar::TabsAtTop};
     std::array<juce::ToggleButton,4> lfoEnabled;
-    std::array<juce::Label,4> lfoReadout;
-    std::array<juce::Label,4> lfoLabels;
+    std::array<juce::Slider,4> lfoReadout;
+    std::array<juce::Label,5> lfoLabels;
     std::array<juce::Label,4> lfoCC;
     std::array<std::unique_ptr<juce::ParameterAttachment>,4> ccAttachments;
     std::array<std::array<RangeDial,3>,4> lfoRanges;
@@ -48,7 +48,8 @@ private:
     juce::ToggleButton tempoSync{"Sync"}, chordMovement{"Chord Movement"};
     bool syncDisplayed=false;
     std::array<juce::TextButton,12> rootKeys;
-    juce::Slider midiChannel, jumpBias;
+    juce::Slider midiChannel;
+    RangeDial jumpBias;
     juce::Label jumpBiasLabel;
     std::array<RangeDial,3> playbackRanges;
     std::array<juce::ToggleButton,5> toggles;
