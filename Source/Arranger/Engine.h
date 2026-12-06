@@ -25,7 +25,7 @@ struct Song {
     double offsetMs=0,tempo=120;
 };
 struct Engine {
-    struct Voice { bool active=false; int pitch=0,channel=1; double end=0; };
+    struct Voice { bool active=false; int pitch=0,channel=1; double end=0;int velocity=100; };
     std::array<Voice,maxNotes> voices{};
     int active=0,queued=-1,lastCC=-1,lastTick=-1;
     double origin=0,boundary=0,expected=0,lastBar=4;
@@ -83,7 +83,7 @@ struct Engine {
                 emit(sample,false,v.channel,v.pitch,0); v.active=false;
             }
             for(auto& v:voices) if(!v.active) {
-                v={true,pitch,song.channel,beat+(n.start+n.duration-phase*ppq)/ppq};
+                v={true,pitch,song.channel,beat+(n.start+n.duration-phase*ppq)/ppq,n.velocity};
                 emit(sample,true,song.channel,pitch,n.velocity); break;
             }
         }

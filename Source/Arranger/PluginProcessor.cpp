@@ -18,10 +18,17 @@ void ArrangerProcessor::applyMidiLearn() {
     s.sections[(size_t)section].trigger=learned%128;update(s);
 }
 arranger::Song ArrangerProcessor::song() const {
-    const juce::ScopedLock lock(producerLock);
-    return snapshots[(size_t)published.load()];
+    arranger::Song result;copySong(result);return result;
 }
-void ArrangerProcessor::update(arranger::Song s) {
+void ArrangerProcessor::copySong(arranger::Song& result,uint64_t* revisionNumber) const {
+    const juce::ScopedLock lock(producerLock);
+    result=snapshots[(size_t)published.load()];if(revisionNumber)*revisionNumber=stateRevision.load();
+}
+void ArrangerProcessor::update(const arranger::Song& incomingSong) {
+    const juce::ScopedLock lock(producerLock);
+    int slot=0;while(slot==published.load() || slot==reader.load())++slot;
+    // Validate in the unpublished fixed slot instead of copying entire songs on the GUI stack.
+    auto& s=snapshots[(size_t)slot];s=incomingSong;
     s.name.back()=0;
     std::array<bool,8> seen{};bool validOrder=true;
     for(int index:s.order) { if(index<0 || index>=8 || seen[(size_t)juce::jlimit(0,7,index)])validOrder=false;else seen[(size_t)index]=true; }
@@ -47,12 +54,10 @@ void ArrangerProcessor::update(arranger::Song s) {
         }
         std::sort(section.nodes.begin(),section.nodes.begin()+section.nodeCount,[](auto a,auto b){return a.tick<b.tick;});
     }
-    const juce::ScopedLock lock(producerLock);
-    int slot=0; while(slot==published.load() || slot==reader.load()) ++slot;
-    snapshots[(size_t)slot]=s; published.store(slot);
+    published.store(slot);stateRevision.fetch_add(1);
 }
 void ArrangerProcessor::prepareToPlay(double sampleRate,int block) {
-    rate=sampleRate; input.ensureSize((size_t)std::max(65536,block*32)); reset.store(true);
+    stopAudition();rate=sampleRate; input.ensureSize((size_t)std::max(65536,block*32)); reset.store(true);
 }
 void ArrangerProcessor::processBlock(juce::AudioBuffer<float>& a,juce::MidiBuffer& m) { process(a,m,false); }
 void ArrangerProcessor::processBlockBypassed(juce::AudioBuffer<float>& a,juce::MidiBuffer& m) { process(a,m,true); }
@@ -73,28 +78,44 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
     // Positive offset delays the generated pattern; triggers always use the unshifted host timeline.
     double shift=s.offsetMs*tempo/60000.0;
     bool discontinuity=engine.running && (std::abs(beat-expectedBeat)>std::max(.01,step*4) || std::abs(bar-engine.lastBar)>1e-9);
-    auto emit=[&](int at,bool on,int ch,int pitch,int velocity) {
+    auto rawEmit=[&](int at,bool on,int ch,int pitch,int velocity) {
         midi.addEvent(on ? juce::MidiMessage::noteOn(ch,pitch,(juce::uint8)velocity) : juce::MidiMessage::noteOff(ch,pitch),at);
     };
+    auto emit=[&](int at,bool on,int ch,int pitch,int velocity){if(pitch!=auditionPitch || ch!=auditionChannel)rawEmit(at,on,ch,pitch,velocity);};
     input.swapWith(midi); midi.clear();
-    if(reset.exchange(false) || discontinuity || bypass || !play) {
+    const bool resetting=reset.exchange(false),retarget=lastTranspose!=s.transpose || lastChannel!=s.channel;
+    if(resetting || discontinuity || bypass || !play) {
         engine.flush(0,emit); engine.queued=-1; engine.running=false;
     }
     if(play && !bypass && !engine.running) {
         // Hosts may start their timeline at a nonzero PPQ or just before a bar boundary.
         engine.origin=beat; engine.lastTick=-1; engine.running=true;
     }
-    if(lastTranspose!=s.transpose || lastChannel!=s.channel)engine.flush(0,emit);
+    if(retarget)engine.flush(0,emit);
+    if(resetting || retarget || bypass)releaseAudition(midi,0,beat-shift,false);
     lastTranspose=s.transpose;lastChannel=s.channel;
     engine.lastBar=bar;
     int request=requested.exchange(-1);
     if(request==-2) engine.queued=-1;
     else if(request>=0) engine.select(request,beat,bar,s,0,emit);
+    const auto audition=auditionCommand.load();
+    if(audition!=lastAuditionCommand || retarget){
+        const bool released=(audition&0x8000)!=0;
+        // A complete click can arrive between audio blocks: give that missed press a short audition.
+        const bool quickClick=released && (audition>>16)-(lastAuditionCommand>>16)>1;
+        lastAuditionCommand=audition;releaseAudition(midi,0,beat-shift,true);
+        int pitch=(int)(audition&255)-1+s.transpose,velocity=(int)((audition>>8)&127);
+        if(!bypass && (!released || quickClick) && velocity>0 && pitch>=0 && pitch<128 && !forwarded[(size_t)(s.channel-1)][(size_t)pitch]){
+            for(const auto& voice:engine.voices)if(voice.active && voice.pitch==pitch && voice.channel==s.channel){rawEmit(0,false,s.channel,pitch,0);break;}
+            auditionPitch=pitch;auditionChannel=s.channel;auditionFrames=released ? (int)(rate*.05)+1:0;rawEmit(0,true,s.channel,pitch,velocity);
+        }
+    }
     auto it=input.begin(); const auto end=input.end();
     const int frames=audio.getNumSamples();
     // MIDI-only host callbacks may contain no audio frames, including while stopped.
     for(int sample=0;sample<std::max(1,frames);++sample) {
         double now=beat+sample*step;
+        if(frames>0 && auditionFrames>0 && --auditionFrames==0)releaseAudition(midi,sample,now-shift,true);
         while(it!=end && (frames==0 || (*it).samplePosition<=sample)) {
             auto msg=(*it).getMessage(); ++it;
             int ch=msg.getChannel()-1,pitch=msg.isNoteOnOrOff() ? msg.getNoteNumber() : 0;
@@ -113,6 +134,7 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
                 }
                 auto& passed=forwarded[(size_t)ch][(size_t)pitch];
                 if(!trigger && ((msg.isNoteOff() && passed) || s.passNotes || bypass)) {
+                    if(pitch==auditionPitch && ch+1==auditionChannel)releaseAudition(midi,sample,now-shift,false);
                     if(msg.isNoteOn()) {
                         for(auto& v:engine.voices) if(v.active && v.channel==ch+1 && v.pitch==pitch) {
                             emit(sample,false,v.channel,v.pitch,0); v.active=false;
@@ -141,6 +163,22 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
     position.store(std::fmod(std::max(0.0,expectedBeat-shift-engine.origin),s.sections[(size_t)engine.active].bars*bar));
     bpm.store(tempo); numerator.store(num); denominator.store(den); hostMeter.store(meter);
     reader.store(-1);
+}
+void ArrangerProcessor::setAuditionCommand(uint16_t payload){
+    auto previous=auditionCommand.load();
+    while(!auditionCommand.compare_exchange_weak(previous,((previous+0x10000u)&~uint64_t{0xffff})|(payload==0x8000 ? (previous&0x7fff)|0x8000:payload))){}
+}
+void ArrangerProcessor::auditionNote(int pitch,int velocity){
+    if(pitch<0 || pitch>127){stopAudition();return;}
+    setAuditionCommand((uint16_t)((pitch+1)|(juce::jlimit(1,127,velocity)<<8)));
+}
+void ArrangerProcessor::releaseAudition(juce::MidiBuffer& midi,int sample,double beat,bool restorePattern){
+    if(auditionPitch<0)return;
+    midi.addEvent(juce::MidiMessage::noteOff(auditionChannel,auditionPitch),sample);
+    if(restorePattern && engine.running)for(const auto& voice:engine.voices)
+        if(voice.active && voice.pitch==auditionPitch && voice.channel==auditionChannel && voice.end>beat)
+            midi.addEvent(juce::MidiMessage::noteOn(voice.channel,voice.pitch,(juce::uint8)voice.velocity),sample);
+    auditionPitch=-1;auditionFrames=0;
 }
 void ArrangerProcessor::getStateInformation(juce::MemoryBlock& data) {
     applyMidiLearn();auto s=song(); juce::ValueTree root("Arranger"); root.setProperty("version",1,nullptr);
@@ -189,7 +227,7 @@ void ArrangerProcessor::setStateInformation(const void* data,int size) {
         }
     }
     if(!root.hasProperty("channel"))for(int i=0;i<juce::jlimit(1,8,s.count);++i)if(s.sections[(size_t)i].enabled){s.channel=s.sections[(size_t)i].channel;break;}
-    cancelMidiLearn();
+    cancelMidiLearn();stopAudition();
     update(s); reset.store(true);
 }
 juce::AudioProcessorEditor* ArrangerProcessor::createEditor() { return new ArrangerEditor(*this); }

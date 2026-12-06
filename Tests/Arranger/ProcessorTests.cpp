@@ -13,8 +13,25 @@ struct Fixture {
     Fixture(){p.setPlayHead(&h);p.prepareToPlay(48000,512);midi.ensureSize(65536);auto s=p.song();s.count=3;for(int i=0;i<3;++i){s.sections[(size_t)i].trigger=36+i;s.sections[(size_t)i].count=1;s.sections[(size_t)i].notes[0]={60+i,100,1,0,4800};}p.update(s);}
     void block(int size=128){juce::AudioBuffer<float>a(0,size);p.processBlock(a,midi);h.beat+=size*h.tempo/(60*48000);sample+=size;}
 };
+static void testAudition(){
+    Fixture f;f.h.play=false;auto s=f.p.song();s.passNotes=false;s.offsetMs=300;s.channel=4;s.transpose=12;f.p.update(s);
+    f.p.auditionNote(60,37);f.block();CHECK(f.midi.getNumEvents()==1);auto on=(*f.midi.begin()).getMessage();CHECK(on.isNoteOn() && on.getNoteNumber()==72 && on.getChannel()==4 && on.getVelocity()==37);
+    f.midi.clear();f.block();CHECK(f.midi.isEmpty());
+    f.p.auditionNote(62,100);f.midi.clear();f.block();CHECK(f.midi.getNumEvents()==2);CHECK((*f.midi.begin()).getMessage().isNoteOff());
+    f.p.stopAudition();f.midi.clear();f.block();CHECK(f.midi.getNumEvents()==1 && (*f.midi.begin()).getMessage().isNoteOff());
+    f.p.auditionNote(127,90);f.midi.clear();f.block();CHECK(f.midi.isEmpty());
+    f.p.auditionNote(60,80);f.midi.clear();f.block();s.channel=5;f.p.update(s);f.midi.clear();f.block();int oldOff=0,newOn=0;for(auto e:f.midi){oldOff+=e.getMessage().isNoteOff() && e.getMessage().getChannel()==4;newOn+=e.getMessage().isNoteOn() && e.getMessage().getChannel()==5;}CHECK(oldOff==1 && newOn==1);
+    f.midi.clear();juce::AudioBuffer<float> buffer(0,128);f.p.processBlockBypassed(buffer,f.midi);CHECK(f.midi.getNumEvents()==1 && (*f.midi.begin()).getMessage().isNoteOff());
+    f.p.stopAudition();f.midi.clear();f.block();
+    // Even a complete click between callbacks produces a short note and an automatic note-off.
+    f.p.auditionNote(61,55);f.p.releaseAuditionNote();f.midi.clear();f.block();CHECK(f.midi.getNumEvents()==1 && (*f.midi.begin()).getMessage().isNoteOn());int quickOff=0;for(int i=0;i<30;++i){f.midi.clear();f.block();for(auto event:f.midi)quickOff+=event.getMessage().isNoteOff();}CHECK(quickOff==1);
+    // An audition owns a colliding pattern pitch until released, then restores the held pattern note.
+    s.offsetMs=0;s.channel=1;s.transpose=0;f.p.update(s);f.h.play=true;f.h.beat=0;f.midi.clear();f.block();f.p.auditionNote(60,45);f.midi.clear();f.block();CHECK(f.midi.getNumEvents()==2);
+    f.p.stopAudition();f.midi.clear();f.block();CHECK(f.midi.getNumEvents()==2);auto it=f.midi.begin();CHECK((*it).getMessage().isNoteOff());++it;CHECK((*it).getMessage().isNoteOn() && (*it).getMessage().getVelocity()==100);
+    f.h.play=false;f.midi.clear();f.block();f.p.auditionNote(61,70);f.midi.clear();f.block();f.p.releaseResources();f.midi.clear();f.block();CHECK(f.midi.getNumEvents()==1 && (*f.midi.begin()).getMessage().isNoteOff());
+}
 int main(){
-    juce::ScopedJuceInitialiser_GUI init;
+    juce::ScopedJuceInitialiser_GUI init;testAudition();
     // Independent instances switch at the same absolute host sample despite different block sizes and lengths.
     for(int size:{128,512}){Fixture f;auto s=f.p.song();s.transition=3;s.sections[0].bars=size==128?4:8;f.p.update(s);int switched=-1;while(f.sample<110000){f.midi.clear();if(f.sample<=60000 && f.sample+size>60000)f.midi.addEvent(juce::MidiMessage::noteOn(16,37,(juce::uint8)100),60000-f.sample);int start=f.sample;f.block(size);for(auto e:f.midi)if(e.getMessage().isNoteOn() && e.getMessage().getNoteNumber()==61)switched=start+e.samplePosition;}CHECK(switched==96000);}
     // Early live switch retains current beat and starts only notes that are still sounding.
@@ -66,7 +83,7 @@ int main(){
     cs.channel=9;channels.p.update(cs);channels.midi.clear();channels.block();bool releaseOld=false,startNew=false;for(auto event:channels.midi){releaseOld|=event.getMessage().isNoteOff() && event.getMessage().getChannel()==6;startNew|=event.getMessage().isNoteOn() && event.getMessage().getChannel()==9;}CHECK(releaseOld && startNew);channels.p.getStateInformation(state);learned.setStateInformation(state.getData(),(int)state.getSize());CHECK(learned.song().channel==9);
     auto legacyXml=juce::AudioProcessor::getXmlFromBinary(state.getData(),(int)state.getSize());auto legacy=juce::ValueTree::fromXml(*legacyXml);legacy.removeProperty("channel",nullptr);legacy.getChild(0).setProperty("channel",7,nullptr);juce::AudioProcessor::copyXmlToBinary(*legacy.createXml(),state);learned.setStateInformation(state.getData(),(int)state.getSize());CHECK(learned.song().channel==7);
     // Editor lifecycle and visual snapshot.
-    auto previewSong=early.p.song();std::snprintf(previewSong.sections[1].name.data(),48,"Verse");std::snprintf(previewSong.sections[2].name.data(),48,"Chorus");previewSong.sections[0].count=3;previewSong.sections[0].notes[0]={60,100,1,0,480};previewSong.sections[0].notes[1]={64,100,1,960,720};previewSong.sections[0].notes[2]={67,100,1,1920,1440};previewSong.sections[0].nodeCount=3;previewSong.sections[0].nodes[0]={0,24};previewSong.sections[0].nodes[1]={1920,110};previewSong.sections[0].nodes[2]={3600,48};restored.update(previewSong);
+    auto previewSong=early.p.song();std::snprintf(previewSong.sections[1].name.data(),48,"Verse");std::snprintf(previewSong.sections[2].name.data(),48,"Chorus");previewSong.sections[0].count=3;previewSong.sections[0].notes[0]={60,1,1,0,480};previewSong.sections[0].notes[1]={60,127,1,960,720};previewSong.sections[0].notes[2]={67,64,1,1920,1440};previewSong.sections[0].nodeCount=3;previewSong.sections[0].nodes[0]={0,24};previewSong.sections[0].nodes[1]={1920,110};previewSong.sections[0].nodes[2]={3600,48};restored.update(previewSong);
     auto editor=std::unique_ptr<juce::AudioProcessorEditor>(restored.createEditor());CHECK(editor->getWidth()==980);
     juce::Component *piano=nullptr,*curve=nullptr;
     std::vector<juce::Component*> components;
@@ -74,7 +91,14 @@ int main(){
     for(auto* child:components)if(auto* v=dynamic_cast<juce::Viewport*>(child)){if(v->getViewedComponent()->getHeight()==128*14 && v->getWidth()>100)piano=v->getViewedComponent();if(v->getViewedComponent()->getHeight()==164)curve=v->getViewedComponent();}
     CHECK(piano && curve);
     auto mouse=[&](juce::Component* target,float x,float y){auto time=juce::Time::getCurrentTime();return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,target,target,time,{x,y},time,1,false);};
-    auto before=restored.song().sections[0].count;piano->mouseDown(mouse(piano,550,(127-69)*14+5));CHECK(restored.song().sections[0].count==before+1);
+    // Keyboard audition uses the current velocity without transport or MIDI pass-through.
+    juce::Component* keyboard=nullptr;juce::Slider* velocityControl=nullptr;
+    for(auto* c:components){if(c->getName()=="Piano keyboard")keyboard=c;if(auto* slider=dynamic_cast<juce::Slider*>(c))if(slider->getMinimum()==1 && slider->getMaximum()==127)velocityControl=slider;}CHECK(keyboard && velocityControl);
+    restored.prepareToPlay(48000,128);velocityControl->setValue(73,juce::sendNotificationSync);keyboard->mouseDown(mouse(keyboard,20,(127-60)*14+5));juce::AudioBuffer<float> auditionAudio(0,128);juce::MidiBuffer auditionMidi;restored.processBlock(auditionAudio,auditionMidi);CHECK(auditionMidi.getNumEvents()==1 && (*auditionMidi.begin()).getMessage().getVelocity()==73 && (*auditionMidi.begin()).getMessage().getNoteNumber()==60);
+    keyboard->mouseUp(mouse(keyboard,20,(127-60)*14+5));auditionMidi.clear();restored.processBlock(auditionAudio,auditionMidi);CHECK(auditionMidi.getNumEvents()==1 && (*auditionMidi.begin()).getMessage().isNoteOff());
+    // Rendered velocity spans 50% to 100% opacity.
+    auto strip=piano->createComponentSnapshot({0,(127-60)*14,676,14});auto low=strip.getPixelAt(10,5),high=strip.getPixelAt(180,5);auto expectedLow=juce::Colour(0xff202c33).overlaidWith(juce::Colour(0xff43c6b1).withAlpha(.5f));CHECK(std::abs(low.getRed()-expectedLow.getRed())<=1 && std::abs(low.getGreen()-expectedLow.getGreen())<=1 && std::abs(low.getBlue()-expectedLow.getBlue())<=1);CHECK(high==juce::Colour(0xff43c6b1));
+    auto before=restored.song().sections[0].count;piano->mouseDown(mouse(piano,550,(127-69)*14+5));CHECK(restored.song().sections[0].count==before+1 && restored.song().sections[0].notes[(size_t)before].velocity==73);
     auto initialNote=restored.song().sections[0].notes[(size_t)before];piano->mouseDrag(mouse(piano,650,(127-69)*14+5));CHECK(restored.song().sections[0].notes[(size_t)before].duration>initialNote.duration && restored.song().sections[0].notes[(size_t)before].pitch==69 && restored.song().sections[0].notes[(size_t)before].start==initialNote.start);
     auto created=restored.song().sections[0].notes[(size_t)before];float right=(float)((created.start+created.duration)*676/3840.0);
     piano->mouseDown(mouse(piano,right-2,(127-69)*14+5));piano->mouseDrag(mouse(piano,right+85,(127-69)*14+5));CHECK(restored.song().sections[0].notes[(size_t)before].duration>created.duration);
@@ -103,7 +127,9 @@ int main(){
     learnInput.addEvent(juce::MidiMessage::noteOn(16,75,(juce::uint8)100),3);learnInput.addEvent(juce::MidiMessage::noteOff(16,75),4);
     restored.processBlock(midiOnly,learnInput);CHECK(learnInput.isEmpty());restored.applyMidiLearn();CHECK(restored.song().sections[0].trigger==75 && restored.learnSlot.load()==-1);
     // Reopen to verify the binding is reflected in the editor, and exercise cancel/Escape.
-    editor.reset();editor.reset(restored.createEditor());components.clear();collect(editor.get());
+    keyboard->mouseDown(mouse(keyboard,20,(127-60)*14+5));auditionMidi.clear();restored.processBlock(auditionAudio,auditionMidi);CHECK(auditionMidi.getNumEvents()==1 && (*auditionMidi.begin()).getMessage().isNoteOn());
+    editor.reset();auditionMidi.clear();restored.processBlock(auditionAudio,auditionMidi);CHECK(auditionMidi.getNumEvents()==1 && (*auditionMidi.begin()).getMessage().isNoteOff());
+    editor.reset(restored.createEditor());components.clear();collect(editor.get());
     click("Learn: D#5");CHECK(restored.learnSlot.load()==0);click("Play a MIDI note...");CHECK(restored.learnSlot.load()==-1 && restored.song().sections[0].trigger==-1);click("Learn: -");CHECK(editor->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));CHECK(restored.learnSlot.load()==-1 && restored.song().sections[0].trigger==-1);
     // Dragging reorders stable slots without selecting or queuing another section.
     juce::Component *first=nullptr,*last=nullptr,*clearButton=nullptr,*deleteButton=nullptr,*addButton=nullptr;juce::Label* heading=nullptr;

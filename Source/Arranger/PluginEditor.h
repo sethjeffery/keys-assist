@@ -10,8 +10,9 @@ public:
     bool keyPressed(const juce::KeyPress&) override;
 private:
     ArrangerProcessor& arrangerProcessor;
+    uint64_t displayedRevision=0;
     arranger::Song data;
-    int selected=0,note=-1,node=-1,controllerHeight=164;
+    int selected=0,note=-1,node=-1,controllerHeight=164,noteVelocity=100;
     double zoom=1;
     double barTicks() const;
     void clearLearn();
@@ -52,7 +53,15 @@ private:
         void mouseDown(const juce::MouseEvent&) override;
         void mouseDrag(const juce::MouseEvent&) override;
     } divider;
-    struct Keys:juce::Component { void paint(juce::Graphics&) override; } keys;
+    struct Keys:juce::Component {
+        ArrangerEditor& owner;int pressed=-1;bool held=false;
+        explicit Keys(ArrangerEditor& o):owner(o){setName("Piano keyboard");}
+        void paint(juce::Graphics&) override;
+        void mouseDown(const juce::MouseEvent&) override;
+        void mouseDrag(const juce::MouseEvent&) override;
+        void mouseUp(const juce::MouseEvent&) override;
+        void visibilityChanged() override;
+    } keys;
     juce::Viewport viewport,keyboardView,ccView;
     juce::Component performancePanel,globalPanel;
     juce::TabbedComponent tabs{juce::TabbedButtonBar::TabsAtTop};

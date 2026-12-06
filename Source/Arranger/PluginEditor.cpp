@@ -31,7 +31,8 @@ void ArrangerEditor::FlatLook::drawTabButton(juce::TabBarButton& button,juce::Gr
 double ArrangerEditor::barTicks() const {
     return (arrangerProcessor.hostMeter.load() && !data.manual ? arrangerProcessor.numerator.load()*4.0/arrangerProcessor.denominator.load() : 4)*arranger::ppq;
 }
-ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arrangerProcessor(p),data(p.song()),roll(*this,false),curve(*this,true),divider(*this) {
+ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arrangerProcessor(p),roll(*this,false),curve(*this,true),divider(*this),keys(*this) {
+    p.copySong(data,&displayedRevision);
     setLookAndFeel(&look);
     look.setColour(juce::ComboBox::backgroundColourId,panel);look.setColour(juce::ComboBox::outlineColourId,line);
     look.setColour(juce::TextButton::buttonColourId,panel);look.setColour(juce::TextButton::textColourOffId,ink);
@@ -69,7 +70,7 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
     next.onChange=[this]{data.sections[(size_t)selected].next=next.getSelectedId()-2;commit();};
     transition.onChange=[this]{data.transition=transition.getSelectedId()-1;commit();};
     mode.onChange=[this]{data.manual=mode.getSelectedId()==2;data.run=false;commit();refresh();};
-    velocity.onValueChange=[this]{auto& s=data.sections[(size_t)selected];if(note>=0 && note<s.count){s.notes[(size_t)note].velocity=(int)velocity.getValue();commit();}};
+    velocity.onValueChange=[this]{noteVelocity=(int)velocity.getValue();auto& s=data.sections[(size_t)selected];if(note>=0 && note<s.count){s.notes[(size_t)note].velocity=(int)velocity.getValue();commit();}};
     channel.onValueChange=[this]{data.channel=(int)channel.getValue();commit();};
     cc.onValueChange=[this]{data.sections[(size_t)selected].cc=(int)cc.getValue();commit();};
     offset.onValueChange=[this]{data.offsetMs=offset.getValue();commit();};tempo.onValueChange=[this]{data.tempo=tempo.getValue();commit();};transpose.onValueChange=[this]{data.transpose=(int)transpose.getValue();commit();};
@@ -80,10 +81,10 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
     viewport.setScrollBarsShown(true,true);keyboardView.setScrollBarsShown(false,false);ccView.setScrollBarsShown(false,false);
     setSize(980,764);refresh();viewport.setViewPosition(0,(127-71)*row);startTimerHz(30);timerCallback();
 }
-ArrangerEditor::~ArrangerEditor(){stopTimer();arrangerProcessor.learnSlot.store(-1);setLookAndFeel(nullptr);}
+ArrangerEditor::~ArrangerEditor(){stopTimer();arrangerProcessor.stopAudition();arrangerProcessor.learnSlot.store(-1);setLookAndFeel(nullptr);}
 void ArrangerEditor::clearLearn(){arrangerProcessor.cancelMidiLearn();data.sections[(size_t)selected].trigger=-1;commit();refreshNames();}
 bool ArrangerEditor::keyPressed(const juce::KeyPress& key){if(key!=juce::KeyPress::escapeKey)return false;clearLearn();return true;}
-void ArrangerEditor::commit(){arrangerProcessor.update(data);data=arrangerProcessor.song();roll.repaint();curve.repaint();}
+void ArrangerEditor::commit(){arrangerProcessor.update(data);arrangerProcessor.copySong(data,&displayedRevision);roll.repaint();curve.repaint();}
 void ArrangerEditor::refreshNames(){
     for(int i=0;i<8;++i){auto& b=sections[(size_t)i];b.setVisible(i<data.count && data.sections[(size_t)i].enabled);b.setButtonText(data.sections[(size_t)i].name.data());b.triggerName=noteName(data.sections[(size_t)i].trigger);b.repaint();}
     next.clear(juce::dontSendNotification);next.addItem("Loop",1);
@@ -101,7 +102,8 @@ void ArrangerEditor::refresh(){
     const auto& s=data.sections[(size_t)selected];name.setText(s.name.data(),juce::dontSendNotification);refreshNames();
     length.setSelectedId(s.bars,juce::dontSendNotification);transition.setSelectedId(data.transition+1,juce::dontSendNotification);
     const int grids[]={3840,1920,960,480,240,320,160,720};for(int i=0;i<8;++i)if(data.grid==grids[i])grid.setSelectedId(i+1,juce::dontSendNotification);
-    velocity.setValue(note>=0 && note<s.count ? s.notes[(size_t)note].velocity : 100,juce::dontSendNotification);channel.setValue(data.channel,juce::dontSendNotification);cc.setValue(s.cc,juce::dontSendNotification);
+    if(note>=0 && note<s.count)noteVelocity=s.notes[(size_t)note].velocity;
+    velocity.setValue(noteVelocity,juce::dontSendNotification);channel.setValue(data.channel,juce::dontSendNotification);cc.setValue(s.cc,juce::dontSendNotification);
     offset.setValue(data.offsetMs,juce::dontSendNotification);tempo.setValue(data.tempo,juce::dontSendNotification);transpose.setValue(data.transpose,juce::dontSendNotification);mode.setSelectedId(data.manual ? 2:1,juce::dontSendNotification);
     notesPass.setToggleState(data.passNotes,juce::dontSendNotification);ccPass.setToggleState(data.passCC,juce::dontSendNotification);run.setToggleState(data.run,juce::dontSendNotification);run.setEnabled(data.manual);tempo.setEnabled(data.manual);
     add.setEnabled(freeSlot()>=0);duplicate.setEnabled(freeSlot()>=0);int enabled=0;for(int i=0;i<data.count;++i)enabled+=data.sections[(size_t)i].enabled;remove.setEnabled(enabled>1);resized();
@@ -132,7 +134,7 @@ void ArrangerEditor::resized(){
 void ArrangerEditor::timerCallback(){
     arrangerProcessor.applyMidiLearn();
     keyboardView.setViewPosition(0,viewport.getViewPositionY());ccView.setViewPosition(viewport.getViewPositionX(),0);
-    auto s=arrangerProcessor.song();if(std::memcmp(&s,&data,sizeof(s))!=0){data=s;selected=std::min(selected,data.count-1);if(!data.sections[(size_t)selected].enabled){selected=0;while(!data.sections[(size_t)selected].enabled)++selected;}note=node=-1;refresh();}
+    if(arrangerProcessor.revision()!=displayedRevision){arrangerProcessor.copySong(data,&displayedRevision);selected=std::min(selected,data.count-1);if(!data.sections[(size_t)selected].enabled){selected=0;while(!data.sections[(size_t)selected].enabled)++selected;}note=node=-1;refresh();}
     int active=arrangerProcessor.playing.load(),q=arrangerProcessor.queued.load();
     for(int i=0;i<data.count;++i){auto& b=sections[(size_t)i];b.setColour(juce::TextButton::buttonColourId,i==q ? juce::Colour(0xff8e733e) : arrangerProcessor.running.load() && i==active ? juce::Colour(0xff256d65) : i==selected ? juce::Colour(0xff456080):panel);}
     auto sectionName=[this](int i){return i<0 || i>=data.count?juce::String("-"):juce::String(data.sections[(size_t)i].name.data());};
@@ -142,7 +144,7 @@ void ArrangerEditor::timerCallback(){
 void ArrangerEditor::Divider::paint(juce::Graphics& g){g.setColour(line);g.fillRect(0,5,getWidth(),2);g.setColour(ink.withAlpha(.55f));g.fillRect(getWidth()/2-18,4,36,4);}
 void ArrangerEditor::Divider::mouseDown(const juce::MouseEvent&){initial=owner.controllerHeight;}
 void ArrangerEditor::Divider::mouseDrag(const juce::MouseEvent& e){owner.controllerHeight=juce::jlimit(64,264,initial-e.getDistanceFromDragStartY());owner.resized();}
-void ArrangerEditor::Keys::paint(juce::Graphics& g){for(int pitch=0;pitch<128;++pitch){int y=(127-pitch)*row;g.setColour(juce::MidiMessage::isMidiNoteBlack(pitch)?panel:ink);g.fillRect(0,y,60,row-1);g.setColour(juce::MidiMessage::isMidiNoteBlack(pitch)?ink:bg);g.setFont(juce::FontOptions(10.f));g.drawText(juce::MidiMessage::getMidiNoteName(pitch,true,true,4),3,y,54,row,juce::Justification::centredLeft);}}
+void ArrangerEditor::Keys::paint(juce::Graphics& g){for(int pitch=0;pitch<128;++pitch){int y=(127-pitch)*row;g.setColour(pitch==pressed ? accent : juce::MidiMessage::isMidiNoteBlack(pitch)?panel:ink);g.fillRect(0,y,60,row-1);g.setColour(juce::MidiMessage::isMidiNoteBlack(pitch)?ink:bg);g.setFont(juce::FontOptions(10.f));g.drawText(juce::MidiMessage::getMidiNoteName(pitch,true,true,4),3,y,54,row,juce::Justification::centredLeft);}}
 float ArrangerEditor::Roll::tickX(double tick)const{return(float)(tick*barWidth*owner.zoom/owner.barTicks());}
 double ArrangerEditor::Roll::xTick(float x)const{return x*owner.barTicks()/(barWidth*owner.zoom);}
 int ArrangerEditor::Roll::hit(juce::Point<int> p)const{
@@ -156,7 +158,7 @@ void ArrangerEditor::Roll::paint(juce::Graphics& g){
     if(!controller)for(int y=clip.getY()/row*row;y<clip.getBottom();y+=row){g.setColour(juce::MidiMessage::isMidiNoteBlack(127-y/row)?bg:panel);g.fillRect(clip.getX(),y,clip.getWidth(),row-1);}
     for(int64_t t=(int64_t)(xTick((float)clip.getX())/owner.data.grid)*owner.data.grid;t<=xTick((float)clip.getRight());t+=owner.data.grid){g.setColour(t%(int64_t)owner.barTicks()==0 ? ink.withAlpha(.5f):line);g.drawVerticalLine((int)tickX(t),0,(float)getHeight());}
     if(controller){juce::Path path;for(int i=0;i<s.nodeCount;++i){auto& n=s.nodes[(size_t)i];float x=tickX(n.tick),y=valueY(n.value);if(i==0)path.startNewSubPath(x,y);else path.lineTo(x,y);}g.setColour(accent);g.strokePath(path,juce::PathStrokeType(2));for(int i=0;i<s.nodeCount;++i){auto& n=s.nodes[(size_t)i];g.setColour(i==owner.node?ink:accent);g.fillEllipse(tickX(n.tick)-4,valueY(n.value)-4,8,8);}}
-    else for(int i=0;i<s.count;++i){auto& n=s.notes[(size_t)i];g.setColour(i==owner.note?ink:accent);g.fillRect(tickX(n.start),(float)((127-n.pitch)*row+1),std::max(4.f,tickX(n.duration)-1),(float)(row-2));}
+    else for(int i=0;i<s.count;++i){auto& n=s.notes[(size_t)i];g.setColour((i==owner.note?ink:accent).withAlpha(.5f+.5f*(n.velocity-1)/126.f));g.fillRect(tickX(n.start),(float)((127-n.pitch)*row+1),std::max(4.f,tickX(n.duration)-1),(float)(row-2));}
     g.setColour(accent);g.drawVerticalLine(getWidth()-1,0,(float)getHeight());
     if(owner.arrangerProcessor.running.load() && owner.arrangerProcessor.playing.load()==owner.selected){g.setColour(juce::Colour(0xffffcf74));g.drawVerticalLine((int)tickX(owner.arrangerProcessor.position.load()*arranger::ppq),0,(float)getHeight());}
 }
@@ -165,8 +167,8 @@ void ArrangerEditor::Roll::mouseDown(const juce::MouseEvent& e){
     grabKeyboardFocus();auto& s=owner.data.sections[(size_t)owner.selected];int i=hit(e.getPosition());
     if(controller){owner.node=i;if(e.mods.isPopupMenu()){if(i>=0){for(int j=i;j<s.nodeCount-1;++j)s.nodes[(size_t)j]=s.nodes[(size_t)j+1];--s.nodeCount;}owner.node=-1;owner.commit();return;}if(i<0 && s.nodeCount<arranger::maxNodes){int64_t tick=(int64_t)(xTick((float)e.x)/owner.data.grid)*owner.data.grid;s.nodes[(size_t)s.nodeCount++]={tick,yValue(e.y)};owner.commit();owner.node=hit({(int)tickX(tick),e.y});}return;}
     creating=false;owner.note=i;if(e.mods.isPopupMenu()){keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));return;}
-    if(i<0 && s.count<arranger::maxNotes){creating=true;owner.note=s.count++;s.notes[(size_t)owner.note]={juce::jlimit(0,127,127-e.y/row),100,owner.data.channel,(int64_t)(xTick((float)e.x)/owner.data.grid)*owner.data.grid,owner.data.grid};}
-    if(owner.note>=0){original=s.notes[(size_t)owner.note];resize=creating || (i>=0 && e.x>tickX(original.start+original.duration)-8);dragX=e.x;dragY=e.y;owner.commit();owner.refresh();}
+    if(i<0 && s.count<arranger::maxNotes){creating=true;owner.note=s.count++;s.notes[(size_t)owner.note]={juce::jlimit(0,127,127-e.y/row),owner.noteVelocity,owner.data.channel,(int64_t)(xTick((float)e.x)/owner.data.grid)*owner.data.grid,owner.data.grid};}
+    if(owner.note>=0){original=s.notes[(size_t)owner.note];resize=creating || (i>=0 && e.x>tickX(original.start+original.duration)-8);dragX=e.x;dragY=e.y;if(creating)owner.commit();owner.noteVelocity=original.velocity;owner.velocity.setValue(original.velocity,juce::dontSendNotification);repaint();}
 }
 void ArrangerEditor::Roll::mouseDrag(const juce::MouseEvent& e){auto& s=owner.data.sections[(size_t)owner.selected];
     if(controller){if(owner.node<0 || owner.node>=s.nodeCount)return;auto& n=s.nodes[(size_t)owner.node];n.tick=juce::jlimit<int64_t>(0,(int64_t)(s.bars*owner.barTicks())-1,(int64_t)std::llround(xTick((float)e.x)/owner.data.grid)*owner.data.grid);n.value=yValue(e.y);int64_t tick=n.tick;owner.commit();for(int i=0;i<s.nodeCount;++i)if(s.nodes[(size_t)i].tick==tick){owner.node=i;break;}return;}
@@ -211,3 +213,11 @@ void ArrangerEditor::SectionButton::mouseUp(const juce::MouseEvent& e){
     for(auto& button:owner->sections){button.dropTarget=false;button.repaint();}
     owner->reorderSection(slot,target);
 }
+
+void ArrangerEditor::Keys::mouseDown(const juce::MouseEvent& e){if(!e.mods.isLeftButtonDown())return;held=true;mouseDrag(e);}
+void ArrangerEditor::Keys::mouseDrag(const juce::MouseEvent& e){
+    if(!held)return;int pitch=e.x>=0 && e.x<getWidth() && e.y>=0 && e.y<getHeight() ? 127-e.y/row:-1;
+    if(pitch==pressed)return;pressed=pitch;if(pitch<0)owner.arrangerProcessor.stopAudition();else owner.arrangerProcessor.auditionNote(pitch,owner.noteVelocity);repaint();
+}
+void ArrangerEditor::Keys::mouseUp(const juce::MouseEvent&){if(!held)return;held=false;pressed=-1;owner.arrangerProcessor.releaseAuditionNote();repaint();}
+void ArrangerEditor::Keys::visibilityChanged(){if(!isShowing()){held=false;pressed=-1;owner.arrangerProcessor.stopAudition();}}

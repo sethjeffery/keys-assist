@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "PluginProcessor.h"
+#include <thread>
+#include <cstdio>
+#include <cstdlib>
+#define CHECK(x) do { if(!(x)){std::fprintf(stderr,"FAILED %d: %s\n",__LINE__,#x);std::exit(1);} }while(false)
+struct Head:juce::AudioPlayHead {
+    double beat=0;bool playing=true;
+    juce::Optional<PositionInfo> getPosition() const override {PositionInfo p;p.setIsPlaying(playing);p.setBpm(120);p.setPpqPosition(beat);return p;}
+};
+int main(){
+    juce::ScopedJuceInitialiser_GUI init;
+    auto processor=std::make_unique<ArrangerProcessor>();Head head;processor->setPlayHead(&head);processor->prepareToPlay(48000,128);
+    auto editor=std::unique_ptr<juce::AudioProcessorEditor>(processor->createEditor());
+    std::vector<juce::Component*> components;std::function<void(juce::Component*)> collect=[&](auto* c){components.push_back(c);for(auto* child:c->getChildren())collect(child);};collect(editor.get());
+    juce::Component *piano=nullptr,*curve=nullptr;juce::Slider* velocity=nullptr;
+    for(auto* child:components){if(auto* view=dynamic_cast<juce::Viewport*>(child)){if(view->getWidth()>100 && view->getViewedComponent()->getHeight()==128*14)piano=view->getViewedComponent();if(view->getViewedComponent()->getHeight()==164)curve=view->getViewedComponent();}if(auto* slider=dynamic_cast<juce::Slider*>(child))if(slider->getMinimum()==1 && slider->getMaximum()==127)velocity=slider;}
+    CHECK(piano && curve && velocity);
+    auto mouse=[](juce::Component* target,float x,float y){auto time=juce::Time::getCurrentTime();return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,target,target,time,{x,y},time,1,false);};
+    std::atomic<bool> done{false};std::atomic<int> blocks{0};
+    std::thread audio([&]{juce::AudioBuffer<float> buffer(0,128);juce::MidiBuffer midi;midi.ensureSize(65536);while(!done.load()){midi.clear();processor->processBlock(buffer,midi);head.beat+=128*2.0/48000;++blocks;}head.playing=false;midi.clear();processor->processBlock(buffer,midi);});
+    for(int i=0;i<3000;++i){
+        float x=(float)(20+(i%12)*42),y=(float)((127-(48+i%24))*14+5);
+        piano->mouseDown(mouse(piano,x,y));
+        piano->mouseDrag(mouse(piano,x+60,y));
+        if(i%10==0)juce::Timer::callPendingTimersSynchronously();
+        velocity->setValue(1+i%127,juce::sendNotificationSync);
+        CHECK(processor->song().sections[0].notes[0].velocity==1+i%127);
+        piano->mouseUp(mouse(piano,x+60,y));
+        if(i%2==0)piano->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
+        else {auto time=juce::Time::getCurrentTime();auto right=juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},juce::ModifierKeys::rightButtonModifier,1,0,0,0,0,piano,piano,time,{x,y},time,1,false);piano->mouseDown(right);}
+        // A moved note may no longer sit at the original click: clear via Delete if still selected.
+        piano->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
+        curve->mouseDown(mouse(curve,(float)(20+i%600),80));
+        curve->mouseDrag(mouse(curve,(float)(20+i%600),40));
+        curve->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
+        if(i%100==0){auto image=editor->createComponentSnapshot(editor->getLocalBounds());CHECK(image.isValid());}
+    }
+    done.store(true);audio.join();CHECK(blocks.load()>0);
+    std::printf("Arranger editing stress passed: 3000 note/CC edits during %d audio blocks\n",blocks.load());
+}
