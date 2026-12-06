@@ -141,7 +141,7 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
         readout.setWantsKeyboardFocus(false);
         readout.setScrollWheelEnabled(false);
         readout.textFromValueFunction=[this,slot](double value) {
-            return padProcessor.lfoValues[slot].load()<0 ? juce::String("—") : juce::String((int)value);
+            return padProcessor.lfoValues[slot].load()<0 ? juce::String() : juce::String((int)value);
         };
         lfoPanel.addAndMakeVisible(readout);
         buttonAttachments.push_back(std::make_unique<State::ButtonAttachment>(p.parameters,p.lfoId((int)slot,0),enabled));
@@ -396,6 +396,8 @@ void PadPlayerV2Editor::timerCallback() {
     }
     for (size_t slot=0;slot<lfoReadout.size();++slot) {
         const int value=padProcessor.lfoValues[slot].load();
+        lfoReadout[slot].setColour(juce::Slider::thumbColourId,
+            value<0 ? juce::Colours::transparentWhite : juce::Colours::white);
         lfoReadout[slot].setValue(std::max(0,value),juce::dontSendNotification);
         lfoReadout[slot].updateText();
     }
