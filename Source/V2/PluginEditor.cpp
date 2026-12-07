@@ -277,21 +277,24 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
     jumpBiasLabel.setJustificationType(juce::Justification::centred);
     playbackPanel.addAndMakeVisible(jumpBiasLabel);
     sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.jumpBias],jumpBias.minimum));
-    fadeIn.singleValue=true;
-    fadeIn.format=[](double value) { return value<=0 ? juce::String("Off") : juce::String(value,1)+" s"; };
-    fadeIn.minimum.setTitle("Fade In");
-    fadeIn.minimum.setTooltip("Fade in via MIDI expression (CC11) when playback starts.");
-    globalPanel.addAndMakeVisible(fadeIn);
-    fadeInLabel.setText("Fade In",juce::dontSendNotification);
-    fadeInLabel.setJustificationType(juce::Justification::centred);
-    globalPanel.addAndMakeVisible(fadeInLabel);
-    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.fadeIn],fadeIn.minimum));
     midiChannel.setTitle("MIDI Channel");
     midiChannel.setTextBoxStyle(juce::Slider::TextBoxLeft,false,54,24);
     labels[4].setText("MIDI Channel",juce::dontSendNotification);
     globalPanel.addAndMakeVisible(labels[4]);
     globalPanel.addAndMakeVisible(midiChannel);
     sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.channel],midiChannel));
+    fadeIn.setTitle("Fade In");
+    fadeIn.setSliderStyle(juce::Slider::LinearHorizontal);
+    fadeIn.setTextBoxStyle(juce::Slider::TextBoxLeft,false,54,24);
+    fadeIn.setTooltip("Fade in via MIDI expression (CC11) when playback starts. Set to Off to disable.");
+    fadeInLabel.setText("Fade In",juce::dontSendNotification);
+    globalPanel.addAndMakeVisible(fadeInLabel);
+    globalPanel.addAndMakeVisible(fadeIn);
+    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.fadeIn],fadeIn));
+    fadeIn.textFromValueFunction=[](double value) {
+        return value<=0 ? juce::String("Off") : juce::String(value,1)+" s";
+    };
+    fadeIn.updateText();
     const int buttonIds[]={p.run,p.passThrough,p.ccPassThrough,p.tonicFromMidi,p.consumeTonic};
     for (size_t i=0;i<toggles.size();++i) {
         toggles[i].setButtonText(p.parameters.getParameter(p.ids[buttonIds[i]])->getName(40));
@@ -359,10 +362,10 @@ void PadPlayerV2Editor::resized() {
     labels[4].setBounds(24,144,200,24);
     midiChannel.setBounds(24,171,205,32);
     toggles[0].setBounds(24,102,120,30);
-    toggles[1].setBounds(24,222,310,30);
-    toggles[2].setBounds(24,258,310,30);
-    fadeInLabel.setBounds(24,304,112,24);
-    fadeIn.setBounds(24,330,112,70);
+    fadeInLabel.setBounds(24,215,200,24);
+    fadeIn.setBounds(24,242,205,32);
+    toggles[1].setBounds(24,289,310,30);
+    toggles[2].setBounds(24,325,310,30);
     rootLabel.setBounds(24,12,200,24);
     presets.setBounds(338,8,166,28);
     tempoSync.setBounds(680,8,75,28);
