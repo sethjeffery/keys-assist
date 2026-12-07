@@ -257,11 +257,14 @@ padv2::Settings PadPlayerV2Processor::settings() const {
 }
 void PadPlayerV2Processor::prepareToPlay(double rate,int) {
     incoming.ensureSize(65536);
-    sampleRateHz=rate; engine.prepare(rate); expectedHostSample.reset();
+    sampleRateHz=rate; engine.prepare(rate,values[mode]->load()<.5f); expectedHostSample.reset();
 }
 void PadPlayerV2Processor::releaseResources() {
     // No MIDI output is available here. Retain ownership for targeted offs on the next callback.
-    engine.requestReset(); running.store(false);
+    if (values[mode]->load()<.5f) engine.suspendTransport();
+    else engine.requestReset();
+    expectedHostSample.reset();
+    running.store(false);
 }
 void PadPlayerV2Processor::processBlock(juce::AudioBuffer<float>& audio,juce::MidiBuffer& midi) { process(audio,midi,false); }
 void PadPlayerV2Processor::processBlockBypassed(juce::AudioBuffer<float>& audio,juce::MidiBuffer& midi) { process(audio,midi,true); }

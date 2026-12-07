@@ -102,7 +102,7 @@ int main() {
     midi.clear();
     set(restored,"passThrough",0);
     set(restored,"ccPassThrough",0);
-    {
+    for (bool renderWhileStopped : {false,true}) {
         PadPlayerV2Processor fading;
         Playhead transport;
         fading.setPlayHead(&transport);
@@ -122,12 +122,32 @@ int main() {
         const int beforeStop=expression();
         CHECK(beforeStop>0 && beforeStop<127);
         transport.playing=false;
-        CHECK(expression()==-1 && !fading.running.load());
-        CHECK(expression()==-1);
+        if (renderWhileStopped) {
+            CHECK(expression()==-1 && !fading.running.load());
+            CHECK(expression()==-1);
+        }
+        fading.releaseResources();
+        fading.prepareToPlay(1000,128);
         transport.playing=true;
         transport.sample=128;
         const int afterResume=expression();
         CHECK(afterResume>beforeStop && afterResume<127 && fading.running.load());
+        bool restoredExpression=false, heardNote=false;
+        for (const auto event:midi) {
+            auto message=event.getMessage();
+            if (message.isControllerOfType(11)) {
+                CHECK(message.getControllerValue()>=beforeStop && message.getControllerValue()<127);
+                if (!restoredExpression) {
+                    CHECK(event.samplePosition==0 && message.getControllerValue()==beforeStop);
+                    restoredExpression=true;
+                }
+            }
+            if (message.isNoteOn()) {
+                CHECK(restoredExpression);
+                heardNote=true;
+            }
+        }
+        CHECK(restoredExpression && heardNote);
         midi.clear();
     }
     // Transport and discontinuities, absence of playhead info, bypass and lifecycle flush.

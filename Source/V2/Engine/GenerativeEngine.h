@@ -65,8 +65,17 @@ struct Voice { int pitch=-1, channel=1; bool sustained=false; };
 class GenerativeEngine {
 public:
     void seedStarts(int seed) { starts.reset(seed); }
-    void prepare(double rate) { sampleRate=std::isfinite(rate) && rate>0 ? rate:44100; restartPending=true; }
-    void requestReset() { restartPending=true; }
+    void prepare(double rate,bool transport=false) {
+        rate=std::isfinite(rate) && rate>0 ? rate:44100;
+        if (transport && rate==sampleRate) suspendTransport();
+        else requestReset();
+        sampleRate=rate;
+    }
+    void requestReset() { restartPending=true; suspendPending=false; }
+    void suspendTransport() {
+        if (running && fadeInProgress()) suspendPending=true;
+        else if (!fadePaused) requestReset();
+    }
     int activeCount() const { int n=0; for (auto v:voices) n+=v.pitch>=0; return n; }
     const std::array<Voice,pitchCount>& activeNotes() const { return voices; }
     bool isRunning() const { return running; }
@@ -97,9 +106,12 @@ public:
     }
     template<class Sink> void process(int frames,int offset,Settings next,bool enabled,Sink&& emit,bool transport=false) {
         const bool restart=restartPending || config.channel!=next.channel || config.seed!=next.seed;
-        if (fadePaused && (restart || !transport)) stop(offset,emit);
-        if (running && (!enabled || restart))
-            stop(offset,emit,transport && !enabled && !restart && fadeEnd>0 && clock<=fadeEnd);
+        const bool pause=transport && !restart && fadeInProgress() && (!enabled || suspendPending);
+        const bool replaceExpression=enabled && next.fadeIn>0 && config.channel==next.channel;
+        if (fadePaused && (restart || !transport)) stop(offset,emit,false,replaceExpression);
+        if (running && (!enabled || restart || suspendPending))
+            stop(offset,emit,pause,replaceExpression);
+        suspendPending=false;
         if (fadePaused && !enabled) return;
         if (running) for (size_t i=0;i<curves.size();++i) {
             const auto& old=config.lfos[i];
@@ -143,6 +155,9 @@ public:
                 fadeEnd=config.fadeIn>0 ? samples(config.fadeIn) : 0;
                 standaloneExpression=-1;
             }
+            // A host can reset the receiving instrument at transport start.
+            // Set CC11 before releasing any new note-ons into the MIDI stream.
+            if (fadeEnd>0) emitCC(11,fadePaused ? lastExpression : 0,offset,emit);
             fadePaused=false;
             resetMovement();
         }
@@ -175,7 +190,6 @@ public:
         }
         if (!config.chordMovement) refreshNextLane();
         if (frames<=0) return;
-        if (clock==0 && fadeEnd>0) emitCC(11,0,offset,emit);
         syncLocked(offset,emit);
         const auto begin=clock, end=clock+frames;
         while (std::min(nextNote,nextExpression)<end) {
@@ -189,11 +203,12 @@ public:
         }
         clock=end;
     }
-    template<class Sink> void stop(int offset,Sink&& emit,bool pauseFade=false) {
+    template<class Sink> void stop(int offset,Sink&& emit,bool pauseFade=false,bool replaceExpression=false) {
         for (auto& v:voices) if (v.pitch>=0) release(v,offset,emit);
+        const bool holdExpression=pauseFade || replaceExpression;
         if (running || fadePaused) for (const auto& lfo:config.lfos)
-            if (lfo.enabled && !(pauseFade && lfo.cc==11)) emitCC(lfo.cc,lfo.restingValue(),offset,emit);
-        if ((running || fadePaused) && !pauseFade && standaloneExpression>=0 && standaloneExpression<127)
+            if (lfo.enabled && !(holdExpression && lfo.cc==11)) emitCC(lfo.cc,lfo.restingValue(),offset,emit);
+        if ((running || fadePaused) && !holdExpression && standaloneExpression>=0 && standaloneExpression<127)
             emitCC(11,127,offset,emit);
         running=false;
         fadePaused=pauseFade;
@@ -211,9 +226,10 @@ private:
     double sampleRate=44100;
     int64_t clock=0,nextNote=0,nextExpression=0;
     int64_t fadeEnd=0;
-    int standaloneExpression=-1;
+    int standaloneExpression=-1,lastExpression=0;
     int lastMovingPitch=-1;
-    bool running=false,restartPending=true,notesOn=false,fadePaused=false;
+    bool running=false,restartPending=true,notesOn=false,fadePaused=false,suspendPending=false;
+    bool fadeInProgress() const { return fadeEnd>0 && clock<=fadeEnd; }
     int64_t samples(double seconds) const { return std::max<int64_t>(1,(int64_t)std::llround(seconds*sampleRate)); }
     double between(double low,double high) { return low+(high-low)*random.next(); }
     double syncedTime(int low,int high,RandomGenerator& rng) const {
@@ -316,7 +332,9 @@ private:
         v.pitch=-1;
     }
     template<class Sink> void emitCC(int cc,int value,int at,Sink& emit) {
-        emit(Event{at,0xb0+config.channel-1,cc,std::clamp(value,0,127)});
+        const int output=std::clamp(value,0,127);
+        if (cc==11) lastExpression=output;
+        emit(Event{at,0xb0+config.channel-1,cc,output});
     }
     template<class Sink> void startVoice(int index,bool sustained,int at,Sink& emit) {
         auto& voice=voices[(size_t)index];

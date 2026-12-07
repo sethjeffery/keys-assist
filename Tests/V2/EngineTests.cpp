@@ -55,6 +55,7 @@ int main() {
         CHECK(std::none_of(events.begin(),events.end(),[](const Timed& event) {
             return std::get<1>(event)==0xb0 && std::get<3>(event)==0;
         }));
+        CHECK((events.front()==Timed{0,0xb0,11,(int)std::lround(full*.375)}));
         CHECK((events.back()==Timed{100,0xb0,11,full}));
     }
     constexpr int intervals[2][5]={{0,2,4,7,9},{0,3,5,7,10}};
