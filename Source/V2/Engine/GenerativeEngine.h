@@ -30,7 +30,7 @@ struct Settings {
     int channel=1, tonic=2, seed=1, densityMin=1, densityMax=3;
     double movementMin=5, movementMax=15, spaceMin=0, spaceMax=0;
     bool sync=false, chordMovement=true;
-    double bpm=120, jumpBias=.5;
+    double bpm=120, jumpBias=.5, fadeIn=0;
     int velocityMin=90, velocityMax=110;
     uint64_t pitches=0, locked=0;
     std::array<LfoSettings,4> lfos{{{true},{},{},{}}};
@@ -104,7 +104,8 @@ public:
             if (old.enabled && (!updated.enabled || old.cc!=updated.cc)) {
                 const bool stillAssigned=std::any_of(next.lfos.begin(),next.lfos.end(),
                     [&](const auto& lfo) { return lfo.enabled && lfo.cc==old.cc; });
-                if (!stillAssigned) emitCC(old.cc,old.restingValue(),offset,emit);
+                if (!stillAssigned && !(old.cc==11 && fadeEnd>0 && clock<=fadeEnd))
+                    emitCC(old.cc,old.restingValue(),offset,emit);
             }
             if (old.enabled!=updated.enabled || old.cc!=updated.cc) curves[i]={};
         }
@@ -129,6 +130,8 @@ public:
             modulation.reset((int)(random.next()*2147483647));
             velocities=random;
             curves={};
+            fadeEnd=config.fadeIn>0 ? samples(config.fadeIn) : 0;
+            standaloneExpression=-1;
             resetMovement();
         }
         if (!running) return;
@@ -160,6 +163,7 @@ public:
         }
         if (!config.chordMovement) refreshNextLane();
         if (frames<=0) return;
+        if (clock==0 && fadeEnd>0) emitCC(11,0,offset,emit);
         syncLocked(offset,emit);
         const auto begin=clock, end=clock+frames;
         while (std::min(nextNote,nextExpression)<end) {
@@ -177,6 +181,7 @@ public:
         for (auto& v:voices) if (v.pitch>=0) release(v,offset,emit);
         if (running) for (const auto& lfo:config.lfos)
             if (lfo.enabled) emitCC(lfo.cc,lfo.restingValue(),offset,emit);
+        if (running && standaloneExpression>=0 && standaloneExpression<127) emitCC(11,127,offset,emit);
         running=false;
         curves={};
     }
@@ -191,6 +196,8 @@ private:
     std::array<std::array<uint16_t,128>,16> held{};
     double sampleRate=44100;
     int64_t clock=0,nextNote=0,nextExpression=0;
+    int64_t fadeEnd=0;
+    int standaloneExpression=-1;
     int lastMovingPitch=-1;
     bool running=false,restartPending=true,notesOn=false;
     int64_t samples(double seconds) const { return std::max<int64_t>(1,(int64_t)std::llround(seconds*sampleRate)); }
@@ -337,9 +344,13 @@ private:
     }
     template<class Sink> void updateExpression(int at,Sink& emit) {
         nextExpression=clock+samples(.075);
+        const double gain=clock<fadeEnd ? (double)clock/(double)fadeEnd : 1.;
+        if (clock<fadeEnd) nextExpression=std::min(nextExpression,fadeEnd);
+        bool expressionAssigned=false;
         for (size_t i=0;i<curves.size();++i) {
             const auto& settings=config.lfos[i];
             if (!settings.enabled) continue;
+            expressionAssigned|=settings.cc==11;
             auto& curve=curves[i];
             const double t=std::clamp((double)(clock-curve.start)/(double)std::max<int64_t>(1,curve.end-curve.start),0.,1.);
             const double level=curve.last<0 ? settings.restingValue() : curve.from+(curve.target-curve.from)*t*t*(3-2*t);
@@ -359,10 +370,18 @@ private:
             }
             if (config.sync) nextExpression=std::min(nextExpression,curve.retarget);
             const int value=std::clamp((int)std::lround(level),settings.minimum,settings.maximum);
-            if (value!=curve.last) {
-                emitCC(settings.cc,value,at,emit);
-                curve.last=value;
+            const int output=settings.cc==11 ? (int)std::lround(value*gain) : value;
+            if (output!=curve.last) {
+                emitCC(settings.cc,output,at,emit);
+                curve.last=output;
             }
+        }
+        if (expressionAssigned) {
+            standaloneExpression=-1;
+        } else if (clock<=fadeEnd && fadeEnd>0) {
+            const int output=(int)std::lround(127*gain);
+            if (output!=standaloneExpression) emitCC(11,output,at,emit);
+            standaloneExpression=output;
         }
     }
 };

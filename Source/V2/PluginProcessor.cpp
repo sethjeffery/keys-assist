@@ -129,6 +129,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout PadPlayerV2Processor::create
         "Consume Tonic Notes",true));
     integer(velocityMin,"Velocity Min",1,127,90);
     integer(velocityMax,"Velocity Max",1,127,110);
+    layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{ids[fadeIn],4},
+        "Fade In",juce::NormalisableRange<float>{0.f,60.f,.1f},0.f,
+        juce::AudioParameterFloatAttributes{}.withLabel("s")));
     return layout;
 }
 namespace {
@@ -226,6 +229,7 @@ padv2::Settings PadPlayerV2Processor::settings() const {
     s.sync=v(sync)>.5f;
     s.chordMovement=v(chordMovement)>.5f;
     s.jumpBias=v(jumpBias)*.01;
+    s.fadeIn=v(fadeIn);
     const auto velocity=std::minmax({v(velocityMin),v(velocityMax)});
     s.velocityMin=(int)velocity.first;
     s.velocityMax=(int)velocity.second;

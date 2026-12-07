@@ -21,6 +21,27 @@ static std::vector<Timed> sequence(Settings settings,int block,int seconds=600) 
 }
 static int noteCount(const std::vector<Timed>& events) { int n=0; for (auto [t,s,p,v]:events) n+=(s&0xf0)==0x90; return n; }
 int main() {
+    for (bool modulated : {false,true}) {
+        Settings fade;
+        fade.fadeIn=.2;
+        fade.pitches=fade.locked=1;
+        fade.lfos[0].enabled=modulated;
+        fade.lfos[0].minimum=fade.lfos[0].maximum=80;
+        GenerativeEngine engine;
+        engine.prepare(1000);
+        std::vector<Timed> events;
+        auto sink=[&](Event e) { events.emplace_back(e.offset,e.status,e.data1,e.data2); };
+        for (int start : {0,300}) {
+            events.clear();
+            engine.process(100,start,fade,true,sink);
+            engine.process(101,start+100,fade,true,sink);
+            CHECK((events.front()==Timed{start,0xb0,11,0}));
+            const int full=modulated ? 80 : 127;
+            CHECK(std::find(events.begin(),events.end(),Timed{start+75,0xb0,11,(int)std::lround(full*.375)})!=events.end());
+            CHECK((events.back()==Timed{start+200,0xb0,11,full}));
+            engine.process(0,start+201,fade,false,sink);
+        }
+    }
     constexpr int intervals[2][5]={{0,2,4,7,9},{0,3,5,7,10}};
     for (int scale=0;scale<2;++scale) for (int root=0;root<12;++root) {
         for (int n=0;n<128;++n) {

@@ -51,8 +51,8 @@ private:
     bool syncDisplayed=false;
     std::array<juce::TextButton,12> rootKeys;
     juce::Slider midiChannel;
-    RangeDial jumpBias, velocity;
-    juce::Label jumpBiasLabel, velocityLabel;
+    RangeDial jumpBias, velocity, fadeIn;
+    juce::Label jumpBiasLabel, velocityLabel, fadeInLabel;
     std::array<RangeDial,3> playbackRanges;
     std::array<juce::ToggleButton,5> toggles;
     juce::Component keyboard;

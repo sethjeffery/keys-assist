@@ -277,6 +277,15 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
     jumpBiasLabel.setJustificationType(juce::Justification::centred);
     playbackPanel.addAndMakeVisible(jumpBiasLabel);
     sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.jumpBias],jumpBias.minimum));
+    fadeIn.singleValue=true;
+    fadeIn.format=[](double value) { return value<=0 ? juce::String("Off") : juce::String(value,1)+" s"; };
+    fadeIn.minimum.setTitle("Fade In");
+    fadeIn.minimum.setTooltip("Fade in via MIDI expression (CC11) when playback starts.");
+    globalPanel.addAndMakeVisible(fadeIn);
+    fadeInLabel.setText("Fade In",juce::dontSendNotification);
+    fadeInLabel.setJustificationType(juce::Justification::centred);
+    globalPanel.addAndMakeVisible(fadeInLabel);
+    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.fadeIn],fadeIn.minimum));
     midiChannel.setTitle("MIDI Channel");
     midiChannel.setTextBoxStyle(juce::Slider::TextBoxLeft,false,54,24);
     labels[4].setText("MIDI Channel",juce::dontSendNotification);
@@ -352,6 +361,8 @@ void PadPlayerV2Editor::resized() {
     toggles[0].setBounds(24,102,120,30);
     toggles[1].setBounds(24,222,310,30);
     toggles[2].setBounds(24,258,310,30);
+    fadeInLabel.setBounds(24,304,112,24);
+    fadeIn.setBounds(24,330,112,70);
     rootLabel.setBounds(24,12,200,24);
     presets.setBounds(338,8,166,28);
     tempoSync.setBounds(680,8,75,28);
