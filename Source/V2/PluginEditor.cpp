@@ -129,12 +129,10 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
     look.setColour(juce::Slider::thumbColourId,juce::Colour(0xff43c6b1));
     look.setColour(juce::ToggleButton::tickColourId,juce::Colour(0xff43c6b1));
     setLookAndFeel(&look);
-    title.setText("Auto-Pad Generator",juce::dontSendNotification);
-    title.setFont(juce::FontOptions(26.f,juce::Font::bold));
-    addAndMakeVisible(title);
+    addAndMakeVisible(play);
     tabs.setTabBarDepth(36);
     tabs.setOutline(0);
-    tabs.addTab("Playback",juce::Colour(0xff202d34),&playbackPanel,false);
+    tabs.addTab("Performance",juce::Colour(0xff202d34),&playbackPanel,false);
     tabs.addTab("Modulation",juce::Colour(0xff202d34),&lfoPanel,false);
     tabs.addTab("Global",juce::Colour(0xff202d34),&globalPanel,false);
     addAndMakeVisible(tabs);
@@ -301,6 +299,7 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
         globalPanel.addAndMakeVisible(toggles[i]);
         buttonAttachments.push_back(std::make_unique<State::ButtonAttachment>(p.parameters,p.ids[buttonIds[i]],toggles[i]));
     }
+    buttonAttachments.push_back(std::make_unique<State::ButtonAttachment>(p.parameters,p.ids[p.run],play));
     toggles[1].setTooltip("Pass notes and non-CC messages such as pitch bend.");
     toggles[2].setTooltip("Pass incoming MIDI CC messages. Generated modulators are unaffected.");
     toggles[3].setTooltip("Set the root from MIDI note-ons routed to this instance.");
@@ -339,17 +338,18 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
     keyboardViewport.setScrollBarsShown(false,true);
     keyboardViewport.setScrollBarThickness(11);
     playbackPanel.addAndMakeVisible(keyboardViewport);
-    setSize(800,508);
+    setSize(800,524);
     keyboardViewport.setViewPosition(7*36,0);
     startTimerHz(15); timerCallback();
 }
 PadPlayerV2Editor::~PadPlayerV2Editor() { stopTimer(); setLookAndFeel(nullptr); }
 void PadPlayerV2Editor::paint(juce::Graphics& g) {
     g.fillAll(juce::Colour(0xff141d22));
+    drawPluginTitle(g, padProcessor.getName());
 }
 void PadPlayerV2Editor::resized() {
-    title.setBounds(24,16,360,38);
-    tabs.setBounds(12,56,776,getHeight()-69);
+    play.layout(getWidth());
+    tabs.setBounds(12,72,776,getHeight()-85);
     labels[0].setBounds(24,28,200,24);
     choices[0].setBounds(24,58,205,34);
     toggles[3].setBounds(402,28,216,30);
@@ -419,6 +419,7 @@ void PadPlayerV2Editor::timerCallback() {
     }
     const bool manual=padProcessor.parameters.getRawParameterValue("mode")->load()>.5f;
     toggles[0].setEnabled(manual);
+    play.update(manual, manual ? toggles[0].getToggleState() : padProcessor.running.load());
     const bool listens=padProcessor.parameters.getRawParameterValue("tonicFromMidi")->load()>.5f;
     choices[1].setEnabled(listens);
     choices[2].setEnabled(listens);

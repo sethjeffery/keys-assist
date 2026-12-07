@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Seth Jeffery
 
 #pragma once
+#include "PluginHeader.h"
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 class PadButton final : public juce::TextButton {
@@ -24,12 +25,6 @@ private:
 class FileButton final : public juce::TextButton {
 public:
     FileButton() : TextButton("Assign audio") {}
-    void paintButton(juce::Graphics&, bool, bool) override;
-};
-
-class PlaybackButton final : public juce::TextButton {
-public:
-    PlaybackButton() : TextButton("Start playback") { setClickingTogglesState(true); }
     void paintButton(juce::Graphics&, bool, bool) override;
 };
 

@@ -251,13 +251,21 @@ int main() {
     for (auto event:midi) triggerEvents+=event.getMessage().getChannel()==16;
     CHECK(triggerEvents==2);
     // Editor controls and rendering lifecycle; save a preview for visual inspection.
+    set(restored,"mode",1); set(restored,"run",1);
     auto editor=std::unique_ptr<juce::AudioProcessorEditor>(restored.createEditor());
-    CHECK(editor->getWidth()==800); CHECK(editor->getHeight()==508);
+    CHECK(editor->getWidth()==800); CHECK(editor->getHeight()==524);
+    auto* transport=dynamic_cast<juce::Button*>(editor->findChildWithID("playStop"));
+    CHECK(transport && transport->isEnabled());
+    transport->setToggleState(false,juce::sendNotificationSync);
+    CHECK(restored.parameters.getRawParameterValue("run")->load()==0.f);
+    transport->setToggleState(true,juce::sendNotificationSync);
+    CHECK(restored.parameters.getRawParameterValue("run")->load()==1.f);
     auto preview=editor->createComponentSnapshot(editor->getLocalBounds());
     auto output=juce::File::getCurrentWorkingDirectory().getChildFile("PadPlayerV2UI.png").createOutputStream();
     if (output && output->setPosition(0) && output->truncate().wasOk())
         juce::PNGImageFormat().writeImageToStream(preview,*output);
     for (auto* child:editor->getChildren()) if (auto* tabs=dynamic_cast<juce::TabbedComponent*>(child)) {
+        CHECK(tabs->getTabNames()[0]=="Performance");
         tabs->setCurrentTabIndex(1);
         auto lfoPreview=editor->createComponentSnapshot(editor->getLocalBounds());
         auto lfoOutput=juce::File::getCurrentWorkingDirectory().getChildFile("PadPlayerV2LFO.png").createOutputStream();

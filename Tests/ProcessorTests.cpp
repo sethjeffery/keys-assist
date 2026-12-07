@@ -83,10 +83,10 @@ int main(int argc, char** argv) {
             check(controls.isPlaying(), "manual control overrode transport");
             {
                 std::unique_ptr<juce::AudioProcessorEditor> editor(controls.createEditor());
-                check(!editor->findChildWithID("playStop")->isVisible(), "transport mode shows play button");
+                check(!editor->findChildWithID("playStop")->isEnabled(), "transport mode enables play button");
                 auto* mode = dynamic_cast<juce::ComboBox*>(editor->findChildWithID("playbackMode"));
                 mode->setSelectedId(1, juce::sendNotificationSync);
-                check(editor->findChildWithID("playStop")->isVisible(), "manual mode hides play button");
+                check(editor->findChildWithID("playStop")->isEnabled(), "manual mode disables play button");
                 mode->setSelectedId(2, juce::sendNotificationSync);
             }
             host.running = false;

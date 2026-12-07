@@ -44,22 +44,6 @@ void FileButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
     g.drawText(getButtonText(), getLocalBounds().withTrimmedLeft(50).withTrimmedRight(20), juce::Justification::centredLeft, true);
 }
 
-void PlaybackButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
-    const auto bounds = getLocalBounds().toFloat().reduced(1);
-    const bool on = getToggleState();
-    g.setColour((on ? accent : surface).brighter(highlighted && !down ? 0.08f : 0.0f));
-    g.fillRoundedRectangle(bounds, 8);
-    g.setColour(hasKeyboardFocus(true) ? juce::Colours::white : on ? accent : juce::Colour(0xff354952));
-    g.drawRoundedRectangle(bounds, 8, 1);
-    g.setColour(on ? background : juce::Colour(0xffe1ecef));
-    const auto centre = bounds.getCentre();
-    if (on) g.fillRoundedRectangle(centre.x - 7, centre.y - 7, 14, 14, 2);
-    else {
-        juce::Path triangle;
-        triangle.addTriangle(centre.x - 5, centre.y - 9, centre.x - 5, centre.y + 9, centre.x + 9, centre.y);
-        g.fillPath(triangle);
-    }
-}
 static const char* names[]={"C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"};
 PadPlayerEditor::PadPlayerEditor(PadPlayerProcessor& p):AudioProcessorEditor(p),padProcessor(p) {
     for(int i=0;i<12;++i) {
@@ -69,8 +53,6 @@ PadPlayerEditor::PadPlayerEditor(PadPlayerProcessor& p):AudioProcessorEditor(p),
         keys[(size_t)i]->onClick=[this,i]{ selectedKey=i; padProcessor.requestKey(i); timerCallback(); };
     }
     choose.setComponentID("assignAudio");
-    play.setComponentID("playStop");
-    play.setTitle("Playback");
     midiTrigger.setComponentID("midiTrigger");
     midiTrigger.setTooltip("Select pads with MIDI notes from any octave. Note-offs leave the pad selected.");
     playbackMode.setComponentID("playbackMode");
@@ -124,7 +106,7 @@ PadPlayerEditor::PadPlayerEditor(PadPlayerProcessor& p):AudioProcessorEditor(p),
     play.onClick=[this]{padProcessor.setPlaying(play.getToggleState());timerCallback();};
     // setSize invokes resized(), so every control must exist first.
     setOpaque(true);
-    setSize(800,360);
+    setSize(800,410);
     startTimerHz(30);timerCallback();
 }
 void PadPlayerEditor::timerCallback() {
@@ -136,23 +118,23 @@ void PadPlayerEditor::timerCallback() {
     if (status.isNotEmpty() && status != "Ready" && status != "Unassigned") tooltip += "\n" + status;
     choose.setTooltip(tooltip);
     const bool manual = !padProcessor.isTransportMode();
-    if (play.isVisible() != manual) { play.setVisible(manual); resized(); repaint(); }
-    const bool running = padProcessor.isPlaying();
-    play.setToggleState(running, juce::dontSendNotification);
-    play.setButtonText(running ? "Stop playback" : "Start playback");
-    play.setTooltip(running ? "Fade out and stop" : "Fade in and play");
+    play.update(manual, padProcessor.isPlaying());
+    play.setTooltip(manual ? (padProcessor.isPlaying() ? "Fade out and stop" : "Fade in and play")
+                           : "Controlled by host transport");
     for (int i = 0; i < 12; ++i)
         keys[(size_t) i]->setPlaybackLevel(padProcessor.getPadLevel(i), i == selectedKey,
                                          padProcessor.getFileName(i).isNotEmpty());
 }
 void PadPlayerEditor::paint(juce::Graphics& g) {
     g.fillAll(background);
+    drawPluginTitle(g, padProcessor.getName());
     g.setColour(juce::Colour(0xff2b3b43));
     const float y = (float) choose.getBottom() + 18;
     g.drawLine(24, y, (float) getWidth() - 24, y, 1);
 }
 void PadPlayerEditor::resized() {
-    auto r = getLocalBounds().reduced(24);
+    play.layout(getWidth());
+    auto r = getLocalBounds().reduced(24).withTrimmedTop(50);
     const auto top = r.removeFromTop(60);
     for (int i = 0; i < 12; ++i) {
         const int left = top.getX() + i * top.getWidth() / 12;
@@ -160,12 +142,7 @@ void PadPlayerEditor::resized() {
         keys[(size_t) i]->setBounds(juce::Rectangle<int>(left, top.getY(), right - left, top.getHeight()).reduced(3, 0));
     }
     r.removeFromTop(18);
-    auto buttons = r.removeFromTop(60);
-    if (play.isVisible()) {
-        play.setBounds(buttons.removeFromRight(64));
-        buttons.removeFromRight(12);
-    }
-    choose.setBounds(buttons);
+    choose.setBounds(r.removeFromTop(60));
     r.removeFromTop(26);
     auto options = r.removeFromTop(36);
     playbackModeLabel.setBounds(options.removeFromLeft(94));

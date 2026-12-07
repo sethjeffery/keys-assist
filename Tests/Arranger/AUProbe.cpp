@@ -37,7 +37,7 @@ int main(int argc,char** argv) {
     auto factory=(AudioComponentFactoryFunction)CFBundleGetFunctionPointerForName(bundle,CFSTR("ArrangerAUFactory"));
     if (!factory) { std::puts("Missing factory"); return 4; }
     AudioComponentDescription desc{'aumi','Arng','PdPl',0,0};
-    auto component=AudioComponentRegister(&desc,CFSTR("Seth Jeffery: Arranger"),0x20000,factory);
+    auto component=AudioComponentRegister(&desc,CFSTR("Keys Assist: Arranger"),0x20000,factory);
     AudioUnit unit{}; check(AudioComponentInstanceNew(component,&unit));
     UInt32 parameterBytes=0;Boolean writable=false;
     check(AudioUnitGetPropertyInfo(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,&parameterBytes,&writable));

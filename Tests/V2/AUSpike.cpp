@@ -34,7 +34,7 @@ int main(int argc,char** argv) {
     auto factory=(AudioComponentFactoryFunction)CFBundleGetFunctionPointerForName(bundle,CFSTR("Pad_Player_v2AUFactory"));
     if (!factory) { std::puts("Missing factory"); return 4; }
     AudioComponentDescription desc{'aumi','PdV2','PdPl',0,0};
-    auto component=AudioComponentRegister(&desc,CFSTR("Seth Jeffery: Auto-Pad Generator"),0x20000,factory);
+    auto component=AudioComponentRegister(&desc,CFSTR("Keys Assist: Generative Pad"),0x20000,factory);
     AudioUnit unit{}; check(AudioComponentInstanceNew(component,&unit));
     CFArrayRef presets=nullptr;
     UInt32 size=sizeof(presets);

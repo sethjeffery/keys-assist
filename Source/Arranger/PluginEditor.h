@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
+#include "../PluginHeader.h"
 #include "PluginProcessor.h"
 class ArrangerEditor : public juce::AudioProcessorEditor,private juce::Timer {
 public:
@@ -66,10 +67,11 @@ private:
     juce::Viewport viewport,keyboardView,ccView;
     juce::Component performancePanel,globalPanel;
     juce::TabbedComponent tabs{juce::TabbedButtonBar::TabsAtTop};
-    juce::Label title,status,name,sectionsLabel;
+    PlaybackButton play;
+    juce::Label name;
     std::array<SectionButton,8> sections;
     juce::TextButton remove{"Delete"};
-    juce::TextButton add{"+ Add"},duplicate{"Duplicate"},clear{"Clear"},learn{"Learn trigger"};
+    juce::TextButton add{"Add+"},duplicate{"Duplicate"},clear{"Clear"},learn{"Learn trigger"};
     juce::ComboBox length,grid,next,transition,mode;
     juce::Slider velocity,channel,cc,offset,tempo,transpose;
     juce::ToggleButton notesPass{"Pass notes"},ccPass{"Pass controllers"},run{"Run"};

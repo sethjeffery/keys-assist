@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
+#include "../PluginHeader.h"
 #include "PluginProcessor.h"
 class PadPlayerV2Editor : public juce::AudioProcessorEditor,private juce::Timer {
 public:
@@ -33,7 +34,7 @@ private:
         LockButton() : Button("Lock note") {}
         void paintButton(juce::Graphics&,bool,bool) override;
     };
-    juce::Label title;
+    PlaybackButton play;
     juce::Component playbackPanel,lfoPanel,globalPanel;
     juce::TabbedComponent tabs{juce::TabbedButtonBar::TabsAtTop};
     std::array<juce::ToggleButton,4> lfoEnabled;

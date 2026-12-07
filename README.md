@@ -1,12 +1,12 @@
-# Auto-Pad for MainStage
+# Keys Assist for MainStage
 
-Auto-Pad contains three plug-ins for live music in MainStage.
+Keys Assist contains three plug-ins for live music in MainStage.
 
-- **Multitrack Playback** plays recordings assigned to musical keys and crossfades between them. Long recordings stream from disk.
-- **Auto-Pad Generator** is a MIDI effect that generates notes and modulation for a software instrument.
+- **12-Track Playback** plays recordings assigned to musical keys and crossfades between them. Long recordings stream from disk.
+- **Generative Pad** is a MIDI effect that generates notes and modulation for a software instrument.
 - **Arranger** is a transport-driven MIDI sequencer with live arrangement switching, a piano roll, and CC curves. See [Arranger setup and build instructions](docs/ARRANGER.md).
 
-The Player instructions below refer to the published 0.3.1 release, which uses the original 12-Key Pad Player name. Current source builds produce `Multitrack Playback.component` and `Auto-Pad Generator.component`. Current builds list both plug-ins under **Seth Jeffery**. When updating from an older build, replace its bundle so MainStage sees one copy of each Audio Unit.
+The Player instructions below refer to the published 0.3.1 release, which uses the original 12-Key Pad Player name. Current source builds produce `12-Track Playback.component`, `Generative Pad.component`, and `Arranger.component`. Current builds list all three plug-ins under **Keys Assist**. When updating from an older build, replace its bundle so MainStage sees one copy of each Audio Unit.
 
 ![PadPlayer interface](docs/padplayer.png)
 
@@ -116,6 +116,6 @@ PadPlayer’s **code** is licensed under [AGPLv3](LICENSE). Copyright © 2026 Se
 
 The release includes the [complete corresponding source](https://github.com/sethjeffery/pad-player/releases/download/v0.3.1/PadPlayer-0.3.1-source.zip), including the pinned JUCE dependency. For development and build instructions, see [DEVELOPMENT.md](docs/DEVELOPMENT.md). Third-party notices are in [LICENSES](LICENSES) and [NOTICE](NOTICE).
 
-## Auto-Pad Generator
+## Generative Pad
 
 The Generator drives an existing instrument. See [build, setup, validation status and MainStage checklist](docs/PAD_PLAYER_V2.md). MainStage/Alchemy playback validation is still pending.

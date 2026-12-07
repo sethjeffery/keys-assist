@@ -3,7 +3,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 project(PadPlayer VERSION 0.3.1)
 set(CMAKE_CXX_STANDARD 17)
 add_subdirectory(JUCE)
-juce_add_plugin(PadPlayer COMPANY_NAME "Seth Jeffery" BUNDLE_ID "com.customaudio.padplayer" PLUGIN_MANUFACTURER_CODE Cstm PLUGIN_CODE Pd12 FORMATS AU Standalone PRODUCT_NAME "Multitrack Playback" AU_EXPORT_PREFIX _12_Key_Pad_PlayerAU IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE COPY_PLUGIN_AFTER_BUILD FALSE)
+juce_add_plugin(PadPlayer COMPANY_NAME "Keys Assist" BUNDLE_ID "com.customaudio.padplayer" PLUGIN_MANUFACTURER_CODE Cstm PLUGIN_CODE Pd12 FORMATS AU Standalone PRODUCT_NAME "12-Track Playback" AU_EXPORT_PREFIX _12_Key_Pad_PlayerAU IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE COPY_PLUGIN_AFTER_BUILD FALSE)
 juce_generate_juce_header(PadPlayer)
 set(pad_player_sources Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/PadStream.cpp)
 target_sources(PadPlayer PRIVATE ${pad_player_sources})
@@ -23,9 +23,9 @@ endif()
 
 # Separate MIDI processor identity; the v1 instrument remains unchanged.
 juce_add_plugin(PadPlayerV2
-  VERSION 2.0.0 COMPANY_NAME "Seth Jeffery" BUNDLE_ID "com.padplayer.v2.midifx"
+  VERSION 2.0.0 COMPANY_NAME "Keys Assist" BUNDLE_ID "com.padplayer.v2.midifx"
   PLUGIN_MANUFACTURER_CODE PdPl PLUGIN_CODE PdV2
-  FORMATS AU PRODUCT_NAME "Auto-Pad Generator" AU_EXPORT_PREFIX Pad_Player_v2AU
+  FORMATS AU PRODUCT_NAME "Generative Pad" AU_EXPORT_PREFIX Pad_Player_v2AU
   IS_SYNTH FALSE IS_MIDI_EFFECT TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT TRUE
   AU_MAIN_TYPE kAudioUnitType_MIDIProcessor COPY_PLUGIN_AFTER_BUILD FALSE)
 juce_generate_juce_header(PadPlayerV2)
@@ -49,7 +49,7 @@ if(BUILD_TESTING)
 endif()
 
 # Independent transport-driven MIDI arranger.
-juce_add_plugin(Arranger VERSION 1.0.0 COMPANY_NAME "Seth Jeffery"
+juce_add_plugin(Arranger VERSION 1.0.1 COMPANY_NAME "Keys Assist"
   BUNDLE_ID "com.padplayer.arranger" PLUGIN_MANUFACTURER_CODE PdPl PLUGIN_CODE Arng
   FORMATS AU PRODUCT_NAME "Arranger" AU_EXPORT_PREFIX ArrangerAU
   IS_SYNTH FALSE IS_MIDI_EFFECT TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT TRUE
