@@ -70,6 +70,8 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
     for(int i=0;i<11;++i){((i<5 && i!=3) || i==5?performancePanel:globalPanel).addAndMakeVisible(labels[(size_t)i]);labels[(size_t)i].setText(names[i],juce::dontSendNotification);labels[(size_t)i].setFont(juce::FontOptions(12.f));}
     viewport.setViewedComponent(&roll,false);keyboardView.setViewedComponent(&keys,false);ccView.setViewedComponent(&curve,false);
     viewport.setScrollBarsShown(true,true);keyboardView.setScrollBarsShown(false,false);ccView.setScrollBarsShown(false,false);
+    setResizable(true,true);
+    setResizeLimits(880,650,2400,1600);
     setSize(980,782);refresh();viewport.setViewPosition(0,(127-71)*row);startTimerHz(30);timerCallback();
 }
 ArrangerEditor::~ArrangerEditor(){stopTimer();arrangerProcessor.stopAudition();arrangerProcessor.learnSlot.store(-1);setLookAndFeel(nullptr);}
@@ -106,21 +108,25 @@ void ArrangerEditor::refresh(){
 }
 void ArrangerEditor::paint(juce::Graphics& g){g.fillAll(pluginBackground);drawPluginTitle(g,arrangerProcessor.getName(),getWidth());}
 void ArrangerEditor::resized(){
-    play.layout(getWidth());tabs.setBounds(12,72,956,getHeight()-84);
+    play.layout(getWidth());tabs.setBounds(12,72,getWidth()-24,getHeight()-84);
+    const int widthChange=getWidth()-980;
+    const int controlReduction=std::max(0,-widthChange)/3;
     add.setBounds(12,12,174,28);
-    name.setBounds(198,12,390,28);duplicate.setBounds(600,12,106,28);clear.setBounds(718,12,106,28);remove.setBounds(836,12,106,28);
+    name.setBounds(198,12,390+widthChange,28);duplicate.setBounds(600+widthChange,12,106,28);clear.setBounds(718+widthChange,12,106,28);remove.setBounds(836+widthChange,12,106,28);
     int visible=0;for(int index:data.order)if(index<data.count && data.sections[(size_t)index].enabled)sections[(size_t)index].setBounds(12,firstSectionY+visible++*43,174,36);
     labels[0].setBounds(198,46,112,18);length.setBounds(198,68,112,30);
-    labels[1].setBounds(322,46,156,18);next.setBounds(322,68,156,30);
-    labels[5].setBounds(490,46,112,18);grid.setBounds(490,68,112,30);
-    labels[2].setBounds(614,46,140,18);velocity.setBounds(614,68,140,30);learn.setBounds(766,68,176,30);
-    // The split redistributes a fixed total height; note rows retain their pitch scale.
+    labels[1].setBounds(322,46,156-controlReduction,18);next.setBounds(322,68,156-controlReduction,30);
+    labels[5].setBounds(490-controlReduction,46,112,18);grid.setBounds(490-controlReduction,68,112,30);
+    labels[2].setBounds(614-controlReduction,46,140-controlReduction,18);velocity.setBounds(614-controlReduction,68,140-controlReduction,30);learn.setBounds(766-2*controlReduction,68,176+std::min(0,widthChange)+2*controlReduction,30);
     int noteHeight=performancePanel.getHeight()-148-controllerHeight;
-    keyboardView.setBounds(198,114,60,noteHeight-14);viewport.setBounds(262,114,690,noteHeight);
+    viewport.setBounds(262,114,690+widthChange,noteHeight);
     int splitY=114+noteHeight+6,ccY=splitY+12;
-    divider.setBounds(198,splitY,754,12);ccView.setBounds(262,ccY,676,controllerHeight);
+    divider.setBounds(198,splitY,754+widthChange,12);
     labels[4].setBounds(198,ccY,62,24);cc.setBounds(198,ccY+30,60,28);cc.setSliderStyle(juce::Slider::LinearBar);cc.setTextBoxStyle(juce::Slider::TextBoxAbove,false,60,28);
     roll.setSize((int)(data.sections[(size_t)selected].bars*barWidth*zoom),128*row);curve.setSize((int)(data.sections[(size_t)selected].bars*barWidth*zoom),controllerHeight);keys.setSize(60,128*row);
+    keyboardView.setBounds(198,114,60,viewport.getMaximumVisibleHeight());
+    ccView.setBounds(262,ccY,viewport.getMaximumVisibleWidth(),controllerHeight);
+    keyboardView.setViewPosition(0,viewport.getViewPositionY());ccView.setViewPosition(viewport.getViewPositionX(),0);
     const auto left=GlobalPanel::playbackX, right=GlobalPanel::midiX;
     GlobalPanel::field(labels[7],mode,left,50,210);
     run.setBounds(left+226,72,94,32);
