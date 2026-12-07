@@ -2,13 +2,13 @@
 #include "PluginHeader.h"
 #include <BinaryData.h>
 
-void drawPluginTitle(juce::Graphics& g, const juce::String& title)
+void drawPluginTitle(juce::Graphics& g, const juce::String& title, int editorWidth)
 {
     const auto overlay = juce::ImageCache::getFromMemory(BinaryData::overlay_png, BinaryData::overlay_pngSize);
     {
         const juce::Graphics::ScopedSaveState state(g);
         g.setOpacity(0.5f);
-        g.drawImage(overlay, juce::Rectangle<float>(0, 0, overlay.getWidth() * 0.5f, overlay.getHeight() * 0.5f));
+        g.drawImageTransformed(overlay, juce::AffineTransform::scale(-0.5f, 0.5f).translated((float) editorWidth, 0.0f));
     }
     g.setColour(juce::Colour(0xff59d1bf));
     g.setFont(juce::FontOptions("Helvetica Neue", "Light", 12.0f).withKerningFactor(0.15f));

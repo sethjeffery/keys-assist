@@ -104,7 +104,7 @@ void ArrangerEditor::refresh(){
     notesPass.setToggleState(data.passNotes,juce::dontSendNotification);ccPass.setToggleState(data.passCC,juce::dontSendNotification);run.setToggleState(data.run,juce::dontSendNotification);run.setEnabled(data.manual);tempo.setEnabled(data.manual);
     add.setEnabled(freeSlot()>=0);duplicate.setEnabled(freeSlot()>=0);int enabled=0;for(int i=0;i<data.count;++i)enabled+=data.sections[(size_t)i].enabled;remove.setEnabled(enabled>1);resized();
 }
-void ArrangerEditor::paint(juce::Graphics& g){g.fillAll(pluginBackground);drawPluginTitle(g,arrangerProcessor.getName());}
+void ArrangerEditor::paint(juce::Graphics& g){g.fillAll(pluginBackground);drawPluginTitle(g,arrangerProcessor.getName(),getWidth());}
 void ArrangerEditor::resized(){
     play.layout(getWidth());tabs.setBounds(12,72,956,getHeight()-84);
     add.setBounds(12,12,174,28);

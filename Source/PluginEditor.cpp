@@ -128,7 +128,7 @@ void PadPlayerEditor::timerCallback() {
 }
 void PadPlayerEditor::paint(juce::Graphics& g) {
     g.fillAll(pluginBackground);
-    drawPluginTitle(g, padProcessor.getName());
+    drawPluginTitle(g, padProcessor.getName(), getWidth());
     g.setColour(juce::Colour(0xff2b3b43));
     const float y = (float) choose.getBottom() + 18;
     g.drawLine(24, y, (float) getWidth() - 24, y, 1);

@@ -2,7 +2,7 @@
 #pragma once
 #include <JuceHeader.h>
 
-void drawPluginTitle(juce::Graphics&, const juce::String& title);
+void drawPluginTitle(juce::Graphics&, const juce::String& title, int editorWidth);
 
 class PlaybackButton final : public juce::TextButton
 {

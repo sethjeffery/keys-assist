@@ -334,7 +334,7 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
 PadPlayerV2Editor::~PadPlayerV2Editor() { stopTimer(); setLookAndFeel(nullptr); }
 void PadPlayerV2Editor::paint(juce::Graphics& g) {
     g.fillAll(pluginBackground);
-    drawPluginTitle(g, padProcessor.getName());
+    drawPluginTitle(g, padProcessor.getName(), getWidth());
 }
 void PadPlayerV2Editor::resized() {
     play.layout(getWidth());
@@ -350,12 +350,19 @@ void PadPlayerV2Editor::resized() {
     GlobalPanel::field(tonicLabels[0],choices[1],right,232,150);
     GlobalPanel::field(tonicLabels[1],choices[2],right+170,232,150);
     toggles[4].setBounds(right,294,320,30);
-    rootLabel.setBounds(11,12,200,24);
+    constexpr int rootPadding=16, rootGap=6;
+    rootLabel.setBorderSize({});
+    rootLabel.setBounds(rootPadding,12,200,24);
     presets.setBounds(338,8,166,28);
     tempoSync.setBounds(680,8,75,28);
     chordMovement.setBounds(518,8,153,28);
-    for (size_t i=0;i<rootKeys.size();++i)
-        rootKeys[i].setBounds(24+(int)i*61,44,55,34);
+    const int rootCount=(int)rootKeys.size();
+    const int rootWidth=playbackPanel.getWidth()-2*rootPadding+rootGap;
+    for (int i=0;i<rootCount;++i) {
+        const int left=rootPadding+i*rootWidth/rootCount;
+        const int right=rootPadding+(i+1)*rootWidth/rootCount-rootGap;
+        rootKeys[(size_t)i].setBounds(left,44,right-left,34);
+    }
     for (size_t i=0;i<playbackRanges.size();++i) {
         const int x=24+(int)i*150;
         labels[i+1].setBounds(x,94,112,24);
