@@ -306,10 +306,11 @@ void PadPlayerV2Processor::process(juce::AudioBuffer<float>& audio,juce::MidiBuf
         const juce::uint8 bytes[]={(juce::uint8)e.status,(juce::uint8)e.data1,(juce::uint8)e.data2};
         midi.addEvent(bytes,3,e.offset);
     };
-    const bool enabled=!bypassed && frames<=sampleRateHz*10
-        && (transport ? hostPlaying:values[run]->load()>.5f);
+    const bool canRun=!bypassed && frames<=sampleRateHz*10;
+    const bool enabled=canRun && (transport ? hostPlaying:values[run]->load()>.5f);
+    const bool transportPlayback=canRun && transport;
     int cursor=0;
-    engine.process(0,0,config,enabled,emit);
+    engine.process(0,0,config,enabled,emit,transportPlayback);
     for (const auto metadata:incoming) {
         const int status=metadata.data[0];
         const int type=status&0xf0;
@@ -340,7 +341,7 @@ void PadPlayerV2Processor::process(juce::AudioBuffer<float>& audio,juce::MidiBuf
         pass|=trackedRelease;
         if (!trigger && !pass) continue;
         const int at=juce::jlimit(0,frames-1,metadata.samplePosition);
-        engine.process(at-cursor,cursor,config,enabled,emit);
+        engine.process(at-cursor,cursor,config,enabled,emit,transportPlayback);
         cursor=at;
         if (trigger && pitch%12!=selectedRoot()) {
             activeRoot.store(pitch%12);
@@ -351,7 +352,7 @@ void PadPlayerV2Processor::process(juce::AudioBuffer<float>& audio,juce::MidiBuf
         if (shortMessage) engine.input(status,pitch,velocity,at,emit);
         midi.addEvent(metadata.data,metadata.numBytes,at);
     }
-    engine.process(frames-cursor,cursor,config,enabled,emit);
+    engine.process(frames-cursor,cursor,config,enabled,emit,transportPlayback);
     // The host owns outgoing capacity; unusually dense traffic may grow its JUCE MIDI buffer.
     running.store(engine.isRunning(),std::memory_order_relaxed);
     for (size_t i=0;i<lfoValues.size();++i) lfoValues[i].store(engine.lfoValue(i),std::memory_order_relaxed);

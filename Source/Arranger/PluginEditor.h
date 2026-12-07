@@ -65,7 +65,8 @@ private:
         void visibilityChanged() override;
     } keys;
     juce::Viewport viewport,keyboardView,ccView;
-    juce::Component performancePanel,globalPanel;
+    juce::Component performancePanel;
+    GlobalPanel globalPanel;
     juce::TabbedComponent tabs{juce::TabbedButtonBar::TabsAtTop};
     PlaybackButton play;
     juce::Label name;
@@ -74,7 +75,7 @@ private:
     juce::TextButton add{"Add+"},duplicate{"Duplicate"},clear{"Clear"},learn{"Learn trigger"};
     juce::ComboBox length,grid,next,transition,mode;
     juce::Slider velocity,channel,cc,offset,tempo,transpose;
-    juce::ToggleButton notesPass{"Pass notes"},ccPass{"Pass controllers"},run{"Run"};
+    juce::ToggleButton notesPass{"Pass MIDI Notes"},ccPass{"Pass MIDI CC"},run{"Run"};
     std::array<juce::Label,11> labels;
     int freeSlot() const;
 };

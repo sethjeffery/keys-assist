@@ -102,6 +102,34 @@ int main() {
     midi.clear();
     set(restored,"passThrough",0);
     set(restored,"ccPassThrough",0);
+    {
+        PadPlayerV2Processor fading;
+        Playhead transport;
+        fading.setPlayHead(&transport);
+        fading.prepareToPlay(1000,128);
+        set(fading,"fadeIn",.4f);
+        set(fading,PadPlayerV2Processor::lfoId(0,0).toRawUTF8(),0);
+        auto expression=[&] {
+            midi.clear();
+            fading.processBlock(audio,midi);
+            int level=-1;
+            for (const auto event:midi) {
+                const auto message=event.getMessage();
+                if (message.isControllerOfType(11)) level=message.getControllerValue();
+            }
+            return level;
+        };
+        const int beforeStop=expression();
+        CHECK(beforeStop>0 && beforeStop<127);
+        transport.playing=false;
+        CHECK(expression()==-1 && !fading.running.load());
+        CHECK(expression()==-1);
+        transport.playing=true;
+        transport.sample=128;
+        const int afterResume=expression();
+        CHECK(afterResume>beforeStop && afterResume<127 && fading.running.load());
+        midi.clear();
+    }
     // Transport and discontinuities, absence of playhead info, bypass and lifecycle flush.
     Playhead playhead; restored.setPlayHead(&playhead); set(restored,"mode",0);
     restored.processBlock(audio,midi); CHECK(restored.running.load());
@@ -271,6 +299,11 @@ int main() {
         auto lfoOutput=juce::File::getCurrentWorkingDirectory().getChildFile("PadPlayerV2LFO.png").createOutputStream();
         if (lfoOutput && lfoOutput->setPosition(0) && lfoOutput->truncate().wasOk())
             juce::PNGImageFormat().writeImageToStream(lfoPreview,*lfoOutput);
+        tabs->setCurrentTabIndex(2);
+        auto globalPreview=editor->createComponentSnapshot(editor->getLocalBounds());
+        auto globalOutput=juce::File::getCurrentWorkingDirectory().getChildFile("PadPlayerV2GlobalUI.png").createOutputStream();
+        if (globalOutput && globalOutput->setPosition(0) && globalOutput->truncate().wasOk())
+            juce::PNGImageFormat().writeImageToStream(globalPreview,*globalOutput);
     }
     std::puts("V2 processor tests passed: manual/transport, collision ordering, pass-through, restore, jump/bypass/rate flush, missing position, editor");
 }

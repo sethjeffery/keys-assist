@@ -1,16 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include <JuceHeader.h>
 
-inline void drawPluginTitle(juce::Graphics& g, const juce::String& title)
-{
-    g.setColour(juce::Colour(0xff59d1bf));
-    g.setFont(juce::FontOptions("Helvetica Neue", "Light", 13.0f).withKerningFactor(0.15f));
-    g.drawText("KEYS ASSIST", 24, 10, 300, 18, juce::Justification::centredLeft);
-
-    g.setColour(juce::Colours::white);
-    g.setFont(juce::FontOptions("Avenir Next", "Demi Bold", 26.0f));
-    g.drawText(title, 24, 27, 400, 33, juce::Justification::centredLeft);
-}
+void drawPluginTitle(juce::Graphics&, const juce::String& title);
 
 class PlaybackButton final : public juce::TextButton
 {
@@ -21,11 +13,16 @@ public:
         setClickingTogglesState(true);
     }
 
-    void update(bool manual, bool running)
+    void update(bool manual, bool requested, bool playing)
     {
         setEnabled(manual);
-        setToggleState(running, juce::dontSendNotification);
-        setButtonText(running ? "Stop playback" : "Start playback");
+        setToggleState(requested, juce::dontSendNotification);
+        setButtonText((manual ? requested : playing) ? "Stop playback" : "Start playback");
+        if (running != playing)
+        {
+            running = playing;
+            repaint();
+        }
     }
 
     void layout(int editorWidth)
@@ -37,7 +34,6 @@ public:
     {
         const auto circle = getLocalBounds().toFloat().reduced(2);
         const auto centre = circle.getCentre();
-        const bool running = getToggleState();
         if (isEnabled() && (highlighted || down))
         {
             g.setColour(juce::Colours::white.withAlpha(down ? 0.18f : 0.10f));
@@ -60,4 +56,46 @@ public:
             g.fillPath(triangle);
         }
     }
+
+private:
+    bool running = false;
+};
+
+inline const juce::Colour tabContentColour{0xff202d34};
+
+class GlobalPanel final : public juce::Component
+{
+public:
+    static constexpr int playbackX = 24;
+    static constexpr int midiX = 400;
+    static constexpr int columnWidth = 320;
+
+    GlobalPanel();
+    ~GlobalPanel() override { setLookAndFeel(nullptr); }
+
+    void paint(juce::Graphics& g) override
+    {
+        heading(g, "Playback", playbackX, 12);
+        heading(g, "MIDI Routing", midiX, 12);
+    }
+
+    static void heading(juce::Graphics& g, const juce::String& text, int x, int y)
+    {
+        g.setColour(juce::Colour(0xffedf5f6));
+        g.setFont(juce::FontOptions(15.f, juce::Font::bold));
+        g.drawText(text, x, y, columnWidth, 24, juce::Justification::centredLeft);
+        g.setColour(juce::Colour(0xff445761));
+        g.fillRect(x, y + 26, columnWidth, 1);
+    }
+
+    static void field(juce::Label& label, juce::Component& control, int x, int y, int width = columnWidth)
+    {
+        label.setFont(juce::FontOptions(13.f));
+        label.setBorderSize({});
+        label.setBounds(x, y, width, 20);
+        control.setBounds(x, y + 22, width, 32);
+    }
+
+private:
+    juce::LookAndFeel_V4 look;
 };

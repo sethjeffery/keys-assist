@@ -132,9 +132,9 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
     addAndMakeVisible(play);
     tabs.setTabBarDepth(36);
     tabs.setOutline(0);
-    tabs.addTab("Performance",juce::Colour(0xff202d34),&playbackPanel,false);
-    tabs.addTab("Modulation",juce::Colour(0xff202d34),&lfoPanel,false);
-    tabs.addTab("Global",juce::Colour(0xff202d34),&globalPanel,false);
+    tabs.addTab("Performance",tabContentColour,&playbackPanel,false);
+    tabs.addTab("Modulation",tabContentColour,&lfoPanel,false);
+    tabs.addTab("Global",tabContentColour,&globalPanel,false);
     addAndMakeVisible(tabs);
     const char* headings[]={"MIDI CC","Value","Wait","Glide","Current"};
     for (size_t i=0;i<lfoLabels.size();++i) {
@@ -234,14 +234,15 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
     chordMovement.setTooltip("Move notes together as a chord. Turn off for independent note durations and rests.");
     playbackPanel.addAndMakeVisible(chordMovement);
     buttonAttachments.push_back(std::make_unique<State::ButtonAttachment>(p.parameters,p.ids[p.chordMovement],chordMovement));
+    const char* choiceLabels[]={"Playback Mode","Root Input Channel","Root Input Octave"};
     const int choiceIds[]={p.mode,p.tonicChannel,p.tonicOctave};
     for (size_t i=0;i<choices.size();++i) {
         auto* parameter=dynamic_cast<juce::AudioParameterChoice*>(p.parameters.getParameter(p.ids[choiceIds[i]]));
-        choices[i].addItemList(parameter->choices,1);
-        choices[i].setTitle(parameter->getName(40));
+        choices[i].addItemList(i==0 ? juce::StringArray{"Host Transport","Manual"} : parameter->choices,1);
+        choices[i].setTitle(choiceLabels[i]);
         globalPanel.addAndMakeVisible(choices[i]);
         auto& label=i==0 ? labels[0] : tonicLabels[i-1];
-        label.setText(parameter->getName(40),juce::dontSendNotification);
+        label.setText(choiceLabels[i],juce::dontSendNotification);
         globalPanel.addAndMakeVisible(label);
         choiceAttachments.push_back(std::make_unique<State::ComboBoxAttachment>(p.parameters,p.ids[choiceIds[i]],choices[i]));
     }
@@ -275,15 +276,16 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
     jumpBiasLabel.setJustificationType(juce::Justification::centred);
     playbackPanel.addAndMakeVisible(jumpBiasLabel);
     sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.jumpBias],jumpBias.minimum));
-    midiChannel.setTitle("MIDI Channel");
-    midiChannel.setTextBoxStyle(juce::Slider::TextBoxLeft,false,54,24);
-    labels[4].setText("MIDI Channel",juce::dontSendNotification);
+    midiChannel.setTitle("Output MIDI Channel");
+    midiChannel.setSliderStyle(juce::Slider::IncDecButtons);
+    midiChannel.setTextBoxStyle(juce::Slider::TextBoxLeft,false,52,24);
+    labels[4].setText("Output MIDI Channel",juce::dontSendNotification);
     globalPanel.addAndMakeVisible(labels[4]);
     globalPanel.addAndMakeVisible(midiChannel);
     sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.channel],midiChannel));
     fadeIn.setTitle("Fade In");
     fadeIn.setSliderStyle(juce::Slider::LinearHorizontal);
-    fadeIn.setTextBoxStyle(juce::Slider::TextBoxLeft,false,54,24);
+    fadeIn.setTextBoxStyle(juce::Slider::TextBoxRight,false,82,24);
     fadeIn.setTooltip("Fade in via MIDI expression (CC11) when playback starts. Set to Off to disable.");
     fadeInLabel.setText("Fade In",juce::dontSendNotification);
     globalPanel.addAndMakeVisible(fadeInLabel);
@@ -294,8 +296,9 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
     };
     fadeIn.updateText();
     const int buttonIds[]={p.run,p.passThrough,p.ccPassThrough,p.tonicFromMidi,p.consumeTonic};
+    const char* toggleNames[]={"Run","Pass MIDI Notes","Pass MIDI CC","Set Root Key from MIDI","Consume Root Key Notes"};
     for (size_t i=0;i<toggles.size();++i) {
-        toggles[i].setButtonText(p.parameters.getParameter(p.ids[buttonIds[i]])->getName(40));
+        toggles[i].setButtonText(toggleNames[i]);
         globalPanel.addAndMakeVisible(toggles[i]);
         buttonAttachments.push_back(std::make_unique<State::ButtonAttachment>(p.parameters,p.ids[buttonIds[i]],toggles[i]));
     }
@@ -350,23 +353,18 @@ void PadPlayerV2Editor::paint(juce::Graphics& g) {
 void PadPlayerV2Editor::resized() {
     play.layout(getWidth());
     tabs.setBounds(12,72,776,getHeight()-85);
-    labels[0].setBounds(24,28,200,24);
-    choices[0].setBounds(24,58,205,34);
-    toggles[3].setBounds(402,28,216,30);
-    for (size_t i=0;i<tonicLabels.size();++i) {
-        const int y=66+(int)i*73;
-        tonicLabels[i].setBounds(402,y,205,24);
-        choices[i+1].setBounds(402,y+26,205,34);
-    }
-    toggles[4].setBounds(402,220,226,30);
-    labels[4].setBounds(24,144,200,24);
-    midiChannel.setBounds(24,171,205,32);
-    toggles[0].setBounds(24,102,120,30);
-    fadeInLabel.setBounds(24,215,200,24);
-    fadeIn.setBounds(24,242,205,32);
-    toggles[1].setBounds(24,289,310,30);
-    toggles[2].setBounds(24,325,310,30);
-    rootLabel.setBounds(24,12,200,24);
+    const auto left=GlobalPanel::playbackX, right=GlobalPanel::midiX;
+    GlobalPanel::field(labels[0],choices[0],left,50,210);
+    toggles[0].setBounds(left+226,72,94,32);
+    GlobalPanel::field(fadeInLabel,fadeIn,left,118);
+    GlobalPanel::field(labels[4],midiChannel,right,50,210);
+    toggles[1].setBounds(right,116,320,30);
+    toggles[2].setBounds(right,150,320,30);
+    toggles[3].setBounds(right,196,320,30);
+    GlobalPanel::field(tonicLabels[0],choices[1],right,232,150);
+    GlobalPanel::field(tonicLabels[1],choices[2],right+170,232,150);
+    toggles[4].setBounds(right,294,320,30);
+    rootLabel.setBounds(11,12,200,24);
     presets.setBounds(338,8,166,28);
     tempoSync.setBounds(680,8,75,28);
     chordMovement.setBounds(518,8,153,28);
@@ -419,7 +417,8 @@ void PadPlayerV2Editor::timerCallback() {
     }
     const bool manual=padProcessor.parameters.getRawParameterValue("mode")->load()>.5f;
     toggles[0].setEnabled(manual);
-    play.update(manual, manual ? toggles[0].getToggleState() : padProcessor.running.load());
+    const bool running=padProcessor.running.load();
+    play.update(manual, manual ? toggles[0].getToggleState() : running, running);
     const bool listens=padProcessor.parameters.getRawParameterValue("tonicFromMidi")->load()>.5f;
     choices[1].setEnabled(listens);
     choices[2].setEnabled(listens);

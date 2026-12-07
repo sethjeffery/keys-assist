@@ -95,9 +95,12 @@ public:
             for (auto& voice:voices) if (voice.channel==channel) release(voice,offset,emit);
         }
     }
-    template<class Sink> void process(int frames,int offset,Settings next,bool enabled,Sink&& emit) {
+    template<class Sink> void process(int frames,int offset,Settings next,bool enabled,Sink&& emit,bool transport=false) {
         const bool restart=restartPending || config.channel!=next.channel || config.seed!=next.seed;
-        if (running && (!enabled || restart)) stop(offset,emit);
+        if (fadePaused && (restart || !transport)) stop(offset,emit);
+        if (running && (!enabled || restart))
+            stop(offset,emit,transport && !enabled && !restart && fadeEnd>0 && clock<=fadeEnd);
+        if (fadePaused && !enabled) return;
         if (running) for (size_t i=0;i<curves.size();++i) {
             const auto& old=config.lfos[i];
             const auto& updated=next.lfos[i];
@@ -124,14 +127,23 @@ public:
         }
         const bool movementChanged=running && (config.chordMovement!=next.chordMovement || config.tonic!=next.tonic);
         const int oldDensityMax=config.densityMax;
+        if (fadePaused) for (size_t i=0;i<curves.size();++i) {
+            if (!config.lfos[i].enabled || config.lfos[i].cc!=11 || !next.lfos[i].enabled || next.lfos[i].cc!=11)
+                curves[i]={};
+        }
         config=next; restartPending=false;
         if (enabled && !running) {
-            running=true; notesOn=false; clock=0; nextNote=0; nextExpression=0; random.reset(config.seed ? config.seed : (int)(starts.next()*2147483647));
-            modulation.reset((int)(random.next()*2147483647));
-            velocities=random;
-            curves={};
-            fadeEnd=config.fadeIn>0 ? samples(config.fadeIn) : 0;
-            standaloneExpression=-1;
+            running=true;
+            if (!fadePaused) {
+                clock=nextExpression=0;
+                random.reset(config.seed ? config.seed : (int)(starts.next()*2147483647));
+                modulation.reset((int)(random.next()*2147483647));
+                velocities=random;
+                curves={};
+                fadeEnd=config.fadeIn>0 ? samples(config.fadeIn) : 0;
+                standaloneExpression=-1;
+            }
+            fadePaused=false;
             resetMovement();
         }
         if (!running) return;
@@ -177,13 +189,15 @@ public:
         }
         clock=end;
     }
-    template<class Sink> void stop(int offset,Sink&& emit) {
+    template<class Sink> void stop(int offset,Sink&& emit,bool pauseFade=false) {
         for (auto& v:voices) if (v.pitch>=0) release(v,offset,emit);
-        if (running) for (const auto& lfo:config.lfos)
-            if (lfo.enabled) emitCC(lfo.cc,lfo.restingValue(),offset,emit);
-        if (running && standaloneExpression>=0 && standaloneExpression<127) emitCC(11,127,offset,emit);
+        if (running || fadePaused) for (const auto& lfo:config.lfos)
+            if (lfo.enabled && !(pauseFade && lfo.cc==11)) emitCC(lfo.cc,lfo.restingValue(),offset,emit);
+        if ((running || fadePaused) && !pauseFade && standaloneExpression>=0 && standaloneExpression<127)
+            emitCC(11,127,offset,emit);
         running=false;
-        curves={};
+        fadePaused=pauseFade;
+        if (!fadePaused) curves={};
     }
 private:
     Settings config;
@@ -199,7 +213,7 @@ private:
     int64_t fadeEnd=0;
     int standaloneExpression=-1;
     int lastMovingPitch=-1;
-    bool running=false,restartPending=true,notesOn=false;
+    bool running=false,restartPending=true,notesOn=false,fadePaused=false;
     int64_t samples(double seconds) const { return std::max<int64_t>(1,(int64_t)std::llround(seconds*sampleRate)); }
     double between(double low,double high) { return low+(high-low)*random.next(); }
     double syncedTime(int low,int high,RandomGenerator& rng) const {

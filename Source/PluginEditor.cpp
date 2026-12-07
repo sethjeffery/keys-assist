@@ -118,8 +118,9 @@ void PadPlayerEditor::timerCallback() {
     if (status.isNotEmpty() && status != "Ready" && status != "Unassigned") tooltip += "\n" + status;
     choose.setTooltip(tooltip);
     const bool manual = !padProcessor.isTransportMode();
-    play.update(manual, padProcessor.isPlaying());
-    play.setTooltip(manual ? (padProcessor.isPlaying() ? "Fade out and stop" : "Fade in and play")
+    const bool playing = padProcessor.isPlaying();
+    play.update(manual, playing, playing);
+    play.setTooltip(manual ? (playing ? "Fade out and stop" : "Fade in and play")
                            : "Controlled by host transport");
     for (int i = 0; i < 12; ++i)
         keys[(size_t) i]->setPlaybackLevel(padProcessor.getPadLevel(i), i == selectedKey,

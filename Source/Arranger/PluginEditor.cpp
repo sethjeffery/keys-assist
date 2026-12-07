@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "PluginEditor.h"
 namespace {
-const juce::Colour bg(0xff141d22),panel(0xff202c33),line(0xff34434b),accent(0xff43c6b1),ink(0xffe0e5e8);
-constexpr int row=14,barWidth=676;
+const juce::Colour bg(0xff141d22),panel(0xff202c33),buttonSurface(0xff2b3b43),line(0xff34434b),accent(0xff43c6b1),ink(0xffe0e5e8);
+constexpr int row=14,barWidth=676,firstSectionY=56;
 juce::String noteName(int pitch) { return pitch<0 ? juce::String("-") : juce::MidiMessage::getMidiNoteName(pitch,true,true,4); }
 }
 void ArrangerEditor::FlatLook::drawButtonBackground(juce::Graphics& g,juce::Button& b,const juce::Colour& c,bool over,bool pressed) {
@@ -34,11 +34,12 @@ double ArrangerEditor::barTicks() const {
 ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arrangerProcessor(p),roll(*this,false),curve(*this,true),divider(*this),keys(*this) {
     p.copySong(data,&displayedRevision);
     setLookAndFeel(&look);
-    look.setColour(juce::ComboBox::backgroundColourId,panel);look.setColour(juce::ComboBox::outlineColourId,line);
-    look.setColour(juce::TextButton::buttonColourId,panel);look.setColour(juce::TextButton::textColourOffId,ink);
+    look.setColour(juce::ComboBox::backgroundColourId,bg);look.setColour(juce::ComboBox::outlineColourId,line);
+    look.setColour(juce::TextButton::buttonColourId,buttonSurface);look.setColour(juce::TextButton::textColourOffId,ink);
+    look.setColour(juce::ToggleButton::tickColourId,accent);
     look.setColour(juce::Slider::thumbColourId,accent);look.setColour(juce::Slider::textBoxOutlineColourId,line);
     addAndMakeVisible(play);addAndMakeVisible(tabs);
-    tabs.addTab("Performance",bg,&performancePanel,false);tabs.addTab("Global",bg,&globalPanel,false);
+    tabs.addTab("Performance",tabContentColour,&performancePanel,false);tabs.addTab("Global",tabContentColour,&globalPanel,false);
     tabs.setTabBarDepth(36);tabs.setOutline(0);setWantsKeyboardFocus(true);
     for(auto* c:std::initializer_list<juce::Component*>{&name,&remove,&add,&duplicate,&clear,&length,&next,&velocity,&grid,&learn,&cc,&viewport,&keyboardView,&ccView,&divider})performancePanel.addAndMakeVisible(c);
     for(auto* c:std::initializer_list<juce::Component*>{&channel,&transition,&mode,&offset,&tempo,&transpose,&notesPass,&ccPass,&run})globalPanel.addAndMakeVisible(c);
@@ -59,7 +60,7 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
     learn.setTooltip("Click to learn or replace a MIDI trigger. While waiting, click again to cancel. Escape clears the trigger.");
     for(int i=1;i<=64;++i)length.addItem(juce::String(i)+" bars",i);
     grid.addItemList({"1/1","1/2","1/4","1/8","1/16","1/8 triplet","1/16 triplet","1/8 dotted"},1);
-    transition.addItemList({"Live: early / next bar","Immediate","Next beat","Next bar"},1);mode.addItemList({"Host transport","Manual"},1);
+    transition.addItemList({"Live: early / next bar","Immediate","Next beat","Next bar"},1);mode.addItemList({"Host Transport","Manual"},1);
     auto number=[](juce::Slider& s,double lo,double hi){s.setRange(lo,hi,1);s.setSliderStyle(juce::Slider::IncDecButtons);s.setTextBoxStyle(juce::Slider::TextBoxLeft,false,52,24);};
     number(velocity,1,127);number(channel,1,16);number(cc,0,119);number(tempo,20,300);number(transpose,-12,12);
     offset.setRange(-300,300,1);offset.setSliderStyle(juce::Slider::LinearHorizontal);offset.setTextBoxStyle(juce::Slider::TextBoxRight,false,82,24);offset.setTextValueSuffix(" ms");offset.setDoubleClickReturnValue(true,0);
@@ -77,11 +78,11 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
         setGlobal("run",play.getToggleState()?1.f:0.f);
         run.setToggleState(data.run,juce::dontSendNotification);
     };
-    const char* names[]={"Length","Next","Velocity","Channel","CC","Quantize","Transition","Clock","Manual BPM","Offset","Transpose (semitones)"};
+    const char* names[]={"Length","Next","Velocity","Output MIDI Channel","CC","Quantize","Section Transition","Playback Mode","Manual BPM","Timing Offset","Transpose (semitones)"};
     for(int i=0;i<11;++i){((i<5 && i!=3) || i==5?performancePanel:globalPanel).addAndMakeVisible(labels[(size_t)i]);labels[(size_t)i].setText(names[i],juce::dontSendNotification);labels[(size_t)i].setFont(juce::FontOptions(12.f));}
     viewport.setViewedComponent(&roll,false);keyboardView.setViewedComponent(&keys,false);ccView.setViewedComponent(&curve,false);
     viewport.setScrollBarsShown(true,true);keyboardView.setScrollBarsShown(false,false);ccView.setScrollBarsShown(false,false);
-    setSize(980,778);refresh();viewport.setViewPosition(0,(127-71)*row);startTimerHz(30);timerCallback();
+    setSize(980,782);refresh();viewport.setViewPosition(0,(127-71)*row);startTimerHz(30);timerCallback();
 }
 ArrangerEditor::~ArrangerEditor(){stopTimer();arrangerProcessor.stopAudition();arrangerProcessor.learnSlot.store(-1);setLookAndFeel(nullptr);}
 void ArrangerEditor::clearLearn(){arrangerProcessor.cancelMidiLearn();data.sections[(size_t)selected].trigger=-1;commit();refreshNames();}
@@ -118,33 +119,39 @@ void ArrangerEditor::refresh(){
 void ArrangerEditor::paint(juce::Graphics& g){g.fillAll(bg);drawPluginTitle(g,arrangerProcessor.getName());}
 void ArrangerEditor::resized(){
     play.layout(getWidth());tabs.setBounds(12,72,956,getHeight()-84);
-    add.setBounds(12,8,174,28);
-    name.setBounds(198,8,500,28);clear.setBounds(718,8,106,28);remove.setBounds(836,8,106,28);
-    int visible=0;for(int index:data.order)if(index<data.count && data.sections[(size_t)index].enabled)sections[(size_t)index].setBounds(12,52+visible++*43,174,36);
-    duplicate.setBounds(12,410,174,30);
-    labels[0].setBounds(198,42,112,18);length.setBounds(198,64,112,30);
-    labels[1].setBounds(322,42,156,18);next.setBounds(322,64,156,30);
-    labels[5].setBounds(490,42,112,18);grid.setBounds(490,64,112,30);
-    labels[2].setBounds(614,42,140,18);velocity.setBounds(614,64,140,30);learn.setBounds(766,64,176,30);
+    add.setBounds(12,12,174,28);
+    name.setBounds(198,12,390,28);duplicate.setBounds(600,12,106,28);clear.setBounds(718,12,106,28);remove.setBounds(836,12,106,28);
+    int visible=0;for(int index:data.order)if(index<data.count && data.sections[(size_t)index].enabled)sections[(size_t)index].setBounds(12,firstSectionY+visible++*43,174,36);
+    labels[0].setBounds(198,46,112,18);length.setBounds(198,68,112,30);
+    labels[1].setBounds(322,46,156,18);next.setBounds(322,68,156,30);
+    labels[5].setBounds(490,46,112,18);grid.setBounds(490,68,112,30);
+    labels[2].setBounds(614,46,140,18);velocity.setBounds(614,68,140,30);learn.setBounds(766,68,176,30);
     // The split redistributes a fixed total height; note rows retain their pitch scale.
-    int noteHeight=performancePanel.getHeight()-144-controllerHeight;
-    keyboardView.setBounds(198,110,60,noteHeight-14);viewport.setBounds(262,110,690,noteHeight);
-    int splitY=110+noteHeight+6,ccY=splitY+12;
+    int noteHeight=performancePanel.getHeight()-148-controllerHeight;
+    keyboardView.setBounds(198,114,60,noteHeight-14);viewport.setBounds(262,114,690,noteHeight);
+    int splitY=114+noteHeight+6,ccY=splitY+12;
     divider.setBounds(198,splitY,754,12);ccView.setBounds(262,ccY,676,controllerHeight);
     labels[4].setBounds(198,ccY,62,24);cc.setBounds(198,ccY+30,60,28);cc.setSliderStyle(juce::Slider::LinearBar);cc.setTextBoxStyle(juce::Slider::TextBoxAbove,false,60,28);
     roll.setSize((int)(data.sections[(size_t)selected].bars*barWidth*zoom),128*row);curve.setSize((int)(data.sections[(size_t)selected].bars*barWidth*zoom),controllerHeight);keys.setSize(60,128*row);
-    labels[6].setBounds(24,26,280,20);transition.setBounds(24,52,280,32);labels[3].setBounds(350,26,280,20);channel.setBounds(350,52,280,32);
-    labels[7].setBounds(24,114,280,20);mode.setBounds(24,140,280,32);labels[8].setBounds(350,114,180,20);tempo.setBounds(350,140,180,32);run.setBounds(550,140,80,32);
-    notesPass.setBounds(24,220,280,30);ccPass.setBounds(350,220,280,30);
-    labels[9].setBounds(24,290,606,20);offset.setBounds(24,320,606,36);labels[10].setBounds(24,400,280,20);transpose.setBounds(24,430,280,32);
+    const auto left=GlobalPanel::playbackX, right=GlobalPanel::midiX;
+    GlobalPanel::field(labels[7],mode,left,50,210);
+    run.setBounds(left+226,72,94,32);
+    GlobalPanel::field(labels[8],tempo,left,118,210);
+    GlobalPanel::field(labels[6],transition,left,186);
+    GlobalPanel::field(labels[9],offset,left,254);
+    GlobalPanel::field(labels[3],channel,right,50,210);
+    notesPass.setBounds(right,116,320,30);
+    ccPass.setBounds(right,150,320,30);
+    GlobalPanel::field(labels[10],transpose,right,196,210);
 }
 void ArrangerEditor::timerCallback(){
     arrangerProcessor.applyMidiLearn();
     keyboardView.setViewPosition(0,viewport.getViewPositionY());ccView.setViewPosition(viewport.getViewPositionX(),0);
     if(arrangerProcessor.revision()!=displayedRevision){arrangerProcessor.copySong(data,&displayedRevision);selected=std::min(selected,data.count-1);if(!data.sections[(size_t)selected].enabled){selected=0;while(!data.sections[(size_t)selected].enabled)++selected;}note=node=-1;refresh();}
     int active=arrangerProcessor.playing.load(),q=arrangerProcessor.queued.load();
-    for(int i=0;i<data.count;++i){auto& b=sections[(size_t)i];b.setColour(juce::TextButton::buttonColourId,i==q ? juce::Colour(0xff8e733e) : arrangerProcessor.running.load() && i==active ? juce::Colour(0xff256d65) : i==selected ? juce::Colour(0xff456080):panel);}
-    play.update(data.manual, data.manual ? data.run : arrangerProcessor.running.load());
+    for(int i=0;i<data.count;++i){auto& b=sections[(size_t)i];b.setColour(juce::TextButton::buttonColourId,i==q ? juce::Colour(0xff8e733e) : arrangerProcessor.running.load() && i==active ? juce::Colour(0xff256d65) : i==selected ? juce::Colour(0xff456080):buttonSurface);}
+    const bool playing=arrangerProcessor.running.load();
+    play.update(data.manual, data.manual ? data.run : playing, playing);
     refreshLearn();roll.repaint();curve.repaint();
 }
 void ArrangerEditor::Divider::paint(juce::Graphics& g){g.setColour(line);g.fillRect(0,5,getWidth(),2);g.setColour(ink.withAlpha(.55f));g.fillRect(getWidth()/2-18,4,36,4);}
@@ -193,7 +200,7 @@ void ArrangerEditor::Roll::mouseMagnify(const juce::MouseEvent& e,float factor){
 int ArrangerEditor::freeSlot() const {for(int i=0;i<8;++i)if(i>=data.count || !data.sections[(size_t)i].enabled)return i;return -1;}
 
 int ArrangerEditor::dropSlot(juce::Point<int> point) const {
-    if(point.x<12 || point.x>=186 || point.y<52)return -1;
+    if(point.x<12 || point.x>=186 || point.y<firstSectionY)return -1;
     int target=-1;
     for(int index:data.order)if(index<data.count && data.sections[(size_t)index].enabled){target=index;if(point.y<sections[(size_t)index].getBottom())break;}
     return target;

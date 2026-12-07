@@ -35,7 +35,8 @@ private:
         void paintButton(juce::Graphics&,bool,bool) override;
     };
     PlaybackButton play;
-    juce::Component playbackPanel,lfoPanel,globalPanel;
+    juce::Component playbackPanel,lfoPanel;
+    GlobalPanel globalPanel;
     juce::TabbedComponent tabs{juce::TabbedButtonBar::TabsAtTop};
     std::array<juce::ToggleButton,4> lfoEnabled;
     std::array<juce::Slider,4> lfoReadout;
