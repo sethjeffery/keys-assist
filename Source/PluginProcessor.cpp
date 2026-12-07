@@ -271,20 +271,21 @@ void PadPlayerProcessor::processBlock(juce::AudioBuffer<float>& output, juce::Mi
         masterPosition += juce::jlimit(-step, step, destination - masterPosition);
         smoothedVolume += juce::jlimit(-volumeStep, volumeStep, volumeTarget - smoothedVolume);
         masterGain = masterPosition * masterPosition * (3 - 2 * masterPosition) * smoothedVolume;
-        if (activeKey >= 0) {
-            const float t = juce::jlimit(0.0f, 1.0f, (float) ++transitionPosition / (float) transitionSamples);
+        if (activeKey >= 0 && transitionPosition < transitionSamples) {
+            const bool finished = ++transitionPosition == transitionSamples;
+            const float t = (float) transitionPosition / (float) transitionSamples;
             const float eased = t * t * (3 - 2 * t);
-            const float outgoing = t >= 1 ? 0 : std::cos(eased * juce::MathConstants<float>::halfPi);
-            const float incoming = t >= 1 ? 1 : std::sin(eased * juce::MathConstants<float>::halfPi);
+            const float outgoing = finished ? 0 : std::cos(eased * juce::MathConstants<float>::halfPi);
+            const float incoming = finished ? 1 : std::sin(eased * juce::MathConstants<float>::halfPi);
             for (int k = 0; k < 12; ++k) {
                 const float tail = startGains[(size_t) k] * outgoing;
                 gains[(size_t) k] = k == activeKey ? std::sqrt(tail * tail + incoming * incoming) : tail;
             }
-            transitionPosition = juce::jmin(transitionPosition, transitionSamples);
         }
+        if (masterGain <= 0) continue;
         for (int k = 0; k < 12; ++k) {
             auto* sample = audioBank->samples[(size_t) k].get();
-            if (!sample || gains[(size_t) k] <= 0 || masterGain <= 0) continue;
+            if (!sample || gains[(size_t) k] <= 0) continue;
             auto& position = positions[(size_t) k];
             const auto index = (juce::int64) position;
             float frame[2] {};
@@ -305,7 +306,7 @@ void PadPlayerProcessor::processBlock(juce::AudioBuffer<float>& output, juce::Mi
                 peaks[(size_t) k] = juce::jmax(peaks[(size_t) k], std::abs(value));
             }
             if (ready) position = std::fmod(position + sample->getSampleRate() / sampleRateHz, (double) sample->getLength());
-            if (!ready || i == output.getNumSamples() - 1)
+            if (!ready)
                 sample->setDemand((juce::int64) position);
         }
     }

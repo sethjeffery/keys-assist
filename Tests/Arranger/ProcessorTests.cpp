@@ -78,6 +78,38 @@ int main(){
     // CC interpolation loops across endpoints, state restores every note and node, manual run stays stopped.
     auto& section=s.sections[1];section.nodeCount=2;section.nodes[0]={0,0};section.nodes[1]={1920,127};s.offsetMs=-250;s.manual=true;s.run=true;s.grid=160;stop.p.update(s);
     e.origin=0;CHECK(e.controller(1,4,section)==64);CHECK(e.controller(3,4,section)==64);
+    arranger::Section curveEdges;
+    CHECK(e.controller(0,4,curveEdges)==-1);
+    curveEdges.nodeCount=3;
+    curveEdges.nodes[0]={960,32};
+    curveEdges.nodes[1]={2880,96};
+    curveEdges.nodes[2]={3840,127};
+    CHECK(e.controller(0,4,curveEdges)==64);
+    CHECK(e.controller(1,4,curveEdges)==32);
+    CHECK(e.controller(3,4,curveEdges)==96);
+    CHECK(e.controller(4,4,curveEdges)==64);
+    CHECK(e.controller(1.5,2,curveEdges)==32);
+    CHECK(e.controller(0,1,curveEdges)==-1);
+    CHECK(e.controller(1,5,curveEdges)==32);
+    CHECK(e.controller(4,5,curveEdges)==127);
+
+    Fixture ccEdit;
+    auto ccSong=ccEdit.p.song();
+    ccSong.sections[0].nodeCount=1;
+    ccSong.sections[0].nodes[0]={0,64};
+    const auto countCC=[&](int number) {
+        int count=0;
+        for(auto event:ccEdit.midi) {
+            const auto message=event.getMessage();
+            if(message.isController() && message.getControllerNumber()==number && message.getControllerValue()==64)
+                ++count;
+        }
+        return count;
+    };
+    ccEdit.p.update(ccSong);ccEdit.block(512);CHECK(countCC(11)==1);
+    ccSong.sections[0].cc=74;
+    ccEdit.p.update(ccSong);ccEdit.midi.clear();ccEdit.block(512);CHECK(countCC(74)==1);
+    ccEdit.midi.clear();ccEdit.block(512);CHECK(countCC(74)==0);
     juce::MemoryBlock state;stop.p.getStateInformation(state);ArrangerProcessor restored;restored.setStateInformation(state.getData(),(int)state.getSize());auto r=restored.song();CHECK(r.count==3 && r.offsetMs==-250 && r.grid==160 && !r.run);CHECK(r.sections[1].nodes[1].value==127 && r.sections[1].notes[0].duration==4800);
     // Invalid state values are constrained before publication.
     r.count=100;r.sections[0].count=999;r.sections[0].notes[0].pitch=200;r.offsetMs=999;restored.update(r);r=restored.song();CHECK(r.count==8 && r.sections[0].count==256 && r.sections[0].notes[0].pitch==127 && r.offsetMs==300);

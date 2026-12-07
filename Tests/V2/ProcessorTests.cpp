@@ -2,6 +2,7 @@
 #include "PluginProcessor.h"
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"FAILED line %d: %s\n",__LINE__,#x); std::exit(1); } } while(false)
 static void set(PadPlayerV2Processor& p,const char* id,float value) {
     auto* parameter=p.parameters.getParameter(id);
@@ -106,6 +107,15 @@ int main() {
     restored.processBlock(audio,midi); CHECK(restored.running.load());
     midi.clear(); playhead.sample=100000; restored.processBlock(audio,midi);
     bool sawOff=false; for (auto m:midi) sawOff|=m.getMessage().isNoteOff(); CHECK(sawOff);
+    // A seek across the signed sample range still releases the previous notes.
+    playhead.sample=std::numeric_limits<int64_t>::min();
+    midi.clear(); restored.processBlock(audio,midi);
+    playhead.sample+=audio.getNumSamples();
+    midi.clear(); restored.processBlock(audio,midi);
+    for (auto event:midi) CHECK(!event.getMessage().isNoteOff());
+    playhead.sample=std::numeric_limits<int64_t>::max();
+    midi.clear(); restored.processBlock(audio,midi);
+    sawOff=false; for (auto m:midi) sawOff|=m.getMessage().isNoteOff(); CHECK(sawOff);
     midi.clear(); playhead.playing=false; restored.processBlock(audio,midi); CHECK(!restored.running.load());
     playhead.playing=true; restored.processBlock(audio,midi); CHECK(restored.running.load());
     midi.clear(); restored.processBlockBypassed(audio,midi); CHECK(!restored.running.load());

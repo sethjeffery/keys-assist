@@ -27,12 +27,12 @@ struct Song {
 struct Engine {
     struct Voice { bool active=false; int pitch=0,channel=1; double end=0;int velocity=100; };
     std::array<Voice,maxNotes> voices{};
-    int active=0,queued=-1,lastCC=-1,lastTick=-1;
-    double origin=0,boundary=0,expected=0,lastBar=4;
+    int active=0,queued=-1,lastController=-1,lastCCValue=-1,lastTick=-1;
+    double origin=0,boundary=0,lastBar=4;
     bool running=false;
     template<class Emit> void flush(int sample,Emit emit) {
         for(auto& v:voices) if(v.active) { emit(sample,false,v.channel,v.pitch,0); v.active=false; }
-        lastCC=-1; lastTick=-1;
+        lastCCValue=-1; lastTick=-1;
     }
     template<class Emit> void select(int slot,double beat,double bar,const Song& song,int sample,Emit emit) {
         if(slot<0 || slot>=song.count || !song.sections[(size_t)slot].enabled) return;
@@ -89,16 +89,19 @@ struct Engine {
         }
     }
     int controller(double beat,double bar,const Section& s) const {
-        if(s.nodeCount==0) return -1;
-        double length=s.bars*bar*ppq;
-        double tick=std::fmod(std::max(0.0,beat-origin)*ppq,length);
-        const Node *a=&s.nodes[(size_t)s.nodeCount-1],*b=&s.nodes[0];
-        double at=a->tick-length,bt=b->tick;
-        for(int i=0;i<s.nodeCount;++i) {
-            if(s.nodes[(size_t)i].tick<=tick) { a=&s.nodes[(size_t)i]; at=a->tick; }
-            else { b=&s.nodes[(size_t)i]; bt=b->tick; break; }
-            b=&s.nodes[0]; bt=b->tick+length;
-        }
+        const double length=s.bars*bar*ppq;
+        const auto first=s.nodes.begin();
+        // Shorter loops hide later points without removing them from the arrangement.
+        const auto end=std::lower_bound(first,first+s.nodeCount,length,
+            [](const Node& node,double tick){return node.tick<tick;});
+        if(first==end) return -1;
+        const double tick=std::fmod(std::max(0.0,beat-origin)*ppq,length);
+        const auto next=std::upper_bound(first,end,tick,
+            [](double position,const Node& node){return position<node.tick;});
+        const auto a=next==first ? end-1 : next-1;
+        const auto b=next==end ? first : next;
+        const double at=a->tick-(next==first ? length : 0);
+        const double bt=b->tick+(next==end ? length : 0);
         return std::clamp((int)std::lround(a->value+(b->value-a->value)*(tick-at)/std::max(1.0,bt-at)),0,127);
     }
 };

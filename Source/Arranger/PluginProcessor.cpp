@@ -213,9 +213,10 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
                 ccClock=std::max(1,(int)(rate/200));
                 const auto& section=s.sections[(size_t)engine.active];
                 int value=engine.controller(now-shift,bar,section);
-                if(value>=0 && value!=engine.lastCC) {
-                    midi.addEvent(juce::MidiMessage::controllerEvent(s.channel,section.cc,value),sample); engine.lastCC=value;
-                }
+                if(value>=0 && (section.cc!=engine.lastController || value!=engine.lastCCValue))
+                    midi.addEvent(juce::MidiMessage::controllerEvent(s.channel,section.cc,value),sample);
+                engine.lastController=section.cc;
+                engine.lastCCValue=value;
             }
         }
     }

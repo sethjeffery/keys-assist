@@ -219,6 +219,10 @@ int main(int argc, char** argv) {
                   "outgoing fade didn't taper near silence");
             for (int i = 0; i < 30; ++i) live.processBlock(audio, midi);
             check(live.getPadGainForTesting(0) == 0 && live.getPadGainForTesting(4) > 0.79f, "crossfade didn't finish cleanly");
+            const auto settledGain = live.getPadGainForTesting(4);
+            live.processBlock(audio, midi);
+            check(live.getPadGainForTesting(0) == 0 && live.getPadGainForTesting(4) == settledGain,
+                  "completed crossfade changed the settled gains");
             live.requestKey(0);
             for (int i = 0; i < 200; ++i) live.processBlock(audio, midi);
             live.requestKey(4);

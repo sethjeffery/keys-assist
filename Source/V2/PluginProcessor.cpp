@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <limits>
 #include <random>
 namespace {
 // Ignore synchronous parameter callbacks caused by feedback or state restoration.
@@ -225,8 +226,9 @@ padv2::Settings PadPlayerV2Processor::settings() const {
     s.sync=v(sync)>.5f;
     s.chordMovement=v(chordMovement)>.5f;
     s.jumpBias=v(jumpBias)*.01;
-    s.velocityMin=(int)std::min(v(velocityMin),v(velocityMax));
-    s.velocityMax=(int)std::max(v(velocityMin),v(velocityMax));
+    const auto velocity=std::minmax({v(velocityMin),v(velocityMax)});
+    s.velocityMin=(int)velocity.first;
+    s.velocityMax=(int)velocity.second;
     const auto space=std::minmax({v(spaceMin),v(spaceMax)});
     s.spaceMin=space.first; s.spaceMax=space.second;
     s.seed=0;
@@ -273,9 +275,16 @@ void PadPlayerV2Processor::process(juce::AudioBuffer<float>& audio,juce::MidiBuf
     }
     hostPositionAvailable.store(available,std::memory_order_relaxed);
     const bool transport=values[mode]->load()<.5f;
-    if (transport && hostPlaying && hostSample && expectedHostSample
-        && std::abs(*hostSample-*expectedHostSample)>std::max(2.0,sampleRateHz*.1)) engine.requestReset();
-    expectedHostSample=hostPlaying && hostSample ? std::optional<int64_t>(*hostSample+frames):std::nullopt;
+    if (transport && hostPlaying && hostSample && expectedHostSample) {
+        const auto [earlier,later]=std::minmax(*hostSample,*expectedHostSample);
+        // The distance between signed positions can span the full unsigned range.
+        const auto distance=static_cast<uint64_t>(later)-static_cast<uint64_t>(earlier);
+        if (static_cast<double>(distance)>std::max(2.0,sampleRateHz*.1))
+            engine.requestReset();
+    }
+    expectedHostSample.reset();
+    if (hostPlaying && hostSample && *hostSample<=std::numeric_limits<int64_t>::max()-frames)
+        expectedHostSample=*hostSample+frames;
     if (resetRequested.exchange(false)) engine.requestReset();
     auto config=settings();
     config.bpm=bpm;
