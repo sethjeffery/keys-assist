@@ -260,6 +260,14 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
         sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[endpoints[i][0]],dial.minimum));
         sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[endpoints[i][1]],dial.maximum));
     }
+    playbackPanel.addAndMakeVisible(velocity);
+    velocityLabel.setText("Velocity",juce::dontSendNotification);
+    velocityLabel.setJustificationType(juce::Justification::centred);
+    playbackPanel.addAndMakeVisible(velocityLabel);
+    velocity.minimum.setTitle("Velocity Min");
+    velocity.maximum.setTitle("Velocity Max");
+    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.velocityMin],velocity.minimum));
+    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.velocityMax],velocity.maximum));
     jumpBias.singleValue=true;
     jumpBias.unit="%";
     jumpBias.minimum.setTitle("Jump Bias");
@@ -351,12 +359,14 @@ void PadPlayerV2Editor::resized() {
     for (size_t i=0;i<rootKeys.size();++i)
         rootKeys[i].setBounds(24+(int)i*61,44,55,34);
     for (size_t i=0;i<playbackRanges.size();++i) {
-        const int x=55+(int)i*185;
+        const int x=24+(int)i*150;
         labels[i+1].setBounds(x,94,112,24);
         playbackRanges[i].setBounds(x,120,112,80);
     }
-    jumpBiasLabel.setBounds(610,94,112,24);
-    jumpBias.setBounds(610,120,112,80);
+    jumpBiasLabel.setBounds(474,94,112,24);
+    jumpBias.setBounds(474,120,112,80);
+    velocityLabel.setBounds(624,94,112,24);
+    velocity.setBounds(624,120,112,80);
     for (size_t i=0;i<lfoLabels.size();++i) {
         lfoLabels[i].setJustificationType(juce::Justification::centred);
         lfoLabels[i].setBounds(126+(int)i*132,6,112,26);

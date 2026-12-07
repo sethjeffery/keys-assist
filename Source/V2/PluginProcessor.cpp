@@ -126,6 +126,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout PadPlayerV2Processor::create
         "Tonic from MIDI",false));
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{ids[consumeTonic],3},
         "Consume Tonic Notes",true));
+    integer(velocityMin,"Velocity Min",1,127,90);
+    integer(velocityMax,"Velocity Max",1,127,110);
     return layout;
 }
 namespace {
@@ -223,6 +225,8 @@ padv2::Settings PadPlayerV2Processor::settings() const {
     s.sync=v(sync)>.5f;
     s.chordMovement=v(chordMovement)>.5f;
     s.jumpBias=v(jumpBias)*.01;
+    s.velocityMin=(int)std::min(v(velocityMin),v(velocityMax));
+    s.velocityMax=(int)std::max(v(velocityMin),v(velocityMax));
     const auto space=std::minmax({v(spaceMin),v(spaceMax)});
     s.spaceMin=space.first; s.spaceMax=space.second;
     s.seed=0;
@@ -468,6 +472,8 @@ void PadPlayerV2Processor::setStateInformation(const void* data,int size) {
                 }
             }
         }
+        if (!state.getChildWithProperty("id",ids[velocityMin]).isValid()) addParameter(ids[velocityMin],90);
+        if (!state.getChildWithProperty("id",ids[velocityMax]).isValid()) addParameter(ids[velocityMax],110);
         bool hasChordMovement=false;
         for (auto child:state) hasChordMovement|=child["id"].toString()==ids[chordMovement];
         if (!hasChordMovement) addParameter(ids[chordMovement],1);

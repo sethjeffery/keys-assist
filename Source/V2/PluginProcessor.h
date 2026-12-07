@@ -6,9 +6,9 @@ class PadPlayerV2Processor : public juce::AudioProcessor, private juce::Timer,
                              private juce::AudioProcessorValueTreeState::Listener {
 public:
     enum Parameter { root,movementMin,movementMax,densityMin,densityMax,spaceMin,spaceMax,sync,chordMovement,
-                     channel,mode,run,passThrough,ccPassThrough,tonicFromMidi,tonicChannel,tonicOctave,consumeTonic,jumpBias,parameterCount };
+                     channel,mode,run,passThrough,ccPassThrough,tonicFromMidi,tonicChannel,tonicOctave,consumeTonic,jumpBias,velocityMin,velocityMax,parameterCount };
     static constexpr const char* ids[]={"root","movementMin","movementMax","densityMin","densityMax","spaceMin","spaceMax","sync","chordMovement",
-        "channel","mode","run","passThrough","ccPassThrough","tonicFromMidi","tonicChannel","tonicOctave","consumeTonic","jumpBias"};
+        "channel","mode","run","passThrough","ccPassThrough","tonicFromMidi","tonicChannel","tonicOctave","consumeTonic","jumpBias","velocityMin","velocityMax"};
     PadPlayerV2Processor();
     ~PadPlayerV2Processor() override;
     void requestRoot(int key);

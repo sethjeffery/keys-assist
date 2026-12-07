@@ -57,6 +57,19 @@ int main() {
         jump.pitches=1 | (uint64_t{1}<<(pitchCount-1));
         CHECK(noteCount(sequence(jump,127,3))==30);
     }
+    for (bool chord : {false,true}) for (auto range : {std::pair{90,110},std::pair{1,127},std::pair{64,64},std::pair{110,90}}) {
+        Settings velocity;
+        velocity.pitches=0xfff; velocity.locked=1; velocity.chordMovement=chord;
+        velocity.movementMin=velocity.movementMax=.1;
+        velocity.velocityMin=range.first; velocity.velocityMax=range.second;
+        int lowest=128, highest=0;
+        for (auto [time,status,pitch,value]:sequence(velocity,127,30)) if ((status&0xf0)==0x90) {
+            CHECK(value>=std::min(range.first,range.second) && value<=std::max(range.first,range.second));
+            lowest=std::min(lowest,value); highest=std::max(highest,value);
+        }
+        CHECK(lowest==std::min(range.first,range.second));
+        CHECK(highest==std::max(range.first,range.second));
+    }
     Settings s;
     s.pitches=0xfff;
     s.locked=1;
@@ -72,7 +85,7 @@ int main() {
     int chordSize=0;
     for (auto [time,status,pitch,velocity]:events) {
         if ((status&0xf0)==0x90) {
-            CHECK(pitch>=36 && pitch<48 && velocity==127);
+            CHECK(pitch>=36 && pitch<48 && velocity>=90 && velocity<=110);
             CHECK(active[pitch-36]++==0);
             if (pitch==36) { ++droneOns; continue; }
             if (time!=lastChord) {

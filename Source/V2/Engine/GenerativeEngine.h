@@ -31,6 +31,7 @@ struct Settings {
     double movementMin=5, movementMax=15, spaceMin=0, spaceMax=0;
     bool sync=false, chordMovement=true;
     double bpm=120, jumpBias=.5;
+    int velocityMin=90, velocityMax=110;
     uint64_t pitches=0, locked=0;
     std::array<LfoSettings,4> lfos{{{true},{},{},{}}};
 
@@ -126,6 +127,7 @@ public:
         if (enabled && !running) {
             running=true; notesOn=false; clock=0; nextNote=0; nextExpression=0; random.reset(config.seed ? config.seed : (int)(starts.next()*2147483647));
             modulation.reset((int)(random.next()*2147483647));
+            velocities=random;
             curves={};
             resetMovement();
         }
@@ -180,7 +182,7 @@ public:
     }
 private:
     Settings config;
-    RandomGenerator random, starts, modulation;
+    RandomGenerator random, starts, modulation, velocities;
     struct Curve { double from=0,target=0; int64_t start=0,end=0, retarget=0; int last=-1; };
     std::array<Curve,4> curves{};
     std::array<Voice,pitchCount> voices{};
@@ -299,7 +301,9 @@ private:
         auto& voice=voices[(size_t)index];
         voice={firstPitch+index,config.channel,sustained};
         if (!sustained) lastMovingPitch=voice.pitch;
-        emit(Event{at,0x90+voice.channel-1,voice.pitch,127});
+        const int low=std::clamp(std::min(config.velocityMin,config.velocityMax),1,127);
+        const int high=std::clamp(std::max(config.velocityMin,config.velocityMax),1,127);
+        emit(Event{at,0x90+voice.channel-1,voice.pitch,low+(int)(velocities.next()*(high-low+1))});
     }
     template<class Sink> void syncLocked(int at,Sink& emit) {
         uint64_t pending=config.locked & config.pitches;

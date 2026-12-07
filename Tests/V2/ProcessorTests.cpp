@@ -20,9 +20,13 @@ int main() {
     juce::AudioBuffer<float> audio(0,128); juce::MidiBuffer midi; midi.ensureSize(65536);
     p.processBlock(audio,midi); CHECK(midi.isEmpty()); CHECK(!p.running.load());
     set(p,"mode",1); set(p,"run",1); p.processBlock(audio,midi); CHECK(p.running.load());
+    CHECK(p.parameters.getRawParameterValue("velocityMin")->load()==90);
+    CHECK(p.parameters.getRawParameterValue("velocityMax")->load()==110);
     int pitch=-1;
     for (auto m:midi) if (m.getMessage().isNoteOn()) pitch=m.getMessage().getNoteNumber();
     CHECK(pitch>=0);
+    for (auto m:midi) if (m.getMessage().isNoteOn())
+        CHECK(m.getMessage().getVelocity()>=90 && m.getMessage().getVelocity()<=110);
     // Hand off the same pitch/channel before forwarding the performer's note-on.
     midi.clear(); midi.addEvent(juce::MidiMessage::noteOn(1,pitch,(juce::uint8)100),0);
     p.processBlock(audio,midi);
@@ -37,10 +41,13 @@ int main() {
     // State restores settings and always disables saved manual Run.
     set(p,"root",7); set(p,"lfo2_enabled",1); p.togglePitch(36); p.toggleLock(36);
     const auto savedPitches=p.selectedPitches(); set(p,"run",1);
+    set(p,"velocityMin",42); set(p,"velocityMax",73);
     juce::MemoryBlock state; p.getStateInformation(state);
     PadPlayerV2Processor restored; restored.prepareToPlay(1000,128); restored.setStateInformation(state.getData(),(int)state.getSize());
     CHECK(restored.parameters.getRawParameterValue("root")->load()==7);
     CHECK(restored.parameters.getRawParameterValue("lfo2_enabled")->load()==1);
+    CHECK(restored.parameters.getRawParameterValue("velocityMin")->load()==42);
+    CHECK(restored.parameters.getRawParameterValue("velocityMax")->load()==73);
     CHECK(restored.selectedPitches()==savedPitches);
     CHECK(restored.lockedPitches()==1);
     CHECK(restored.parameters.getRawParameterValue("run")->load()==0);
@@ -55,6 +62,8 @@ int main() {
     PadPlayerV2Processor migrated;
     migrated.setStateInformation(state.getData(),(int)state.getSize());
     CHECK(migrated.parameters.getRawParameterValue("lfo1_valueMin")->load()==6);
+    CHECK(migrated.parameters.getRawParameterValue("velocityMin")->load()==90);
+    CHECK(migrated.parameters.getRawParameterValue("velocityMax")->load()==110);
     juce::ValueTree oldDrone("PadPlayerV2");
     oldDrone.setProperty("version",4,nullptr);
     juce::ValueTree style("PARAM");
