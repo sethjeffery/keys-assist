@@ -10,12 +10,11 @@ public:
     void resized() override;
 private:
     PadPlayerV2Processor& padProcessor;
-    struct FlatLook : juce::LookAndFeel_V4 {
+    struct FlatLook : PluginTabLook {
         juce::Label* createSliderTextBox(juce::Slider&) override;
         void drawLinearSlider(juce::Graphics&,int,int,int,int,float,float,float,juce::Slider::SliderStyle,juce::Slider&) override;
         void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
         void drawButtonBackground(juce::Graphics&,juce::Button&,const juce::Colour&,bool,bool) override;
-        void drawTabButton(juce::TabBarButton&,juce::Graphics&,bool,bool) override;
     } look;
     struct RangeDial : juce::Component {
         RangeDial();
@@ -37,7 +36,7 @@ private:
     PlaybackButton play;
     juce::Component playbackPanel,lfoPanel;
     GlobalPanel globalPanel;
-    juce::TabbedComponent tabs{juce::TabbedButtonBar::TabsAtTop};
+    PluginTabs tabs;
     std::array<juce::ToggleButton,4> lfoEnabled;
     std::array<juce::Slider,4> lfoReadout;
     std::array<juce::Label,5> lfoLabels;

@@ -5,7 +5,11 @@
 void drawPluginTitle(juce::Graphics& g, const juce::String& title)
 {
     const auto overlay = juce::ImageCache::getFromMemory(BinaryData::overlay_png, BinaryData::overlay_pngSize);
-    g.drawImage(overlay, juce::Rectangle<float>(0, 0, overlay.getWidth() * 0.5f, overlay.getHeight() * 0.5f));
+    {
+        const juce::Graphics::ScopedSaveState state(g);
+        g.setOpacity(0.5f);
+        g.drawImage(overlay, juce::Rectangle<float>(0, 0, overlay.getWidth() * 0.5f, overlay.getHeight() * 0.5f));
+    }
     g.setColour(juce::Colour(0xff59d1bf));
     g.setFont(juce::FontOptions("Helvetica Neue", "Light", 12.0f).withKerningFactor(0.15f));
     g.drawText("KEYS ASSIST", 24, 10, 300, 18, juce::Justification::centredLeft);
@@ -13,6 +17,49 @@ void drawPluginTitle(juce::Graphics& g, const juce::String& title)
     g.setColour(juce::Colours::white);
     g.setFont(juce::FontOptions("Avenir Next", "Demi Bold", 26.0f));
     g.drawText(title, 24, 27, 400, 33, juce::Justification::centredLeft);
+}
+
+namespace {
+constexpr float tabRadius = 5.0f;
+}
+
+PluginTabs::PluginTabs() : TabbedComponent(juce::TabbedButtonBar::TabsAtTop)
+{
+    setTabBarDepth(36);
+    setOutline(0);
+}
+
+void PluginTabs::paint(juce::Graphics& g)
+{
+    const auto area = getLocalBounds().withTrimmedTop(getTabBarDepth()).toFloat();
+    juce::Path content;
+    content.addRoundedRectangle(area.getX(), area.getY(), area.getWidth(), area.getHeight(),
+                                tabRadius, tabRadius, false, true, true, true);
+    g.setColour(tabContentColour);
+    g.fillPath(content);
+}
+
+void PluginTabLook::drawTabButton(juce::TabBarButton& button, juce::Graphics& g, bool hover, bool)
+{
+    const auto area = button.getLocalBounds();
+    const bool selected = button.isFrontTab();
+    if (selected)
+    {
+        juce::Path tab;
+        tab.addRoundedRectangle(0.0f, 0.0f, (float) area.getWidth(), (float) area.getHeight(),
+                                tabRadius, tabRadius, true, true, false, false);
+        g.setColour(tabContentColour);
+        g.fillPath(tab);
+    }
+
+    g.setColour(juce::Colour(selected || hover ? 0xffedf5f6 : 0xffa5b7c1));
+    g.setFont(juce::FontOptions(14.f, juce::Font::bold));
+    g.drawText(button.getButtonText(), area, juce::Justification::centred);
+    if (selected || button.hasKeyboardFocus(false))
+    {
+        g.setColour(juce::Colour(0xff43c6b1));
+        g.fillRect(area.withTop(area.getBottom() - 2));
+    }
 }
 
 GlobalPanel::GlobalPanel()

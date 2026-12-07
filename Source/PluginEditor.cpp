@@ -3,7 +3,7 @@
 
 #include "PluginEditor.h"
 namespace {
-const juce::Colour background {0xff141d22}, surface {0xff202d34}, accent {0xff43c6b1};
+const juce::Colour surface {0xff202d34}, accent {0xff43c6b1};
 }
 
 void PadButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
@@ -127,7 +127,7 @@ void PadPlayerEditor::timerCallback() {
                                          padProcessor.getFileName(i).isNotEmpty());
 }
 void PadPlayerEditor::paint(juce::Graphics& g) {
-    g.fillAll(background);
+    g.fillAll(pluginBackground);
     drawPluginTitle(g, padProcessor.getName());
     g.setColour(juce::Colour(0xff2b3b43));
     const float y = (float) choose.getBottom() + 18;

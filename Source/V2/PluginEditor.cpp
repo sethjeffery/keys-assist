@@ -46,18 +46,6 @@ void PadPlayerV2Editor::FlatLook::drawButtonBackground(juce::Graphics& g,juce::B
         g.drawRoundedRectangle(bounds,4,1.5f);
     }
 }
-void PadPlayerV2Editor::FlatLook::drawTabButton(juce::TabBarButton& button,juce::Graphics& g,bool hover,bool) {
-    const auto area=button.getLocalBounds();
-    const bool selected=button.isFrontTab();
-    g.fillAll(juce::Colour(selected ? 0xff26353d : hover ? 0xff202d34 : 0xff141d22));
-    g.setColour(juce::Colour(selected ? 0xffedf5f6 : 0xffa5b7c1));
-    g.setFont(juce::FontOptions(14.f,juce::Font::bold));
-    g.drawText(button.getButtonText(),area,juce::Justification::centred);
-    if (selected || button.hasKeyboardFocus(false)) {
-        g.setColour(juce::Colour(0xff43c6b1));
-        g.fillRect(area.withTop(area.getBottom()-2));
-    }
-}
 PadPlayerV2Editor::RangeDial::RangeDial() {
     for (auto* endpoint:{&minimum,&maximum}) {
         endpoint->onValueChange=[this] { repaint(); };
@@ -124,14 +112,12 @@ void PadPlayerV2Editor::LockButton::paintButton(juce::Graphics& g,bool hover,boo
     g.strokePath(path,juce::PathStrokeType(1.2f));
 }
 PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEditor(p),padProcessor(p) {
-    look.setColour(juce::ResizableWindow::backgroundColourId,juce::Colour(0xff141d22));
+    look.setColour(juce::ResizableWindow::backgroundColourId,pluginBackground);
     look.setColour(juce::Slider::rotarySliderFillColourId,juce::Colour(0xff43c6b1));
     look.setColour(juce::Slider::thumbColourId,juce::Colour(0xff43c6b1));
     look.setColour(juce::ToggleButton::tickColourId,juce::Colour(0xff43c6b1));
     setLookAndFeel(&look);
     addAndMakeVisible(play);
-    tabs.setTabBarDepth(36);
-    tabs.setOutline(0);
     tabs.addTab("Performance",tabContentColour,&playbackPanel,false);
     tabs.addTab("Modulation",tabContentColour,&lfoPanel,false);
     tabs.addTab("Global",tabContentColour,&globalPanel,false);
@@ -347,7 +333,7 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
 }
 PadPlayerV2Editor::~PadPlayerV2Editor() { stopTimer(); setLookAndFeel(nullptr); }
 void PadPlayerV2Editor::paint(juce::Graphics& g) {
-    g.fillAll(juce::Colour(0xff141d22));
+    g.fillAll(pluginBackground);
     drawPluginTitle(g, padProcessor.getName());
 }
 void PadPlayerV2Editor::resized() {

@@ -61,7 +61,22 @@ private:
     bool running = false;
 };
 
-inline const juce::Colour tabContentColour{0xff202d34};
+inline const juce::Colour pluginBackground{0xff10181d};
+inline const juce::Colour tabContentColour{0xff1b272e};
+
+class PluginTabs final : public juce::TabbedComponent
+{
+public:
+    PluginTabs();
+    void paint(juce::Graphics&) override;
+};
+
+class PluginTabLook : public juce::LookAndFeel_V4
+{
+public:
+    void drawTabButton(juce::TabBarButton&, juce::Graphics&, bool hover, bool down) override;
+    void drawTabAreaBehindFrontButton(juce::TabbedButtonBar&, juce::Graphics&, int, int) override {}
+};
 
 class GlobalPanel final : public juce::Component
 {

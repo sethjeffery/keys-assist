@@ -16,18 +16,6 @@ void ArrangerEditor::FlatLook::drawButtonText(juce::Graphics& g,juce::TextButton
         g.setColour(ink.withAlpha(.65f));g.drawText(section->triggerName,b.getWidth()-45,0,35,b.getHeight(),juce::Justification::centredRight);
     } else juce::LookAndFeel_V4::drawButtonText(g,b,over,pressed);
 }
-void ArrangerEditor::FlatLook::drawTabButton(juce::TabBarButton& button,juce::Graphics& g,bool hover,bool) {
-    const auto area=button.getLocalBounds();
-    const bool activeTab=button.isFrontTab();
-    g.fillAll(juce::Colour(activeTab ? 0xff26353d : hover ? 0xff202d34 : 0xff141d22));
-    g.setColour(juce::Colour(activeTab ? 0xffedf5f6 : 0xffa5b7c1));
-    g.setFont(juce::FontOptions(14.f,juce::Font::bold));
-    g.drawText(button.getButtonText(),area,juce::Justification::centred);
-    if (activeTab || button.hasKeyboardFocus(false)) {
-        g.setColour(juce::Colour(0xff43c6b1));
-        g.fillRect(area.withTop(area.getBottom()-2));
-    }
-}
 double ArrangerEditor::barTicks() const {
     return (arrangerProcessor.hostMeter.load() && !data.manual ? arrangerProcessor.numerator.load()*4.0/arrangerProcessor.denominator.load() : 4)*arranger::ppq;
 }
@@ -40,7 +28,7 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
     look.setColour(juce::Slider::thumbColourId,accent);look.setColour(juce::Slider::textBoxOutlineColourId,line);
     addAndMakeVisible(play);addAndMakeVisible(tabs);
     tabs.addTab("Performance",tabContentColour,&performancePanel,false);tabs.addTab("Global",tabContentColour,&globalPanel,false);
-    tabs.setTabBarDepth(36);tabs.setOutline(0);setWantsKeyboardFocus(true);
+    setWantsKeyboardFocus(true);
     for(auto* c:std::initializer_list<juce::Component*>{&name,&remove,&add,&duplicate,&clear,&length,&next,&velocity,&grid,&learn,&cc,&viewport,&keyboardView,&ccView,&divider})performancePanel.addAndMakeVisible(c);
     for(auto* c:std::initializer_list<juce::Component*>{&channel,&transition,&mode,&offset,&tempo,&transpose,&notesPass,&ccPass,&run})globalPanel.addAndMakeVisible(c);
     name.setEditable(true);
@@ -116,7 +104,7 @@ void ArrangerEditor::refresh(){
     notesPass.setToggleState(data.passNotes,juce::dontSendNotification);ccPass.setToggleState(data.passCC,juce::dontSendNotification);run.setToggleState(data.run,juce::dontSendNotification);run.setEnabled(data.manual);tempo.setEnabled(data.manual);
     add.setEnabled(freeSlot()>=0);duplicate.setEnabled(freeSlot()>=0);int enabled=0;for(int i=0;i<data.count;++i)enabled+=data.sections[(size_t)i].enabled;remove.setEnabled(enabled>1);resized();
 }
-void ArrangerEditor::paint(juce::Graphics& g){g.fillAll(bg);drawPluginTitle(g,arrangerProcessor.getName());}
+void ArrangerEditor::paint(juce::Graphics& g){g.fillAll(pluginBackground);drawPluginTitle(g,arrangerProcessor.getName());}
 void ArrangerEditor::resized(){
     play.layout(getWidth());tabs.setBounds(12,72,956,getHeight()-84);
     add.setBounds(12,12,174,28);

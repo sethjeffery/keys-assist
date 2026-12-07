@@ -28,10 +28,9 @@ private:
     };
     int dropSlot(juce::Point<int>) const;
     void reorderSection(int source,int target);
-    struct FlatLook:juce::LookAndFeel_V4 {
+    struct FlatLook:PluginTabLook {
         void drawButtonBackground(juce::Graphics&,juce::Button&,const juce::Colour&,bool,bool) override;
         void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
-        void drawTabButton(juce::TabBarButton&,juce::Graphics&,bool,bool) override;
     } look;
     struct Roll:juce::Component {
         ArrangerEditor& owner; bool controller=false,resize=false,creating=false; int dragX=0,dragY=0;
@@ -67,7 +66,7 @@ private:
     juce::Viewport viewport,keyboardView,ccView;
     juce::Component performancePanel;
     GlobalPanel globalPanel;
-    juce::TabbedComponent tabs{juce::TabbedButtonBar::TabsAtTop};
+    PluginTabs tabs;
     PlaybackButton play;
     juce::Label name;
     std::array<SectionButton,8> sections;
