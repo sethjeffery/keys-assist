@@ -66,7 +66,7 @@ Before publishing, test the stapled package from a clean account with the checkb
 2. Click the **play icon**. While another pad plays, select an empty pad and assign a file: it will crossfade automatically when Ready. Selecting a loaded pad crossfades immediately.
 3. MIDI note-ons **60–71** select C–B, on any channel. MainStage's octave labels may differ; use MIDI note numbers. Note-offs do not stop the latched pad. MIDI selection respects the event's sample offset.
 4. The lit **stop icon** fades to silence when clicked. MIDI CC120 (All Sound Off) immediately silences playback.
-5. Crossfade, master fade and volume are host parameters and saved with the patch.
+5. Crossfade, master fade and volume are host parameters and saved with the patch. Set either fade to 0 s for an immediate change.
 
 Newly selected pads start at the beginning; reselecting the active pad leaves it running. A still-fading pad resumes at its current position. Rapid changes preserve every outgoing tail. Equal-power transitions with eased starts and ends, plus fixed −10.8 dB headroom keep normalized material below full scale, including twelve overlapping tails. This makes a single pad quieter: set the channel strip level during rehearsal.
 
@@ -84,7 +84,7 @@ Saved concerts retain the selected key and controller parameters, but always res
 
 Files stream directly from disk through macOS/JUCE decoders; the original files are not modified and no full-file PCM cache is generated. Each pad preloads its first 131,072 source frames (about three seconds at 44.1 kHz) for immediate starts, plus four fixed 32,768-frame streaming pages. Audio buffers use at most about **2 MiB per pad / 24 MiB for twelve pads**, independently of recording length, plus decoder, thread and host overhead. Staged replacements temporarily retain buffers for the sounding bank too. There is no longer a decoded-file size/duration limit; supported source rates are 8–384 kHz.
 
-Each sounding pad has a background worker that reads ahead, including outgoing crossfade tails. Its decoder/file handle closes after about 250 ms idle; fixed buffers remain available for retriggering. Paused voices retain their playback position. Short recordings that fit in the opening buffer need no disk reads during playback. Mono duplicates to stereo; multichannel files use the first two channels. Nonfinite and out-of-range decoded samples are sanitized.
+Each sounding pad has a background worker that reads ahead, including outgoing crossfade tails. Its decoder/file handle closes after about 250 ms idle; fixed buffers remain available for retriggering. Starting playback rewinds the active recording to its first frame. Short recordings that fit in the opening buffer need no disk reads during playback. Mono duplicates to stereo; multichannel files use the first two channels. Nonfinite and out-of-range decoded samples are sanitized.
 
 The audio callback consumes immutable opening samples and protected streaming pages using atomics; it performs no file I/O, locking, allocation or object destruction. Buffer recycling and bank reclamation happen outside the callback. If a disk page is late, that voice holds its position, fades to silence over 128 samples and fades back in when data arrives. Loading and read errors are available in the file button tooltip.
 

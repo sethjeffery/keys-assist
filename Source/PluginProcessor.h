@@ -37,7 +37,7 @@ public:
     int getSelectedKey() const { return selectedPad.load(); }
     static const char* getPadParameterID(int key);
     bool isTransportMode() const { return parameters.getRawParameterValue("playbackMode")->load() >= 0.5f; }
-    bool isPlaying() const { return playing.load(); }
+    bool isPlaying() const { return playback.load() != Playback::stopped; }
     juce::String getFileName(int key) const;
     juce::String getLoadStatus(int key) const;
     bool isBusesLayoutSupported(const BusesLayout&) const override;
@@ -72,7 +72,6 @@ private:
     Bank* audioBank = nullptr;
     // Phase in source frames scaled by the host sample rate.
     std::array<double, 12> phases {};
-    bool wasPlaying = false;
     std::array<float, 12> gains {}, startGains {};
     std::array<float, 12> streamGains {};
     std::array<std::array<float, 2>, 12> lastFrames {};
@@ -80,7 +79,8 @@ private:
     std::array<std::atomic<float>, 12> padLevels {};
     std::atomic<uint64_t> underruns {0};
     std::atomic<int> pendingKey { 0 }, selectedPad { 0 };
-    std::atomic<bool> playing { false };
+    enum class Playback { stopped, starting, running };
+    std::atomic<Playback> playback { Playback::stopped };
     std::atomic<juce::Thread::ThreadID> feedbackThread { nullptr };
     double sampleRateHz = 44100.0;
     int activeKey = -1, desiredKey = -1;
@@ -91,6 +91,7 @@ private:
     void timerCallback() override { syncControllerParameters(); }
     void syncControllerParameters();
     void acquireBank();
+    void rewindVoice(int key);
     void beginTransition(int key);
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PadPlayerProcessor)

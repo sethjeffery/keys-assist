@@ -157,6 +157,7 @@ int main(int argc, char** argv) {
 
             PadPlayerProcessor player;
             player.loadFile(0, loopFile); waitForLoad(player, 0);
+            player.loadFile(4, file); waitForLoad(player, 4);
             constexpr int period = 4410; // 2400 source frames at 24 kHz, rendered at 44.1 kHz.
             constexpr int blockSize = 127;
             player.prepareToPlay(44100, blockSize);
@@ -164,16 +165,36 @@ int main(int argc, char** argv) {
             player.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
             player.setPlaying(true);
             juce::AudioBuffer<float> block(2, blockSize);
+            player.processBlock(block, midi);
+            const auto outputScale = 0.8 / std::sqrt(12.0);
+            const auto atStart = [&](double sourceSample) {
+                return std::abs(block.getSample(0, 0) - sourceSample * outputScale) < 0.0001;
+            };
+            check(atStart(0.75), "zero Fade did not start at full level on the first sample");
+            player.setPlaying(false);
+            player.processBlock(block, midi);
+            check(block.getMagnitude(0, blockSize) == 0, "zero Fade did not stop immediately");
+            player.setPlaying(true);
+            player.processBlock(block, midi);
+            check(atStart(0.75), "manual Play resumed from the previous position");
+            auto* play = player.parameters.getParameter("play");
+            play->setValueNotifyingHost(0);
+            play->setValueNotifyingHost(1);
+            player.processBlock(block, midi);
+            check(atStart(0.75), "host Start did not rewind after a quick stop and restart");
+            player.requestKey(4);
+            player.processBlock(block, midi);
+            check(atStart(0.5), "zero Crossfade did not switch on the first sample");
+            player.requestKey(0);
             for (int start = 0; start < 16 * period; start += blockSize) {
                 player.processBlock(block, midi);
                 for (int i = 0; i < blockSize && start + i < 16 * period; ++i) {
-                    if (start + i < 6 * period) continue; // Allow the existing fades to settle.
                     const auto phase = (start + i) % period;
                     const double source = phase * 24000.0 / 44100.0;
                     const double expected = source < 1 ? 0.75 * (1 - source)
                         : source >= 2399 ? 0.25 + 0.5 * (source - 2399)
                         : source > 2398 ? 0.25 * (source - 2398) : 0.0;
-                    check(std::abs(block.getSample(0, i) - expected * 0.8 / std::sqrt(12.0)) < 0.0001,
+                    check(std::abs(block.getSample(0, i) - expected * outputScale) < 0.0001,
                           "resampled loop shifted or produced a gap at wrap");
                 }
             }
@@ -254,8 +275,10 @@ int main(int argc, char** argv) {
             PadPlayerProcessor live;
             live.loadFile(0, file); waitForLoad(live, 0);
             live.prepareToPlay(48000, 128);
-            live.parameters.getParameter("fade")->setValueNotifyingHost(0);
-            live.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
+            auto* fade = live.parameters.getParameter("fade");
+            auto* crossfade = live.parameters.getParameter("crossfade");
+            fade->setValueNotifyingHost(fade->convertTo0to1(0.1f));
+            crossfade->setValueNotifyingHost(crossfade->convertTo0to1(0.5f));
             live.requestKey(0); live.setPlaying(true);
             audio.setSize(2, 128);
             for (int i = 0; i < 500; ++i) live.processBlock(audio, midi);

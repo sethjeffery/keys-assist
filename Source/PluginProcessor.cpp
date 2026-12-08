@@ -14,8 +14,8 @@ const char* PadPlayerProcessor::getPadParameterID(int key) {
 
 juce::AudioProcessorValueTreeState::ParameterLayout PadPlayerProcessor::createParameters() {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> p;
-    p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"crossfade",1},"Crossfade (seconds)",juce::NormalisableRange<float>(0.5f,15.f,0.1f),4.f));
-    p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"fade",1},"Master fade (seconds)",juce::NormalisableRange<float>(0.1f,15.f,0.1f),3.f));
+    p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"crossfade",1},"Crossfade (seconds)",juce::NormalisableRange<float>(0.f,15.f,0.1f),4.f));
+    p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"fade",1},"Master fade (seconds)",juce::NormalisableRange<float>(0.f,15.f,0.1f),3.f));
     p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"volume",1},"Volume",juce::NormalisableRange<float>(0.f,1.f,0.001f),0.8f));
     p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"play", 1}, "Start / Stop", false));
     static constexpr const char* notes[] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
@@ -60,16 +60,19 @@ void PadPlayerProcessor::requestKey(int key) {
 }
 void PadPlayerProcessor::setPlaying(bool shouldPlay) {
     if (isTransportMode()) return;
-    playing.store(shouldPlay);
     auto* parameter = parameters.getParameter("play");
+    const float value = shouldPlay ? 1.0f : 0.0f;
     parameter->beginChangeGesture();
-    parameter->setValueNotifyingHost(shouldPlay ? 1.0f : 0.0f);
+    if ((parameter->getValue() >= 0.5f) == shouldPlay)
+        playback.store(shouldPlay ? Playback::starting : Playback::stopped);
+    else
+        parameter->setValueNotifyingHost(value);
     parameter->endChangeGesture();
 }
 void PadPlayerProcessor::parameterChanged(const juce::String& id, float value) {
     if (const auto owner = feedbackThread.load(); owner != nullptr && owner == juce::Thread::getCurrentThreadId()) return;
-    if (id == "playbackMode") { playing.store(false); return; }
-    if (id == "play") { if (!isTransportMode()) playing.store(value >= 0.5f); return; }
+    if (id == "playbackMode") { playback.store(Playback::stopped); return; }
+    if (id == "play") { if (!isTransportMode()) playback.store(value >= 0.5f ? Playback::starting : Playback::stopped); return; }
     if (value < 0.5f) return; // Releasing a key button doesn't deselect the latched pad.
     for (int k = 0; k < 12; ++k)
         if (id == getPadParameterID(k)) { selectedPad.store(k); pendingKey.store(k); return; }
@@ -78,7 +81,7 @@ void PadPlayerProcessor::syncControllerParameters() {
     // Host/UI notifications stay on the message thread, including feedback for MIDI changes.
     const auto previousThread = feedbackThread.exchange(juce::Thread::getCurrentThreadId());
     auto* playParameter = parameters.getParameter("play");
-    const float playValue = playing.load() ? 1.0f : 0.0f;
+    const float playValue = isPlaying() ? 1.0f : 0.0f;
     if (std::abs(playParameter->getValue() - playValue) > 0.5f) playParameter->setValueNotifyingHost(playValue);
     for (int k = 0; k < 12; ++k) {
         auto* parameter = parameters.getParameter(getPadParameterID(k));
@@ -100,7 +103,6 @@ bool PadPlayerProcessor::isBusesLayoutSupported(const BusesLayout& layout) const
 void PadPlayerProcessor::prepareToPlay(double rate, int) {
     sampleRateHz = rate;
     for (auto& level : padLevels) level.store(0);
-    wasPlaying = false;
     phases.fill(0); gains.fill(0); startGains.fill(0);
     streamGains.fill(1); buffering.fill(false);
     masterGain = 0; masterPosition = 0;
@@ -218,6 +220,14 @@ void PadPlayerProcessor::run() {
         wait(20);
     }
 }
+void PadPlayerProcessor::rewindVoice(int key) {
+    const auto index = (size_t) key;
+    phases[index] = 0;
+    streamGains[index] = 1;
+    buffering[index] = false;
+    lastFrames[index].fill(0);
+    audioBank->samples[index]->setDemand(0);
+}
 void PadPlayerProcessor::beginTransition(int key) {
     if (key < 0 || key >= 12) return;
     desiredKey = key;
@@ -225,13 +235,10 @@ void PadPlayerProcessor::beginTransition(int key) {
     if (!audioBank || !audioBank->samples[(size_t) key] || key == activeKey) return;
     // Existing tails keep their positions and gains when another key arrives.
     const auto& sample = audioBank->samples[(size_t) key];
-    if (gains[(size_t) key] <= 0 || phases[(size_t) key] >= sample->getLength() * sampleRateHz) {
-        phases[(size_t) key] = 0;
-        streamGains[(size_t) key] = 1;
-        buffering[(size_t) key] = false;
-        lastFrames[(size_t) key].fill(0);
-    }
-    sample->setDemand((juce::int64) (phases[(size_t) key] / sampleRateHz));
+    if (gains[(size_t) key] <= 0 || phases[(size_t) key] >= sample->getLength() * sampleRateHz)
+        rewindVoice(key);
+    else
+        sample->setDemand((juce::int64) (phases[(size_t) key] / sampleRateHz));
     activeKey = key;
     startGains = gains;
     transitionPosition = 0;
@@ -245,7 +252,8 @@ void PadPlayerProcessor::processBlock(juce::AudioBuffer<float>& output, juce::Mi
         bool hostPlaying = false;
         if (auto* playHead = getPlayHead())
             if (const auto position = playHead->getPosition()) hostPlaying = position->getIsPlaying();
-        playing.store(hostPlaying);
+        if (!hostPlaying) playback.store(Playback::stopped);
+        else if (!isPlaying()) playback.store(Playback::starting);
     }
     const bool midiTrigger = parameters.getRawParameterValue("midiTrigger")->load() >= 0.5f;
     acquireBank();
@@ -261,7 +269,7 @@ void PadPlayerProcessor::processBlock(juce::AudioBuffer<float>& output, juce::Mi
         }
     };
     for (int k = 0; k < 12; ++k)
-        updateDemand(k, (playing.load() || masterPosition > 0) && (gains[(size_t) k] > 0 || activeKey == k));
+        updateDemand(k, (isPlaying() || masterPosition > 0) && (gains[(size_t) k] > 0 || activeKey == k));
     auto event = midi.cbegin();
     const float volumeTarget = parameters.getRawParameterValue("volume")->load();
     const float volumeStep = 1.0f / (float) juce::jmax(1.0, sampleRateHz * 0.02);
@@ -272,18 +280,16 @@ void PadPlayerProcessor::processBlock(juce::AudioBuffer<float>& output, juce::Mi
             if (metadata.numBytes == 3) {
                 const auto* data = metadata.data;
                 if (midiTrigger && (data[0] & 0xf0) == 0x90 && data[2] != 0) beginTransition((int) data[1] % 12);
-                if ((data[0] & 0xf0) == 0xb0 && data[1] == 120) { masterGain = 0; masterPosition = 0; playing.store(false); }
+                if ((data[0] & 0xf0) == 0xb0 && data[1] == 120) { masterGain = 0; masterPosition = 0; playback.store(Playback::stopped); }
             }
             ++event;
         }
-        const bool running = playing.load();
-        if (running && !wasPlaying && activeKey >= 0) {
-            const auto& sample = audioBank->samples[(size_t) activeKey];
-            auto& phase = phases[(size_t) activeKey];
-            if (phase >= sample->getLength() * sampleRateHz) phase = 0;
+        auto state = playback.load();
+        if (state == Playback::starting && playback.compare_exchange_strong(state, Playback::running)) {
+            if (activeKey >= 0) rewindVoice(activeKey);
+            masterPosition = 0;
         }
-        wasPlaying = running;
-        const float destination = running ? 1.0f : 0.0f;
+        const float destination = state == Playback::stopped ? 0.0f : 1.0f;
         masterPosition += juce::jlimit(-step, step, destination - masterPosition);
         smoothedVolume += juce::jlimit(-volumeStep, volumeStep, volumeTarget - smoothedVolume);
         masterGain = masterPosition * masterPosition * (3 - 2 * masterPosition) * smoothedVolume;
@@ -331,8 +337,8 @@ void PadPlayerProcessor::processBlock(juce::AudioBuffer<float>& output, juce::Mi
                 if (phase >= end) {
                     if (loop) phase = std::fmod(phase, end);
                     else if (k == activeKey && !transportMode) {
-                        playing.store(false);
-                        wasPlaying = false;
+                        auto running = Playback::running;
+                        playback.compare_exchange_strong(running, Playback::stopped);
                     }
                 }
             } else {
@@ -353,7 +359,7 @@ void PadPlayerProcessor::processBlock(juce::AudioBuffer<float>& output, juce::Mi
 juce::AudioProcessorEditor* PadPlayerProcessor::createEditor(){return new PadPlayerEditor(*this);}
 void PadPlayerProcessor::getStateInformation(juce::MemoryBlock& dest) {
     auto xml=std::make_unique<juce::XmlElement>("PadPlayer");
-    xml->setAttribute("playing",playing.load());
+    xml->setAttribute("playing",isPlaying());
     xml->setAttribute("selectedKey", selectedPad.load());
     const juce::ScopedLock lock(fileLock);
     for(int k=0;k<12;++k) xml->setAttribute("file"+juce::String(k),files[(size_t)k].getFullPathName());
@@ -381,7 +387,7 @@ void PadPlayerProcessor::setStateInformation(const void* data,int size) {
     }
     if (xml->getChildByName("PARAMETERS") == nullptr)
         parameters.getParameter("loop")->setValueNotifyingHost(1);
-    playing.store(false);
+    playback.store(Playback::stopped);
     selectedPad.store(selected);
     pendingKey.store(selected);
 }
