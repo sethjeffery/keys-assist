@@ -61,7 +61,7 @@ private:
     uint32_t state=1;
 };
 struct Event { int offset, status, data1, data2; };
-struct Voice { int pitch=-1, channel=1; bool sustained=false; };
+struct Voice { int pitch=-1, channel=1; bool sustained=false; int velocity=0; };
 class GenerativeEngine {
 public:
     void seedStarts(int seed) { starts.reset(seed); }
@@ -342,7 +342,8 @@ private:
         if (!sustained) lastMovingPitch=voice.pitch;
         const int low=std::clamp(std::min(config.velocityMin,config.velocityMax),1,127);
         const int high=std::clamp(std::max(config.velocityMin,config.velocityMax),1,127);
-        emit(Event{at,0x90+voice.channel-1,voice.pitch,low+(int)(velocities.next()*(high-low+1))});
+        voice.velocity=low+(int)(velocities.next()*(high-low+1));
+        emit(Event{at,0x90+voice.channel-1,voice.pitch,voice.velocity});
     }
     template<class Sink> void syncLocked(int at,Sink& emit) {
         uint64_t pending=config.locked & config.pitches;

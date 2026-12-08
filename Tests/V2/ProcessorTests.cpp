@@ -26,8 +26,11 @@ int main() {
     int pitch=-1;
     for (auto m:midi) if (m.getMessage().isNoteOn()) pitch=m.getMessage().getNoteNumber();
     CHECK(pitch>=0);
-    for (auto m:midi) if (m.getMessage().isNoteOn())
-        CHECK(m.getMessage().getVelocity()>=90 && m.getMessage().getVelocity()<=110);
+    for (auto m:midi) if (m.getMessage().isNoteOn()) {
+        const auto message=m.getMessage();
+        CHECK(message.getVelocity()>=90 && message.getVelocity()<=110);
+        CHECK(p.noteVelocities[(size_t)(message.getNoteNumber()-padv2::firstPitch)].load()==message.getVelocity());
+    }
     // Hand off the same pitch/channel before forwarding the performer's note-on.
     midi.clear(); midi.addEvent(juce::MidiMessage::noteOn(1,pitch,(juce::uint8)100),0);
     p.processBlock(audio,midi);
@@ -38,6 +41,7 @@ int main() {
         if (message.isNoteOn() && message.getNoteNumber()==pitch) { CHECK(off); on=true; }
     }
     CHECK(off && on);
+    CHECK(p.noteVelocities[(size_t)(pitch-padv2::firstPitch)].load()==0);
     midi.clear(); set(p,"run",0); p.processBlock(audio,midi); CHECK(!p.running.load());
     // State restores settings and always disables saved manual Run.
     set(p,"root",7); set(p,"lfo2_enabled",1); p.togglePitch(36); p.toggleLock(36);

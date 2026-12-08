@@ -58,8 +58,16 @@ private:
     std::array<juce::ToggleButton,5> toggles;
     struct Keyboard : juce::Component {
         explicit Keyboard(const PadPlayerV2Editor& owner) : editor(owner) {}
-        static constexpr int particleHeight=16;
-        std::array<double,padv2::pitchCount> noteStarted{};
+        static constexpr int lockHeight=19, particleHeight=16;
+        static constexpr double particleLifetime=760.0;
+        struct Emitter {
+            std::array<double,6> births{};
+            size_t next=0;
+            double lastBirth=0;
+            bool update(double now,int noteVelocity);
+        };
+        std::array<Emitter,padv2::pitchCount> emitters;
+        bool particlesVisible=false;
         void paint(juce::Graphics&) override;
     private:
         const PadPlayerV2Editor& editor;

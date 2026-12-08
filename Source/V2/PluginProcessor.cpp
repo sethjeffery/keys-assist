@@ -12,7 +12,6 @@ PadPlayerV2Processor::PadPlayerV2Processor()
     : AudioProcessor(BusesProperties()),parameters(*this,nullptr,"PadPlayerV2",createParameters()) {
     engine.seedStarts((int)(std::random_device{}() & 0x7fffffffu));
     for (int i=0;i<parameterCount;++i) values[(size_t)i]=parameters.getRawParameterValue(ids[i]);
-    for (auto& note:notes) note.store(-1);
     for (int slot=0;slot<4;++slot)
         for (int control=0;control<8;++control)
             lfoParameters[(size_t)slot][(size_t)control]=parameters.getRawParameterValue(lfoId(slot,control));
@@ -359,7 +358,10 @@ void PadPlayerV2Processor::process(juce::AudioBuffer<float>& audio,juce::MidiBuf
     // The host owns outgoing capacity; unusually dense traffic may grow its JUCE MIDI buffer.
     running.store(engine.isRunning(),std::memory_order_relaxed);
     for (size_t i=0;i<lfoValues.size();++i) lfoValues[i].store(engine.lfoValue(i),std::memory_order_relaxed);
-    for (size_t i=0;i<notes.size();++i) notes[i].store(engine.activeNotes()[i].pitch,std::memory_order_relaxed);
+    for (size_t i=0;i<noteVelocities.size();++i) {
+        const auto& voice=engine.activeNotes()[i];
+        noteVelocities[i].store(voice.pitch>=0 ? voice.velocity : 0,std::memory_order_relaxed);
+    }
 }
 void PadPlayerV2Processor::getStateInformation(juce::MemoryBlock& dest) {
     auto state=parameters.copyState(); state.setProperty("version",12,nullptr);

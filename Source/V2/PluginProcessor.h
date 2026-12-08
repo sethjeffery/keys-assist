@@ -35,7 +35,7 @@ public:
     std::atomic<bool> running{false},hostPositionAvailable{false};
     std::array<std::atomic<int>,4> lfoValues{{-1,-1,-1,-1}};
     static juce::String lfoId(int slot,int control);
-    std::array<std::atomic<int>,padv2::pitchCount> notes{};
+    std::array<std::atomic<int>,padv2::pitchCount> noteVelocities{};
     static constexpr uint64_t pitchBits=(uint64_t{1}<<padv2::pitchCount)-1;
     uint64_t selectedPitches() const;
     void togglePitch(int note);
