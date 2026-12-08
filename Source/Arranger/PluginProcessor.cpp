@@ -61,7 +61,9 @@ ArrangerProcessor::~ArrangerProcessor() {
 ArrangerProcessor::ArrangerProcessor():AudioProcessor(BusesProperties()),parameters(*this,nullptr,"Parameters",createParameters()) {
     arranger::Song initial;
     std::snprintf(initial.name.data(),64,"Untitled song");
-    std::snprintf(initial.sections[0].name.data(),48,"Arrangement 1");
+    initial.count=3;
+    for(int i=0;i<initial.count;++i)arranger::nameVerse(initial.sections[(size_t)i],i+1);
+    enabledSections.store((1u<<initial.count)-1u);
     snapshots->fill(initial);
     for(size_t i=0;i<std::size(controlIds);++i){controlValues[i]=parameters.getRawParameterValue(controlIds[i]);parameters.addParameterListener(controlIds[i],this);}
     for(int i=0;i<8;++i)for(int feedback=0;feedback<2;++feedback){auto* p=new SectionParameter(*this,i,feedback!=0);addParameter(p);sectionParameters[(size_t)(i*2+feedback)]=p;}

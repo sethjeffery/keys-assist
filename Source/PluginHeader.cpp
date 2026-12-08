@@ -62,12 +62,20 @@ void PluginTabLook::drawTabButton(juce::TabBarButton& button, juce::Graphics& g,
     }
 }
 
+void PluginTabLook::drawButtonBackground(juce::Graphics& g, juce::Button& button,
+                                         const juce::Colour& colour, bool hover, bool down)
+{
+    const auto fill = down ? juce::Colour(0xff43c6b1) : hover ? colour.brighter(.15f) : colour;
+    g.setColour(fill.withMultipliedAlpha(button.isEnabled() ? 1.f : .55f));
+    g.fillRect(button.getLocalBounds());
+}
+
 GlobalPanel::GlobalPanel()
 {
     const juce::Colour outline(0xff445761), accent(0xff43c6b1);
     look.setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff192329));
     look.setColour(juce::ComboBox::outlineColourId, outline);
-    look.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff33454e));
+    look.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2b3b43));
     look.setColour(juce::Slider::textBoxOutlineColourId, outline);
     look.setColour(juce::Slider::thumbColourId, accent);
     look.setColour(juce::ToggleButton::tickColourId, accent);

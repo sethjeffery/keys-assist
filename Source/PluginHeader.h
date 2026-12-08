@@ -74,6 +74,7 @@ public:
 class PluginTabLook : public juce::LookAndFeel_V4
 {
 public:
+    void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
     void drawTabButton(juce::TabBarButton&, juce::Graphics&, bool hover, bool down) override;
     void drawTabAreaBehindFrontButton(juce::TabbedButtonBar&, juce::Graphics&, int, int) override {}
 };
@@ -119,6 +120,12 @@ public:
         control.setBounds(x, y + 22, width, 32);
     }
 
+    static void stepper(juce::Label& label, juce::Slider& slider, int x, int y)
+    {
+        field(label, slider, x, y, 210);
+        slider.setSize(128, 32);
+    }
+
 private:
-    juce::LookAndFeel_V4 look;
+    PluginTabLook look;
 };

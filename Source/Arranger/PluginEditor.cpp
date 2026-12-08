@@ -2,11 +2,13 @@
 #include "PluginEditor.h"
 namespace {
 const juce::Colour bg(0xff141d22),panel(0xff202c33),buttonSurface(0xff2b3b43),line(0xff34434b),accent(0xff43c6b1),ink(0xffe0e5e8);
-constexpr int row=14,barWidth=676,firstSectionY=72;
+constexpr int row=14,barWidth=676,firstSectionY=101;
 juce::String noteName(int pitch) { return pitch<0 ? juce::String("-") : juce::MidiMessage::getMidiNoteName(pitch,true,true,4); }
 }
 void ArrangerEditor::FlatLook::drawButtonBackground(juce::Graphics& g,juce::Button& b,const juce::Colour& c,bool over,bool pressed) {
-    g.setColour(pressed ? accent : over ? c.brighter(.15f) : c);g.fillRect(b.getLocalBounds());
+    const auto* icon=dynamic_cast<IconButton*>(&b);
+    if(icon==nullptr || icon->icon!=IconButton::Icon::pencil || over || pressed)
+        PluginTabLook::drawButtonBackground(g,b,c,over,pressed);
     if(auto* section=dynamic_cast<SectionButton*>(&b))if(section->dropTarget){g.setColour(accent);g.fillRect(0,section->dropAfter ? b.getHeight()-3:0,b.getWidth(),3);}
 }
 void ArrangerEditor::FlatLook::drawButtonText(juce::Graphics& g,juce::TextButton& b,bool over,bool pressed) {
@@ -31,8 +33,41 @@ void ArrangerEditor::FlatLook::drawButtonText(juce::Graphics& g,juce::TextButton
         }
         g.setColour(ink);g.setFont(juce::FontOptions(13.f));
         g.drawText(b.getButtonText(),b.getLocalBounds().withTrimmedLeft(29).withTrimmedRight(45),juce::Justification::centredLeft,true);
-        g.setColour(ink.withAlpha(.65f));g.drawText(section->triggerName,b.getWidth()-45,0,35,b.getHeight(),juce::Justification::centredRight);
+        g.setColour(ink.withAlpha(.65f));g.drawText(section->barLength,b.getWidth()-45,0,35,b.getHeight(),juce::Justification::centredRight);
+    } else if(auto* button=dynamic_cast<IconButton*>(&b)) {
+        using Icon=IconButton::Icon;
+        const auto icon=button->icon;
+        const float x=icon==Icon::midi ? 16.f : b.getWidth()*.5f;
+        const float y=b.getHeight()*.5f;
+        g.setColour(ink.withAlpha(!b.isEnabled() ? .4f : icon==Icon::pencil ? .65f : 1.f));
+        switch(icon) {
+            case Icon::duplicate:
+                g.drawRect(x-3,y-2,9.f,9.f,1.25f);
+                g.drawLine(x-6,y+3,x-6,y-6,1.25f);
+                g.drawLine(x-6,y-6,x+3,y-6,1.25f);
+                break;
+            case Icon::overflow:
+                for(int dot:{-5,0,5})g.fillEllipse(x+dot-1.25f,y-1.25f,2.5f,2.5f);
+                break;
+            case Icon::pencil: {
+                juce::Path path;
+                path.startNewSubPath(x-6,y+6);path.lineTo(x-5,y+2);path.lineTo(x+3,y-6);
+                path.lineTo(x+6,y-3);path.lineTo(x-2,y+5);path.closeSubPath();
+                g.strokePath(path,juce::PathStrokeType(1.2f));
+                break;
+            }
+            case Icon::midi:
+                g.drawRoundedRectangle(x-7,y-5,14.f,10.f,1.f,1.2f);
+                for(int key:{-3,0,3})g.drawLine(x+key,y-5,x+key,y,1.2f);
+                g.setFont(juce::FontOptions(13.f));
+                g.drawText(b.getButtonText(),b.getLocalBounds().withTrimmedLeft(30).withTrimmedRight(7),juce::Justification::centredLeft);
+                break;
+        }
     } else juce::LookAndFeel_V4::drawButtonText(g,b,over,pressed);
+}
+ArrangerEditor::IconButton::IconButton(Icon glyph,const char* title):juce::TextButton(title),icon(glyph){
+    setTitle(title);
+    setTooltip(title);
 }
 int ArrangerEditor::beatsPerBar() const {
     return arrangerProcessor.hostMeter.load() && !data.manual ? arrangerProcessor.numerator.load() : 4;
@@ -55,7 +90,7 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
     addAndMakeVisible(play);addAndMakeVisible(tabs);
     tabs.addTab("Arrangements",tabContentColour,&performancePanel,false);tabs.addTab("Global",tabContentColour,&globalPanel,false);
     setWantsKeyboardFocus(true);
-    for(auto* c:std::initializer_list<juce::Component*>{&name,&remove,&add,&duplicate,&clear,&length,&next,&velocity,&grid,&learn,&ccHeader,&ccNumber,&ccSelector,&addCC,&removeCC,&viewport,&keyboardView,&ccView,&divider,&ruler,&ccAxis,&actionSeparator,&velocitySeparator})performancePanel.addAndMakeVisible(c);
+    for(auto* c:std::initializer_list<juce::Component*>{&name,&pencil,&listHeading,&add,&duplicate,&overflow,&length,&next,&velocity,&grid,&learn,&ccHeader,&ccNumber,&ccSelector,&addCC,&removeCC,&viewport,&keyboardView,&ccView,&divider,&ruler,&ccAxis,&actionSeparator,&velocitySeparator})performancePanel.addAndMakeVisible(c);
     for(auto* c:std::initializer_list<juce::Component*>{&channel,&transition,&mode,&offset,&tempo,&transpose,&notesPass,&ccPass,&run})globalPanel.addAndMakeVisible(c);
     for(auto* separator:{&actionSeparator,&velocitySeparator}) {
         separator->setInterceptsMouseClicks(false,false);
@@ -63,19 +98,35 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
     }
     for(int number=0;number<arranger::ccCount;++number)
         ccNumber.addItem("CC "+juce::String(number),number+1);
+    styleControlLabel(listHeading);
+    add.setTitle("Add arrangement");
+    add.setTooltip("Add arrangement");
+    name.setBorderSize({1,5,1,28});
     name.setEditable(true);
+    name.setTooltip("Rename arrangement");
+    pencil.onClick=[this]{name.showEditor();};
+    name.onEditorHide=[this]{pencil.setVisible(true);};
     auto rename=[this](const juce::String& text){std::snprintf(data.sections[(size_t)selected].name.data(),48,"%s",text.toRawUTF8());commit();refreshNames();};
-    name.onTextChange=[this,rename]{rename(name.getText());};
-    name.onEditorShow=[this,rename]{if(auto* editor=name.getCurrentTextEditor())editor->onTextChange=[this,rename]{if(auto* current=name.getCurrentTextEditor())rename(current->getText());};};
+    name.onTextChange=[this,rename]{rename(name.getText());layoutName();};
+    name.onEditorShow=[this,rename]{pencil.setVisible(false);if(auto* editor=name.getCurrentTextEditor())editor->onTextChange=[this,rename]{if(auto* current=name.getCurrentTextEditor())rename(current->getText());};};
     for(int i=0;i<8;++i) {
         auto& button=sections[(size_t)i];button.owner=this;button.slot=i;performancePanel.addAndMakeVisible(button);
         button.setTooltip("Select to play/queue. Shift-click to edit without switching playback. Drag to reorder.");
         button.onClick=[this,i]{selected=i;note=node=-1;lane=0;arrangerProcessor.learnSlot.store(-1);if(!juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown())arrangerProcessor.request(i);refresh();};
     }
-    add.onClick=[this]{int free=freeSlot();if(free<0)return;selected=free;data.count=std::max(data.count,selected+1);auto& s=data.sections[(size_t)selected];s={};std::snprintf(s.name.data(),48,"Arrangement %d",selected+1);note=node=-1;lane=0;commit();refresh();};
-    duplicate.onClick=[this]{int free=freeSlot();if(free<0)return;data.sections[(size_t)free]=data.sections[(size_t)selected];selected=free;data.count=std::max(data.count,selected+1);data.sections[(size_t)selected].trigger=-1;note=node=-1;lane=0;commit();refresh();};
-    remove.onClick=[this]{int enabled=0;for(int i=0;i<data.count;++i)enabled+=data.sections[(size_t)i].enabled;if(enabled<=1)return;arrangerProcessor.learnSlot.store(-1);for(auto& s:data.sections)if(s.next==selected)s.next=-1;data.sections[(size_t)selected]={};data.sections[(size_t)selected].enabled=false;selected=0;while(!data.sections[(size_t)selected].enabled)++selected;note=node=-1;lane=0;commit();refresh();};
-    clear.onClick=[this]{auto& s=data.sections[(size_t)selected];s.count=0;for(auto& controller:s.lanes)controller.nodeCount=0;note=node=-1;commit();};
+    auto createSection=[this](bool copy){
+        const int free=freeSlot();
+        if(free<0)return;
+        auto& section=data.sections[(size_t)free];
+        section=copy ? data.sections[(size_t)selected] : arranger::Section{};
+        section.trigger=-1;
+        arranger::nameVerse(section,free+1);
+        selected=free;data.count=std::max(data.count,free+1);
+        note=node=-1;lane=0;commit();refresh();
+    };
+    add.onClick=[createSection]{createSection(false);};
+    duplicate.onClick=[createSection]{createSection(true);};
+    overflow.onClick=[this]{showSectionMenu();};
     learn.onClick=[this]{if(arrangerProcessor.learnSlot.load()==selected)clearLearn();else{arrangerProcessor.learnSlot.store(selected);refreshLearn();}};
     learn.setTooltip("Click to learn or replace a MIDI trigger. While waiting, click again to cancel. Escape clears the trigger.");
     for(int i=1;i<=64;++i)length.addItem(juce::String(i)+(i==1 ? " bar" : " bars"),i);
@@ -150,8 +201,37 @@ void ArrangerEditor::setGlobal(const char* id,float value){
     arrangerProcessor.copySong(data,&displayedRevision);
 }
 void ArrangerEditor::commit(){arrangerProcessor.update(data,false);arrangerProcessor.copySong(data,&displayedRevision);refreshVelocity();roll.repaint();curve.repaint();}
+void ArrangerEditor::showSectionMenu(){
+    int enabled=0;
+    for(int i=0;i<data.count;++i)enabled+=data.sections[(size_t)i].enabled;
+    juce::PopupMenu menu;
+    menu.addItem(1,"Clear");
+    menu.addItem(2,"Delete",enabled>1);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&overflow),
+        [editor=juce::Component::SafePointer<ArrangerEditor>(this),slot=selected,revision=displayedRevision](int result){
+            if(!editor || result==0 || editor->selected!=slot || editor->arrangerProcessor.revision()!=revision)return;
+            auto& section=editor->data.sections[(size_t)slot];
+            if(result==1) {
+                section.count=0;
+                for(auto& controller:section.lanes)controller.nodeCount=0;
+            } else {
+                editor->arrangerProcessor.cancelMidiLearn();
+                for(auto& other:editor->data.sections)if(other.next==slot)other.next=-1;
+                section={};section.enabled=false;
+                editor->selected=0;
+                while(!editor->data.sections[(size_t)editor->selected].enabled)++editor->selected;
+                editor->lane=0;
+            }
+            editor->note=editor->node=-1;
+            editor->commit();editor->refresh();
+        });
+}
+void ArrangerEditor::layoutName(){
+    const int textWidth=juce::GlyphArrangement::getStringWidthInt(name.getFont(),name.getText());
+    pencil.setBounds(std::min(name.getRight()-26,name.getX()+8+textWidth),13,26,26);
+}
 void ArrangerEditor::refreshNames(){
-    for(int i=0;i<8;++i){auto& b=sections[(size_t)i];b.setVisible(i<data.count && data.sections[(size_t)i].enabled);b.setButtonText(data.sections[(size_t)i].name.data());b.triggerName=noteName(data.sections[(size_t)i].trigger);b.repaint();}
+    for(int i=0;i<8;++i){auto& b=sections[(size_t)i];b.setVisible(i<data.count && data.sections[(size_t)i].enabled);b.setButtonText(data.sections[(size_t)i].name.data());const int bars=data.sections[(size_t)i].bars;b.barLength=juce::String(bars)+(bars==1 ? " bar" : " bars");b.repaint();}
     next.clear(juce::dontSendNotification);next.addItem("Loop",1);
     for(int i:data.order)if(i<data.count && data.sections[(size_t)i].enabled)next.addItem(juce::String(data.sections[(size_t)i].name.data()),i+2);
     next.setSelectedId(data.sections[(size_t)selected].next+2,juce::dontSendNotification);
@@ -159,7 +239,8 @@ void ArrangerEditor::refreshNames(){
 }
 void ArrangerEditor::refreshLearn(){
     bool learning=arrangerProcessor.learnSlot.load()==selected;
-    learn.setButtonText(learning ? "Play a MIDI note..." : "Learn: "+noteName(data.sections[(size_t)selected].trigger));
+    const int trigger=data.sections[(size_t)selected].trigger;
+    learn.setButtonText(learning ? "Play a MIDI note..." : trigger<0 ? "MIDI Learn" : "Learn: "+noteName(trigger));
     learn.setColour(juce::TextButton::buttonColourId,learning?juce::Colour(0xff8e733e):panel);
 }
 void ArrangerEditor::refreshVelocity(){
@@ -181,9 +262,10 @@ void ArrangerEditor::refreshControllers(){
     for(int number=0;number<arranger::ccCount;++number)
         ccNumber.setItemEnabled(number+1,!used[(size_t)number]);
     const bool hasCC=section.laneCount>0;
-    for(auto* component:std::initializer_list<juce::Component*>{&ccNumber,&ccView,&ccAxis,&divider})
+    for(auto* component:std::initializer_list<juce::Component*>{&ccHeader,&ccNumber,&ccView,&ccAxis,&divider,&ccSelector,&removeCC})
         component->setVisible(hasCC);
     ccNumber.setSelectedId(section.laneCount>0 ? section.lanes[(size_t)lane].cc+1 : 0,juce::dontSendNotification);
+    addCC.setButtonText(hasCC ? "+ Add CC" : "+ Add CC Automation");
     addCC.setEnabled(section.laneCount<arranger::maxLanes);
     removeCC.setEnabled(hasCC);
     resized();
@@ -197,15 +279,18 @@ void ArrangerEditor::refresh(){
     velocity.setValue(noteVelocity,juce::dontSendNotification);channel.setValue(data.channel,juce::dontSendNotification);refreshVelocity();refreshControllers();
     offset.setValue(data.offsetMs,juce::dontSendNotification);tempo.setValue(data.tempo,juce::dontSendNotification);transpose.setValue(data.transpose,juce::dontSendNotification);mode.setSelectedId(data.manual ? 2:1,juce::dontSendNotification);
     notesPass.setToggleState(data.passNotes,juce::dontSendNotification);ccPass.setToggleState(data.passCC,juce::dontSendNotification);run.setToggleState(data.run,juce::dontSendNotification);run.setEnabled(data.manual);tempo.setEnabled(data.manual);
-    add.setEnabled(freeSlot()>=0);duplicate.setEnabled(freeSlot()>=0);int enabled=0;for(int i=0;i<data.count;++i)enabled+=data.sections[(size_t)i].enabled;remove.setEnabled(enabled>1);
+    add.setEnabled(freeSlot()>=0);duplicate.setEnabled(add.isEnabled());
 }
 void ArrangerEditor::paint(juce::Graphics& g){g.fillAll(pluginBackground);drawPluginTitle(g,arrangerProcessor.getName(),getWidth());}
 void ArrangerEditor::resized(){
     play.layout(getWidth());tabs.setBounds(12,72,getWidth()-24,getHeight()-84);
     const int widthChange=getWidth()-980;
     const int controlReduction=std::max(0,-widthChange)/3;
-    add.setBounds(12,12,174,28);
-    name.setBounds(198,12,216+widthChange,28);learn.setBounds(426+widthChange,12,162,28);duplicate.setBounds(600+widthChange,12,106,28);clear.setBounds(718+widthChange,12,106,28);remove.setBounds(836+widthChange,12,106,28);
+    listHeading.setBounds(12,62,140,26);add.setBounds(160,62,26,26);
+    name.setBounds(12,12,640+widthChange,28);layoutName();
+    learn.setBounds(694+widthChange,12,162,28);
+    duplicate.setBounds(864+widthChange,12,36,28);
+    overflow.setBounds(908+widthChange,12,36,28);
     actionSeparator.setBounds(12,53,940+widthChange,1);
     int visible=0;for(int index:data.order)if(index<data.count && data.sections[(size_t)index].enabled)sections[(size_t)index].setBounds(12,firstSectionY+visible++*43,174,36);
     labels[0].setBounds(198,62,112,18);length.setBounds(198,84,112,30);
@@ -223,7 +308,7 @@ void ArrangerEditor::resized(){
     const int rightEdge=952+widthChange;
     divider.setBounds(198,splitY,754+widthChange,12);
     ccHeader.setBounds(198,headerY,112,26);ccNumber.setBounds(316,headerY,90,26);
-    addCC.setBounds(rightEdge-162,headerY,28,26);
+    addCC.setBounds(hasCC ? rightEdge-228 : 198,headerY,hasCC ? 94 : 152,26);
     removeCC.setBounds(rightEdge-128,headerY,28,26);
     ccSelector.setBounds(rightEdge-94,headerY,94,26);
     roll.setSize((int)(data.sections[(size_t)selected].bars*barWidth*zoom),128*row);
@@ -237,13 +322,13 @@ void ArrangerEditor::resized(){
     constexpr int top=GlobalPanel::topPadding;
     GlobalPanel::field(labels[7],mode,left,top+50,210);
     run.setBounds(left+226,top+72,94,32);
-    GlobalPanel::field(labels[8],tempo,left,top+126,210);
+    GlobalPanel::stepper(labels[8],tempo,left,top+126);
     GlobalPanel::field(labels[6],transition,left,top+202);
     GlobalPanel::field(labels[9],offset,left,top+278);
-    GlobalPanel::field(labels[3],channel,right,top+50,210);
+    GlobalPanel::stepper(labels[3],channel,right,top+50);
     notesPass.setBounds(right,top+124,320,30);
     ccPass.setBounds(right,top+158,320,30);
-    GlobalPanel::field(labels[10],transpose,right,top+212,210);
+    GlobalPanel::stepper(labels[10],transpose,right,top+212);
 }
 void ArrangerEditor::timerCallback(){
     arrangerProcessor.applyMidiLearn();
@@ -255,7 +340,7 @@ void ArrangerEditor::timerCallback(){
     for(int i=0;i<data.count;++i) {
         auto& button=sections[(size_t)i];
         const auto state=i==queued ? State::queued : playing && i==active ? State::active : State::inactive;
-        const auto title=button.getButtonText()+(state==State::queued ? ", queued" : state==State::active ? ", active" : ", inactive");
+        const auto title=button.getButtonText()+", "+button.barLength+(state==State::queued ? ", queued" : state==State::active ? ", active" : ", inactive");
         if(button.getTitle()!=title)button.setTitle(title);
         if(button.playback!=state) {
             button.playback=state;

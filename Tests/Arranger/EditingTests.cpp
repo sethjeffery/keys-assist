@@ -10,7 +10,15 @@ struct Head:juce::AudioPlayHead {
 };
 int main(){
     juce::ScopedJuceInitialiser_GUI init;
-    auto processor=std::make_unique<ArrangerProcessor>();Head head;processor->setPlayHead(&head);processor->prepareToPlay(48000,128);
+    auto processor=std::make_unique<ArrangerProcessor>();
+    const auto initial=processor->song();
+    CHECK(initial.count==3 && processor->enabledSections.load()==7);
+    for(int i=0;i<initial.count;++i) {
+        const auto& section=initial.sections[(size_t)i];
+        CHECK(juce::String(section.name.data())=="Verse "+juce::String(i+1));
+        CHECK(section.count==0 && section.laneCount==0 && section.trigger==-1);
+    }
+    Head head;processor->setPlayHead(&head);processor->prepareToPlay(48000,128);
     auto editor=std::unique_ptr<juce::AudioProcessorEditor>(processor->createEditor());
     std::vector<juce::Component*> components;std::function<void(juce::Component*)> collect=[&](auto* c){components.push_back(c);for(auto* child:c->getChildren())collect(child);};collect(editor.get());
     juce::Component *piano=nullptr,*curve=nullptr;juce::Viewport* curveView=nullptr;juce::Slider* velocity=nullptr;
@@ -27,9 +35,9 @@ int main(){
     }
     CHECK(curveView && divider && selector && addLane && removeLane);
     CHECK(processor->song().sections[0].laneCount==0 && !curveView->isVisible() && !divider->isVisible());
-    CHECK(selector->getTextWhenNothingSelected()=="No CC");
+    CHECK(!selector->isVisible() && addLane->getButtonText()=="+ Add CC Automation" && addLane->getX()==divider->getX());
     addLane->onClick();
-    CHECK(curveView->isVisible() && divider->isVisible());
+    CHECK(curveView->isVisible() && divider->isVisible() && selector->isVisible() && addLane->getButtonText()=="+ Add CC");
     removeLane->onClick();
     CHECK(processor->song().sections[0].laneCount==0 && !curveView->isVisible() && !divider->isVisible());
     addLane->onClick();

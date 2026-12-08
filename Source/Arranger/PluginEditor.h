@@ -19,13 +19,15 @@ private:
     double barTicks() const;
     double playheadTick() const;
     void refreshVelocity();
+    void layoutName();
+    void showSectionMenu();
     void refreshControllers();
     void clearLearn();
     void setGlobal(const char* id,float value);
     void commit(); void refresh(); void refreshNames(); void refreshLearn(); void timerCallback() override;
     struct SectionButton:juce::TextButton {
         ArrangerEditor* owner=nullptr;int slot=-1;bool dragging=false,dropTarget=false,dropAfter=false;
-        juce::String triggerName;
+        juce::String barLength;
         enum class State { inactive, active, queued };
         State playback=State::inactive;
         void mouseDown(const juce::MouseEvent&) override;
@@ -80,11 +82,19 @@ private:
     GlobalPanel globalPanel;
     PluginTabs tabs;
     PlaybackButton play;
-    juce::Label name,ccHeader{"","CC Automation"};
+    juce::Label listHeading{"","ARRANGEMENTS"},name,ccHeader{"","CC Automation"};
     juce::Label actionSeparator,velocitySeparator;
     std::array<SectionButton,8> sections;
-    juce::TextButton remove{"Delete"};
-    juce::TextButton add{"Add+"},duplicate{"Duplicate"},clear{"Clear"},learn{"Learn trigger"};
+    struct IconButton:juce::TextButton {
+        enum class Icon { duplicate, overflow, pencil, midi };
+        IconButton(Icon glyph,const char* title);
+        Icon icon;
+    };
+    juce::TextButton add{"+"};
+    IconButton duplicate{IconButton::Icon::duplicate,"Duplicate arrangement"},
+               overflow{IconButton::Icon::overflow,"Arrangement actions"},
+               pencil{IconButton::Icon::pencil,"Rename arrangement"},
+               learn{IconButton::Icon::midi,"MIDI Learn"};
     juce::TextButton addCC{"+"},removeCC{juce::String::fromUTF8("\xe2\x88\x92")};
     juce::ComboBox length,grid,next,transition,mode,ccNumber,ccSelector;
     juce::Slider velocity,channel,offset,tempo,transpose;

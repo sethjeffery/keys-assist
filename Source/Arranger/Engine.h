@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 namespace arranger {
 constexpr int ppq=960, maxNotes=256, maxNodes=128, maxLanes=8, ccCount=120;
 // Per-note and per-section channel fields are retained only to read legacy state.
@@ -20,6 +21,7 @@ struct Section {
     std::array<Note,maxNotes> notes{};
     std::array<CCLane,maxLanes> lanes{};
 };
+inline void nameVerse(Section& section,int number) { std::snprintf(section.name.data(),section.name.size(),"Verse %d",number); }
 struct Song {
     std::array<char,64> name{};
     std::array<Section,8> sections{};

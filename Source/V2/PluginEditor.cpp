@@ -376,7 +376,7 @@ void PadPlayerV2Editor::resized() {
     GlobalPanel::field(labels[0],choices[0],left,top+50,210);
     toggles[0].setBounds(left+226,top+72,94,32);
     GlobalPanel::field(fadeInLabel,fadeIn,left,top+126);
-    GlobalPanel::field(labels[4],midiChannel,right,top+50,210);
+    GlobalPanel::stepper(labels[4],midiChannel,right,top+50);
     toggles[1].setBounds(right,top+124,320,30);
     toggles[2].setBounds(right,top+158,320,30);
     toggles[3].setBounds(right,top+212,320,30);

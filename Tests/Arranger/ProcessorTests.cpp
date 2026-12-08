@@ -223,7 +223,7 @@ int main(){
     auto image=editor->createComponentSnapshot(editor->getLocalBounds());auto output=juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerUI.png").createOutputStream();CHECK(output && output->setPosition(0) && output->truncate().wasOk());CHECK(juce::PNGImageFormat().writeImageToStream(image,*output));
     auto click=[&](const juce::String& text){for(auto* child:components)if(auto* button=dynamic_cast<juce::TextButton*>(child))if(button->getButtonText()==text){button->onClick();return;}CHECK(false);};
     // Section rename updates the arrangement list before the text editor closes.
-    juce::Label* sectionLabel=nullptr;for(auto* child:components)if(auto* label=dynamic_cast<juce::Label*>(child))if(label->getText()=="Arrangement 1")sectionLabel=label;CHECK(sectionLabel);sectionLabel->showEditor();auto* textEditor=sectionLabel->getCurrentTextEditor();CHECK(textEditor);textEditor->setText("Verse",false);textEditor->onTextChange();bool renamed=false;for(auto* child:components)if(auto* button=dynamic_cast<juce::TextButton*>(child))renamed|=button->getButtonText()=="Verse";CHECK(renamed && juce::String(restored.song().sections[0].name.data())=="Verse");sectionLabel->hideEditor(false);
+    juce::Label* sectionLabel=nullptr;for(auto* child:components)if(auto* label=dynamic_cast<juce::Label*>(child))if(label->getText()=="Verse 1")sectionLabel=label;CHECK(sectionLabel);sectionLabel->showEditor();auto* textEditor=sectionLabel->getCurrentTextEditor();CHECK(textEditor);textEditor->setText("Verse",false);textEditor->onTextChange();bool renamed=false;for(auto* child:components)if(auto* button=dynamic_cast<juce::TextButton*>(child))renamed|=button->getButtonText()=="Verse";CHECK(renamed && juce::String(restored.song().sections[0].name.data())=="Verse");sectionLabel->hideEditor(false);
     // Arrangement controls are above the notes; quantize is on Arrangements and channel is Global.
     bool quantizeHere=false;for(auto* child:components)if(auto* box=dynamic_cast<juce::ComboBox*>(child))if(box->getText()=="1/16"){quantizeHere=true;CHECK(box->getBottom()<noteView->getY());}CHECK(quantizeHere);
     // A bound Learn button must arm immediately, then capture replacement MIDI while stopped.
@@ -235,19 +235,34 @@ int main(){
     keyboard->mouseDown(mouse(keyboard,20,(127-60)*14+5));auditionMidi.clear();restored.processBlock(auditionAudio,auditionMidi);CHECK(auditionMidi.getNumEvents()==1 && (*auditionMidi.begin()).getMessage().isNoteOn());
     editor.reset();auditionMidi.clear();restored.processBlock(auditionAudio,auditionMidi);CHECK(auditionMidi.getNumEvents()==1 && (*auditionMidi.begin()).getMessage().isNoteOff());
     editor.reset(restored.createEditor());components.clear();collect(editor.get());
-    click("Learn: D#5");CHECK(restored.learnSlot.load()==0);click("Play a MIDI note...");CHECK(restored.learnSlot.load()==-1 && restored.song().sections[0].trigger==-1);click("Learn: -");CHECK(editor->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));CHECK(restored.learnSlot.load()==-1 && restored.song().sections[0].trigger==-1);
+    click("Learn: D#5");CHECK(restored.learnSlot.load()==0);click("Play a MIDI note...");CHECK(restored.learnSlot.load()==-1 && restored.song().sections[0].trigger==-1);click("MIDI Learn");CHECK(editor->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));CHECK(restored.learnSlot.load()==-1 && restored.song().sections[0].trigger==-1);
     // Dragging reorders stable slots without selecting or queuing another section.
-    juce::Component *first=nullptr,*last=nullptr,*duplicateButton=nullptr,*clearButton=nullptr,*deleteButton=nullptr,*addButton=nullptr;
-    for(auto* child:components){if(auto* button=dynamic_cast<juce::TextButton*>(child)){CHECK(button->getButtonText()!="Up" && button->getButtonText()!="Down" && button->getButtonText()!="Restart" && button->getButtonText()!="Cancel queue");if(button->getWidth()==174 && button->getButtonText()!="Add+" && (!first || button->getY()<first->getY()))first=button;if(button->getButtonText()=="Chorus")last=button;if(button->getButtonText()=="Duplicate")duplicateButton=button;if(button->getButtonText()=="Clear")clearButton=button;if(button->getButtonText()=="Delete")deleteButton=button;if(button->getButtonText()=="Add+")addButton=button;}if(auto* label=dynamic_cast<juce::Label*>(child))CHECK(label->getText()!="Sections");}
-    CHECK(first && last && duplicateButton && clearButton && deleteButton && addButton);CHECK(addButton->getY()==12 && addButton->getWidth()==first->getWidth());CHECK(clearButton->getX()>duplicateButton->getRight() && clearButton->getY()==duplicateButton->getY());CHECK(deleteButton->getX()>clearButton->getRight() && deleteButton->getY()==clearButton->getY());
+    juce::TextButton *first=nullptr,*last=nullptr,*duplicateButton=nullptr,*overflowButton=nullptr,*addButton=nullptr;
+    for(auto* child:components)if(auto* button=dynamic_cast<juce::TextButton*>(child)){
+        CHECK(button->getButtonText()!="Clear" && button->getButtonText()!="Delete");
+        if(button->getWidth()==174 && (!first || button->getY()<first->getY()))first=button;
+        if(button->getButtonText()=="Chorus")last=button;
+        if(button->getTitle()=="Duplicate arrangement")duplicateButton=button;
+        if(button->getTitle()=="Arrangement actions")overflowButton=button;
+        if(button->getTitle()=="Add arrangement")addButton=button;
+    }
+    CHECK(first && last && duplicateButton && overflowButton && addButton);
+    CHECK(addButton->getY()<first->getY() && addButton->getRight()==first->getRight());
+    CHECK(overflowButton->getX()>duplicateButton->getRight() && overflowButton->getY()==duplicateButton->getY());
     auto drag=[&](juce::Component* source,juce::Point<int> to){auto down=mouse(source,20,10);source->mouseDown(down);auto end=down.withNewPosition(to);source->mouseDrag(end);source->mouseUp(end);};
     const int firstRowY=first->getY();
     int pending=restored.requested.load();drag(first,{20,last->getBounds().getCentreY()-first->getY()});CHECK(restored.song().order[0]==1 && restored.song().order[1]==2 && restored.song().order[2]==0 && restored.requested.load()==pending);CHECK(restored.song().sections[0].notes[0].pitch==60);
     drag(first,{20,firstRowY+18-first->getY()});CHECK(restored.song().order[0]==0 && restored.song().order[1]==1 && restored.song().order[2]==2);
     drag(first,{500,150});CHECK(restored.song().order[0]==0 && restored.requested.load()==pending);
     drag(first,{20,last->getBounds().getCentreY()-first->getY()});CHECK(restored.song().order[0]==1);
-    click("Delete");CHECK(!restored.song().sections[0].enabled && restored.song().sections[1].enabled);
-    click("Add+");CHECK(restored.song().sections[0].enabled && restored.song().count==3 && restored.song().sections[0].laneCount==0);
+    duplicateButton->onClick();
+    const auto duplicated=restored.song();
+    CHECK(duplicated.count==4 && duplicated.sections[3].count==duplicated.sections[0].count);
+    CHECK(juce::String(duplicated.sections[3].name.data())=="Verse 4");
+    addButton->onClick();
+    const auto added=restored.song();
+    CHECK(added.count==5 && added.sections[4].count==0 && added.sections[4].laneCount==0);
+    CHECK(juce::String(added.sections[4].name.data())=="Verse 5");
     restored.getStateInformation(state);ArrangerProcessor ordered;ordered.setStateInformation(state.getData(),(int)state.getSize());CHECK(ordered.song().order[0]==1);
     juce::TabbedComponent* tabs=nullptr;for(auto* child:components)if(auto* tab=dynamic_cast<juce::TabbedComponent*>(child))tabs=tab;CHECK(tabs && tabs->getNumTabs()==2 && tabs->getTabNames()[0]=="Arrangements");tabs->setCurrentTabIndex(1);components.clear();collect(editor.get());bool offsetSlider=false,transposeSlider=false,channelSlider=false;for(auto* child:components)if(auto* slider=dynamic_cast<juce::Slider*>(child)){if(slider->getMinimum()==1 && slider->getMaximum()==16){channelSlider=true;slider->setValue(9,juce::sendNotificationSync);CHECK(restored.song().channel==9);}if(slider->getMinimum()==-300){offsetSlider=true;CHECK(slider->getSliderStyle()==juce::Slider::LinearHorizontal);}if(slider->getMinimum()==-12 && slider->getMaximum()==12)transposeSlider=true;}CHECK(offsetSlider && transposeSlider && channelSlider);
     auto globalImage=editor->createComponentSnapshot(editor->getLocalBounds());auto globalOutput=juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerGlobalUI.png").createOutputStream();CHECK(globalOutput && globalOutput->setPosition(0) && globalOutput->truncate().wasOk());CHECK(juce::PNGImageFormat().writeImageToStream(globalImage,*globalOutput));
