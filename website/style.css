@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  --navbar-height: 76px;
   --bg: #10181d;
   --panel: #1a262d;
   --line: #2c3c44;
@@ -16,7 +17,7 @@ button { font: inherit; cursor: pointer; color: inherit; }
 h1, h2, p { margin: 0; }
 .wrap { width: min(1160px, calc(100% - 72px)); margin-inline: auto; }
 .site-header, footer { display: flex; justify-content: space-between; align-items: center; gap: 18px; }
-.site-header { height: 76px; }
+.site-header { height: var(--navbar-height); }
 .brand, nav { display: flex; align-items: center; gap: 12px; }
 .brand { font-weight: 750; white-space: nowrap; }
 .mark { display: grid; grid-template-columns: repeat(3, 5px); gap: 2px; color: var(--teal); }
@@ -27,7 +28,7 @@ h1, h2, p { margin: 0; }
 @keyframes dot-pulse { from { scale: .37; } to { scale: 1; } }
 nav { gap: clamp(14px, 4vw, 36px); font-size: .875rem; color: var(--muted); }
 nav a:hover, footer a:hover { color: var(--teal); }
-.hero { position: relative; isolation: isolate; overflow: hidden; }
+.hero, .download { position: relative; isolation: isolate; overflow: hidden; background: var(--bg); }
 .hero-copy { padding-block: clamp(82px, 12vw, 156px) clamp(90px, 12vw, 150px); }
 .eyebrow { color: var(--teal); font: 650 .8125rem/1.3 ui-monospace, monospace; letter-spacing: .15em; text-transform: uppercase; }
 h1 { font-size: clamp(3.7rem, 11vw, 9rem); line-height: .97; letter-spacing: -.085em; margin: 16px 0 24px; }
@@ -43,23 +44,23 @@ h1 { font-size: clamp(3.7rem, 11vw, 9rem); line-height: .97; letter-spacing: -.0
 @property --y2 { syntax: '<length-percentage>'; inherits: false; initial-value: 69%; }
 @property --x3 { syntax: '<length-percentage>'; inherits: false; initial-value: 49%; }
 @property --y3 { syntax: '<length-percentage>'; inherits: false; initial-value: 59%; }
-.hero-art {
+.halftone-art {
   position: absolute; z-index: -1; inset: 0; isolation: isolate;
   background: var(--panel);
   mix-blend-mode: lighten;
 }
-.hero { background: var(--bg); }
 .halftone {
   position: absolute; inset: 0;
   --pattern: radial-gradient(closest-side, #707070 50%, white 100%) 0 / 24px 24px space;
   --orb: rgb(0 0 0 / .25);
+  --map-base: #d9d9d9;
   background:
     var(--pattern),
     radial-gradient(ellipse 43% 69% at var(--x1) var(--y1), var(--orb), transparent),
     radial-gradient(ellipse 41% 65% at var(--x2) var(--y2), var(--orb), transparent),
-    radial-gradient(ellipse 42% 67% at var(--x3) var(--y3), var(--orb), transparent) #d9d9d9;
+    radial-gradient(ellipse 42% 67% at var(--x3) var(--y3), var(--orb), transparent) var(--map-base);
   background-blend-mode: multiply, multiply, multiply, multiply;
-  /* White dots expose the panel color; lighten blends the black field into the hero background. */
+  /* White dots expose the panel color; lighten blends the black field into the section background. */
   filter: blur(6px) contrast(30) invert(1);
   mix-blend-mode: multiply;
   animation: orbit-one 11s ease-in-out infinite alternate,
@@ -168,7 +169,12 @@ h2 { font-size: clamp(1.85rem, 3.6vw, 3.35rem); line-height: 1.04; letter-spacin
 .automation-grid i:nth-child(1) { left: 1%; top: 80%; }
 .automation-grid i:nth-child(2) { left: 31%; top: 25%; }
 .automation-grid i:nth-child(3) { left: 68%; top: 52%; }
-.download { background: radial-gradient(ellipse at 50% 100%, #203e40, #17252b 75%); text-align: center; border-block: 1px solid var(--line); }
+.download { text-align: center; }
+.download .halftone {
+  --pattern: radial-gradient(closest-side, #606060 64%, white 100%) 0 / 24px 24px space;
+  --orb: rgb(0 0 0 / .08);
+  --map-base: #c5c5c5;
+}
 .download-inner { padding-block: 70px; }
 .download .button { background: var(--teal); color: #0d2222; min-height: 57px; padding-inline: 36px; margin-top: 28px; }
 .download .button:hover { background: #8ce6d9; }
@@ -176,10 +182,14 @@ h2 { font-size: clamp(1.85rem, 3.6vw, 3.35rem); line-height: 1.04; letter-spacin
 footer { padding-block: 25px; color: var(--muted); font-size: .875rem; }
 .motion-paused .mark i, .motion-paused .halftone, .motion-paused .particle { animation-play-state: paused; }
 .motion-paused .playback button::before { transition: none; }
+@media (width > 760px) {
+  .hero { display: grid; align-items: center; min-height: calc(100vh - var(--navbar-height)); }
+  .hero-copy { padding-block: clamp(32px, 8vh, 96px); }
+}
 @media (max-width: 760px) {
   .wrap { width: calc(100% - 36px); }
   article { grid-template-columns: 1fr; padding-block: 32px; gap: 20px; }
-  .site-header { height: 62px; }
+  :root { --navbar-height: 62px; }
 }
 @media (max-width: 420px) {
   h1 { font-size: clamp(2.8rem, 14vw, 3.7rem); }
