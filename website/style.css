@@ -16,7 +16,7 @@ button { font: inherit; cursor: pointer; color: inherit; }
 h1, h2, p { margin: 0; }
 .wrap { width: min(1160px, calc(100% - 72px)); margin-inline: auto; }
 .site-header, footer { display: flex; justify-content: space-between; align-items: center; gap: 18px; }
-.site-header { height: 76px; border-bottom: 1px solid var(--line); }
+.site-header { height: 76px; }
 .brand, nav { display: flex; align-items: center; gap: 12px; }
 .brand { font-weight: 750; white-space: nowrap; }
 .mark { display: grid; grid-template-columns: repeat(3, 5px); gap: 2px; color: var(--teal); }
@@ -37,11 +37,11 @@ h1 { font-size: clamp(3.7rem, 11vw, 9rem); line-height: .97; letter-spacing: -.0
 .lede { max-width: 34ch; color: var(--muted); font-size: clamp(1.05rem, 2.1vw, 1.35rem); line-height: 1.55; }
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 49px; padding: 0 22px; border-radius: 6px; border: 1px solid #47746f; font-weight: 700; background: #192b2f; }
 .button:hover { background: #25433f; }
-@property --x1 { syntax: '<length-percentage>'; inherits: false; initial-value: 76%; }
+@property --x1 { syntax: '<length-percentage>'; inherits: false; initial-value: 19%; }
 @property --y1 { syntax: '<length-percentage>'; inherits: false; initial-value: 27%; }
-@property --x2 { syntax: '<length-percentage>'; inherits: false; initial-value: 92%; }
+@property --x2 { syntax: '<length-percentage>'; inherits: false; initial-value: 85%; }
 @property --y2 { syntax: '<length-percentage>'; inherits: false; initial-value: 69%; }
-@property --x3 { syntax: '<length-percentage>'; inherits: false; initial-value: 54%; }
+@property --x3 { syntax: '<length-percentage>'; inherits: false; initial-value: 49%; }
 @property --y3 { syntax: '<length-percentage>'; inherits: false; initial-value: 59%; }
 .hero-art {
   position: absolute; z-index: -1; inset: 0; isolation: isolate;
@@ -51,13 +51,15 @@ h1 { font-size: clamp(3.7rem, 11vw, 9rem); line-height: .97; letter-spacing: -.0
 .hero { background: var(--bg); }
 .halftone {
   position: absolute; inset: 0;
-  --pattern: radial-gradient(closest-side, #959595, white) 0 / 23px 23px space;
+  --pattern: radial-gradient(closest-side, #909090, white) 0 / 23px 23px space;
+  /* Even full overlap leaves the map at 153/255, above the filter threshold in the dot gaps. */
+  --orb: rgb(0 0 0 / .11);
   background:
     var(--pattern),
-    radial-gradient(ellipse 43% 69% at var(--x1) var(--y1), #949494, transparent),
-    radial-gradient(ellipse 32% 65% at var(--x2) var(--y2), #999, transparent),
-    radial-gradient(ellipse 38% 49% at var(--x3) var(--y3), #a5a5a5, transparent) white;
-  background-blend-mode: multiply;
+    radial-gradient(ellipse 43% 69% at var(--x1) var(--y1), var(--orb), transparent),
+    radial-gradient(ellipse 41% 65% at var(--x2) var(--y2), var(--orb), transparent),
+    radial-gradient(ellipse 42% 67% at var(--x3) var(--y3), var(--orb), transparent) #d9d9d9;
+  background-blend-mode: multiply, normal, normal, normal;
   /* White dots expose the panel color; lighten blends the black field into the hero background. */
   filter: contrast(24) invert(1);
   mix-blend-mode: multiply;
@@ -66,21 +68,20 @@ h1 { font-size: clamp(3.7rem, 11vw, 9rem); line-height: .97; letter-spacing: -.0
              orbit-three 19s ease-in-out infinite alternate;
 }
 @keyframes orbit-one {
-  0% { --x1: 76%; --y1: 27%; }
-  52% { --x1: 54%; --y1: 17%; }
-  100% { --x1: 84%; --y1: 43%; }
+  0% { --x1: 19%; --y1: 27%; }
+  52% { --x1: 31%; --y1: 17%; }
+  100% { --x1: 12%; --y1: 43%; }
 }
 @keyframes orbit-two {
-  0% { --x2: 92%; --y2: 69%; }
-  60% { --x2: 99%; --y2: 38%; }
-  100% { --x2: 70%; --y2: 72%; }
+  0% { --x2: 85%; --y2: 69%; }
+  60% { --x2: 94%; --y2: 38%; }
+  100% { --x2: 74%; --y2: 72%; }
 }
 @keyframes orbit-three {
-  0% { --x3: 54%; --y3: 59%; }
-  42% { --x3: 69%; --y3: 74%; }
-  100% { --x3: 45%; --y3: 43%; }
+  0% { --x3: 49%; --y3: 59%; }
+  42% { --x3: 61%; --y3: 74%; }
+  100% { --x3: 40%; --y3: 43%; }
 }
-.products { border-top: 1px solid var(--line); }
 .section-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 19px; }
 #motion { background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 7px 10px; color: var(--muted); font-size: .8125rem; }
 article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.65fr); align-items: center; gap: clamp(24px, 4vw, 56px); padding-block: 44px; border-bottom: 1px solid var(--line); }
