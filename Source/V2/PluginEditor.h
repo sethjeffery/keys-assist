@@ -58,8 +58,7 @@ private:
     std::array<juce::ToggleButton,5> toggles;
     struct Keyboard : juce::Component {
         explicit Keyboard(const PadPlayerV2Editor& owner) : editor(owner) {}
-        static constexpr int lockHeight=19, particleHeight=16;
-        static constexpr int keyY=lockHeight+particleHeight;
+        static constexpr int lockHeight=19, keyY=35, particleHeight=30;
         static constexpr double particleLifetime=950.0;
         struct Emitter {
             struct Particle { double birth=0; float offset=0; };

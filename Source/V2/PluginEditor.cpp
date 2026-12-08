@@ -357,9 +357,13 @@ void PadPlayerV2Editor::Keyboard::paintOverChildren(juce::Graphics& g) {
             if (birth<=0 || now-birth>=particleLifetime) continue;
             const auto rise=(float)((now-birth)/particleLifetime);
             const float x=(float)bounds.getCentreX()+offset*(1.f+.3f*rise);
-            const float radius=particle%3==1 ? 1.45f : 1.f;
-            const float y=(float)bounds.getY()-radius-rise*(particleHeight-2.f*radius);
-            g.setColour(juce::Colour(0xff43c6b1).withAlpha(1.8f*rise*(1.f-rise)));
+            const float radius=particle%3==1 ? 1.8f : 1.35f;
+            const float glowRadius=radius+1.25f;
+            const float y=(float)bounds.getY()-glowRadius-rise*(particleHeight-2.f*glowRadius);
+            const float opacity=juce::jmin(1.f,8.f*rise)*(1.f-rise);
+            g.setColour(juce::Colour(0xff43c6b1).withAlpha(.25f*opacity));
+            g.fillEllipse(x-glowRadius,y-glowRadius,2.f*glowRadius,2.f*glowRadius);
+            g.setColour(juce::Colour(0xff91f5e2).withAlpha(opacity));
             g.fillEllipse(x-radius,y-radius,2.f*radius,2.f*radius);
         }
     }
