@@ -20,6 +20,7 @@ private:
     double playheadTick() const;
     void refreshVelocity();
     void layoutName();
+    void editSection(int slot);
     void showSectionMenu();
     void refreshControllers();
     void showCCMenu();
@@ -29,7 +30,8 @@ private:
     struct SectionButton:juce::TextButton {
         ArrangerEditor* owner=nullptr;int slot=-1;bool dragging=false,dropTarget=false,dropAfter=false;
         juce::String barLength;
-        enum class State { inactive, active, queued };
+        bool playIconClick=false;
+        enum class State { inactive, ready, active, queued };
         State playback=State::inactive;
         void mouseDown(const juce::MouseEvent&) override;
         void mouseDrag(const juce::MouseEvent&) override;
@@ -78,16 +80,26 @@ private:
         void mouseUp(const juce::MouseEvent&) override;
         void visibilityChanged() override;
     } keys;
-    juce::Viewport viewport,keyboardView,ccView;
+    struct PianoViewport:juce::Viewport {
+        std::function<void()> onScroll;
+        juce::Point<int> previousPosition;
+        void visibleAreaChanged(const juce::Rectangle<int>& area) override {
+            if(area.getPosition()==previousPosition)return;
+            previousPosition=area.getPosition();
+            if(onScroll)onScroll();
+        }
+    } viewport;
+    juce::Viewport keyboardView,ccView;
+    bool movingViewport=false;
     juce::Component performancePanel;
     GlobalPanel globalPanel;
     PluginTabs tabs;
     PlaybackButton play;
-    juce::Label listHeading{"","ARRANGEMENTS"},name,ccHeader{"","CC Automation"},ccNumber;
+    juce::Label listHeading{"","ARRANGEMENTS"},name;
     juce::Label actionSeparator,velocitySeparator;
     std::array<SectionButton,8> sections;
     struct IconButton:juce::TextButton {
-        enum class Icon { duplicate, overflow, pencil, midi };
+        enum class Icon { duplicate, overflow, pencil, midi, follow };
         IconButton(Icon glyph,const char* title);
         Icon icon;
     };
@@ -95,7 +107,8 @@ private:
     IconButton duplicate{IconButton::Icon::duplicate,"Duplicate arrangement"},
                overflow{IconButton::Icon::overflow,"Arrangement actions"},
                pencil{IconButton::Icon::pencil,"Rename arrangement"},
-               learn{IconButton::Icon::midi,"MIDI Learn"};
+               learn{IconButton::Icon::midi,"MIDI Learn"},
+               follow{IconButton::Icon::follow,"Follow Playback"};
     juce::TextButton addCC{"+"},removeCC{juce::String::fromUTF8("\xe2\x88\x92")};
     juce::ComboBox length,grid,next,transition,mode,ccSelector;
     juce::Slider velocity,channel,offset,tempo,transpose;

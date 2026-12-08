@@ -270,6 +270,30 @@ int main(){
     const auto added=restored.song();
     CHECK(added.count==5 && added.sections[4].count==0 && added.sections[4].laneCount==0);
     CHECK(juce::String(added.sections[4].name.data())=="Verse 5");
+    juce::TextButton* followPlayback=nullptr;
+    juce::Viewport* followView=nullptr;
+    juce::Label* editedName=nullptr;
+    for(auto* child:components){
+        if(child->getTitle()=="Follow Playback")followPlayback=dynamic_cast<juce::TextButton*>(child);
+        if(auto* view=dynamic_cast<juce::Viewport*>(child);view && view->getWidth()>100 && view->getViewedComponent()->getHeight()==128*14)followView=view;
+        if(auto* label=dynamic_cast<juce::Label*>(child);label && label->getText()=="Verse 5")editedName=label;
+    }
+    CHECK(followPlayback && followView && editedName);
+    auto trackingSong=restored.song();
+    trackingSong.sections[2].bars=3;
+    restored.update(trackingSong);
+    restored.playing.store(2);restored.position.store(6);restored.running.store(true);
+    followPlayback->setToggleState(true,juce::dontSendNotification);
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode,.08,false);
+    CHECK(editedName->getText()=="Chorus" && followView->getViewPositionX()>0);
+    CHECK(followPlayback->getToggleState());
+    followView->setViewPosition(10,followView->getViewPositionY());
+    CHECK(!followPlayback->getToggleState());
+    followPlayback->setToggleState(true,juce::dontSendNotification);
+    first->onClick();
+    CHECK(editedName->getText()=="Verse" && !followPlayback->getToggleState());
+    CHECK(restored.requested.load()==pending);
+    restored.running.store(false);
     restored.getStateInformation(state);ArrangerProcessor ordered;ordered.setStateInformation(state.getData(),(int)state.getSize());CHECK(ordered.song().order[0]==1);
     juce::TabbedComponent* tabs=nullptr;for(auto* child:components)if(auto* tab=dynamic_cast<juce::TabbedComponent*>(child))tabs=tab;CHECK(tabs && tabs->getNumTabs()==2 && tabs->getTabNames()[0]=="Arrangements");tabs->setCurrentTabIndex(1);components.clear();collect(editor.get());bool offsetSlider=false,transposeSlider=false,channelSlider=false;for(auto* child:components)if(auto* slider=dynamic_cast<juce::Slider*>(child)){if(slider->getMinimum()==1 && slider->getMaximum()==16){channelSlider=true;slider->setValue(9,juce::sendNotificationSync);CHECK(restored.song().channel==9);}if(slider->getMinimum()==-300){offsetSlider=true;CHECK(slider->getSliderStyle()==juce::Slider::LinearHorizontal);}if(slider->getMinimum()==-12 && slider->getMaximum()==12)transposeSlider=true;}CHECK(offsetSlider && transposeSlider && channelSlider);
     auto globalImage=editor->createComponentSnapshot(editor->getLocalBounds());auto globalOutput=juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerGlobalUI.png").createOutputStream();CHECK(globalOutput && globalOutput->setPosition(0) && globalOutput->truncate().wasOk());CHECK(juce::PNGImageFormat().writeImageToStream(globalImage,*globalOutput));
