@@ -56,7 +56,14 @@ private:
     juce::Label jumpBiasLabel, velocityLabel, fadeInLabel;
     std::array<RangeDial,3> playbackRanges;
     std::array<juce::ToggleButton,5> toggles;
-    juce::Component keyboard;
+    struct Keyboard : juce::Component {
+        explicit Keyboard(const PadPlayerV2Editor& owner) : editor(owner) {}
+        static constexpr int particleHeight=16;
+        std::array<double,padv2::pitchCount> noteStarted{};
+        void paint(juce::Graphics&) override;
+    private:
+        const PadPlayerV2Editor& editor;
+    } keyboard{*this};
     juce::Viewport keyboardViewport;
     std::array<juce::TextButton,padv2::pitchCount> keys;
     std::array<LockButton,padv2::pitchCount> locks;
