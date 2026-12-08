@@ -26,7 +26,7 @@ h1, h2, p { margin: 0; }
   --end-size: .42;
   width: 5px; height: 5px; border-radius: 50%; background: currentColor;
   scale: var(--start-size);
-  animation: dot-pulse calc(2.7s + var(--dot) * .41s) ease-in-out calc(.3s + var(--dot) * .09s) infinite alternate;
+  animation: dot-pulse calc(2.7s + var(--dot) * .41s) ease-in-out calc(2.2s + var(--dot) * .09s) infinite alternate backwards;
 }
 .mark i:nth-child(2), .mark i:nth-child(6), .mark i:nth-child(8) {
   --start-size: .38;
