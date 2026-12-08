@@ -171,9 +171,9 @@ h2 { font-size: clamp(1.85rem, 3.6vw, 3.35rem); line-height: 1.04; letter-spacin
 .automation-grid i:nth-child(3) { left: 68%; top: 52%; }
 .download { text-align: center; }
 .download .halftone {
-  --pattern: radial-gradient(closest-side, #606060 64%, white 100%) 0 / 24px 24px space;
-  --orb: rgb(0 0 0 / .08);
-  --map-base: #c5c5c5;
+  --pattern: radial-gradient(closest-side, #606060 66%, white 100%) 0 / 14px 14px space;
+  --orb: rgb(0 0 0 / .1);
+  --map-base: #cdcdc5;
 }
 .download-inner { padding-block: 70px; }
 .download .button { background: var(--teal); color: #0d2222; min-height: 57px; padding-inline: 36px; margin-top: 28px; }
