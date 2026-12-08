@@ -4,6 +4,13 @@ const elapsed = { playback: 0, generative: 0, arranger: 0 };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let paused = reducedMotion.matches;
 let playbackKey = 0;
+let level = .66;
+let nextLevel = 0;
+const voices = [
+  { offsets: [0, 2, 4], step: 0, nextNote: 1.3, nextParticle: 0 },
+  { offsets: [7, 9, 5], step: 0, nextNote: 2.2, nextParticle: .08 },
+  { offsets: [12, 16, 14], step: 0, nextNote: 3.3, nextParticle: .14 }
+];
 let root = 7;
 let scene = 0;
 
@@ -34,6 +41,11 @@ const playbackButtons = makeToneButtons('playback-tones', playbackKey, index => 
 makeToneButtons('root-tones', root, index => {
   root = index;
   elapsed.generative = 0;
+  voices.forEach((voice, index) => {
+    voice.step = 0;
+    voice.nextNote = 1.3 + index;
+    voice.nextParticle = index * .07;
+  });
 });
 
 const keyboard = document.querySelector('#keys');
@@ -53,17 +65,19 @@ const keys = Array.from({ length: 36 }, (_, index) => {
     label.textContent = `C${3 + index / 12}`;
     key.append(label);
   }
-  for (let particle = 0; particle < 4; particle++) {
-    const dot = document.createElement('i');
-    dot.className = 'particle';
-    dot.style.setProperty('--x', `${20 + ((index * 37 + particle * 53) % 61)}%`);
-    dot.style.setProperty('--delay', `${-particle * .23}s`);
-    dot.style.setProperty('--drift', `${particle * 4 - 6}px`);
-    key.append(dot);
-  }
   keyboard.append(key);
   return key;
 });
+
+function emitParticle(key) {
+  const dot = document.createElement('i');
+  dot.className = 'particle';
+  dot.style.setProperty('--x', `${20 + Math.random() * 60}%`);
+  dot.style.setProperty('--life', `${.65 + Math.random() * .65}s`);
+  dot.style.setProperty('--drift', `${Math.random() * 16 - 8}px`);
+  dot.addEventListener('animationend', () => dot.remove(), { once: true });
+  key.append(dot);
+}
 
 const arrangements = [
   [[0, 12, 9], [25, 19, 9], [50, 36, 4]],
@@ -128,19 +142,34 @@ document.querySelectorAll('[data-transport]').forEach(button => {
 });
 
 function render(delta = 0) {
-  const pulse = .64 + .10 * Math.sin(elapsed.playback * 2.6) + .045 * Math.sin(elapsed.playback * 7);
+  if (delta && elapsed.playback >= nextLevel) {
+    level = .52 + Math.random() * .26;
+    nextLevel = elapsed.playback + .08 + Math.random() * .48;
+  }
   playbackButtons.forEach((button, index) => {
-    const target = demos.playback && index === playbackKey ? pulse : 0;
+    const target = demos.playback && index === playbackKey ? level : 0;
     trackLevels[index] += (target - trackLevels[index]) * (paused ? 1 : Math.min(1, delta * 5));
     button.style.setProperty('--level', trackLevels[index].toFixed(3));
   });
 
   const scale = [0, 2, 4, 5, 7, 9, 11];
-  const voicings = [[0, 7, 12], [0, 4, 14], [0, 9, 16], [0, 7, 19]];
-  const activeKeys = voicings[Math.floor(elapsed.generative / 3) % voicings.length];
+  const rootKey = root + (root < 7 ? 12 : 0);
+  const now = elapsed.generative;
+  const activeKeys = demos.generative ? voices.map(voice => {
+    if (now >= voice.nextNote) {
+      voice.step = (voice.step + 1) % voice.offsets.length;
+      voice.nextNote = now + 1.1 + Math.random() * 2.6;
+    }
+    const index = rootKey + voice.offsets[voice.step];
+    if (delta && now >= voice.nextParticle) {
+      emitParticle(keys[index]);
+      voice.nextParticle = now + .15 + Math.random() * .18;
+    }
+    return index;
+  }) : [];
   keys.forEach((key, index) => {
     key.classList.toggle('in-scale', scale.includes((index - root + 12) % 12));
-    key.classList.toggle('active', demos.generative && activeKeys.includes(index - root - (root < 7 ? 12 : 0)));
+    key.classList.toggle('active', activeKeys.includes(index));
   });
 
   const progress = (elapsed.arranger * 25) % 100;
