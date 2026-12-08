@@ -22,13 +22,13 @@ ctest --test-dir build --output-on-failure
 
 AU output: `build/PadPlayer_artefacts/Release/AU/Multitrack Playback.component`.
 
-The current release is arm64 only, targets macOS 11+, and is not Developer ID signed or notarized. The deployment target is not a substitute for testing on older operating systems. For an Intel/universal release, build with `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` and validate on the target machines.
+The local build above is arm64. Public Keys Assist installers support Intel and Apple silicon, target macOS 11 or later, and are Developer ID signed and notarized. Test on each supported architecture and any macOS versions claimed as tested.
 
 For the local optional standalone app: `cmake --build build --target PadPlayer_Standalone -j 4`.
 
 ## Keys Assist installer
 
-Build all three universal Audio Units with the SDK from the selected Xcode:
+Set `version` to the suite version you are packaging, then build all three universal Audio Units with the SDK from the selected Xcode:
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -36,10 +36,8 @@ export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
 cmake -S . -B build/universal -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_SYSROOT="$SDKROOT" \
   '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
 cmake --build build/universal --target PadPlayer_AU PadPlayerV2_AU Arranger_AU -j 8
-packaging/build-installer.sh build/universal 1.0.0 dist/Keys-Assist-1.0.0-unsigned.pkg
+packaging/build-installer.sh build/universal "$version" "dist/Keys-Assist-$version-unsigned.pkg"
 ```
-
-For the website download, copy the signed and notarized package to the versioned path linked from `website/index.html` under `website/downloads/` before deploying the static files.
 
 The package installs the Audio Units for the current macOS account. Quit MainStage before installing. The **Auto-Pad Generator Examples** checkbox is selected by default. With it selected, the installer copies the bundled concert to `~/Music/MainStage/` and reveals it in Finder. If a concert with that name is already there, the installer reveals the existing copy and preserves its contents. Clear the checkbox to install only the Audio Units.
 
@@ -48,17 +46,28 @@ For direct distribution, install **Developer ID Application** and **Developer ID
 ```sh
 export DEVELOPER_ID_APPLICATION='Developer ID Application: NAME (TEAMID)'
 export DEVELOPER_ID_INSTALLER='Developer ID Installer: NAME (TEAMID)'
-packaging/build-installer.sh build/universal 1.0.0 dist/Keys-Assist-1.0.0.pkg
-xcrun notarytool store-credentials keys-assist
-xcrun notarytool submit dist/Keys-Assist-1.0.0.pkg --keychain-profile keys-assist --wait
+pkg="dist/Keys-Assist-$version.pkg"
+packaging/build-installer.sh build/universal "$version" "$pkg"
+xcrun notarytool submit "$pkg" --keychain-profile keys-assist --wait
 # Continue once Apple's submission status is Accepted.
-xcrun stapler staple dist/Keys-Assist-1.0.0.pkg
-xcrun stapler validate dist/Keys-Assist-1.0.0.pkg
-pkgutil --check-signature dist/Keys-Assist-1.0.0.pkg
-spctl --assess --type install --verbose dist/Keys-Assist-1.0.0.pkg
+xcrun stapler staple "$pkg"
+xcrun stapler validate "$pkg"
+pkgutil --check-signature "$pkg"
+spctl --assess --type install --verbose "$pkg"
 ```
 
 Before publishing, test the stapled package from a clean account with the checkbox selected and cleared. Open the example concert and play its patches in MainStage to verify that the required instruments and sounds are available. Publish the matching complete source and third-party notices alongside the package, as with the previous release.
+
+## Publishing Keys Assist
+
+Use this workflow for every public installer release.
+
+1. Check `gh release list --repo sethjeffery/keys-assist`, remote tags, and any installer versions already distributed. Set `version` to the requested version or the next unused patch version. Build from a committed revision of `main` with its pinned JUCE submodule. Use an isolated checkout or archived source when the working tree has unrelated edits.
+2. Follow [Keys Assist installer](#keys-assist-installer) to build all three universal Audio Units, run all CTest suites, and sign, notarize, staple, and verify the package. Use the existing `keys-assist` notarization keychain profile. If it needs setup, run `xcrun notarytool store-credentials keys-assist`. Record the installer and MainStage checks performed.
+3. Archive complete corresponding source from that same revision, including the pinned JUCE tree, examples, build instructions, licences, and notices. Name the assets `Keys-Assist-$version.pkg`, `Keys-Assist-$version-source.zip`, and `Keys-Assist-$version-SHA256SUMS.txt`. Generate SHA-256 checksums after stapling.
+4. Tag the built commit `v$version`, push it and the source to GitHub, and use `gh release create` with `--verify-tag --draft` to upload all three assets and release notes. Download the draft assets and check them against the local files. Publish with `gh release edit "v$version" --draft=false --latest` and verify the release and installer are public.
+5. Update the download button in `website/index.html` and the version label and download link in `README.md` to `https://github.com/sethjeffery/keys-assist/releases/download/v$version/Keys-Assist-$version.pkg`. Update any stale release information in the README. Commit these updates and push `main` to deploy the production website through Vercel. GitHub Releases hosts the installer.
+6. Verify that the [production website](https://keys-assist.vercel.app/) and [GitHub README](https://github.com/sethjeffery/keys-assist#readme) both link to the new installer. Follow the production download link and verify the file against the published checksum. A published GitHub release alone does not complete the workflow.
 
 ## Playing
 
