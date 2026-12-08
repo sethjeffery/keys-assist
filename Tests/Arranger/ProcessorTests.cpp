@@ -234,7 +234,7 @@ int main(){
     // Arrangement controls are above the notes; quantize is on Arrangements and channel is Global.
     bool quantizeHere=false;for(auto* child:components)if(auto* box=dynamic_cast<juce::ComboBox*>(child))if(box->getText()=="1/16"){quantizeHere=true;CHECK(box->getBottom()<noteView->getY());}CHECK(quantizeHere);
     // A bound Learn button must arm immediately, then capture replacement MIDI while stopped.
-    click("Learn: C2");CHECK(restored.learnSlot.load()==0 && restored.song().sections[0].trigger==36);
+    click("Trigger: C2");CHECK(restored.learnSlot.load()==0 && restored.song().sections[0].trigger==36);
     restored.prepareToPlay(48000,128);juce::AudioBuffer<float> midiOnly(0,0);juce::MidiBuffer learnInput;
     learnInput.addEvent(juce::MidiMessage::noteOn(16,75,(juce::uint8)100),3);learnInput.addEvent(juce::MidiMessage::noteOff(16,75),4);
     restored.processBlock(midiOnly,learnInput);CHECK(learnInput.isEmpty());restored.applyMidiLearn();CHECK(restored.song().sections[0].trigger==75 && restored.learnSlot.load()==-1);
@@ -242,7 +242,7 @@ int main(){
     keyboard->mouseDown(mouse(keyboard,20,(127-60)*14+5));auditionMidi.clear();restored.processBlock(auditionAudio,auditionMidi);CHECK(auditionMidi.getNumEvents()==1 && (*auditionMidi.begin()).getMessage().isNoteOn());
     editor.reset();auditionMidi.clear();restored.processBlock(auditionAudio,auditionMidi);CHECK(auditionMidi.getNumEvents()==1 && (*auditionMidi.begin()).getMessage().isNoteOff());
     editor.reset(restored.createEditor());components.clear();collect(editor.get());
-    click("Learn: D#5");CHECK(restored.learnSlot.load()==0);click("Play a MIDI note...");CHECK(restored.learnSlot.load()==-1 && restored.song().sections[0].trigger==-1);click("MIDI Learn");CHECK(editor->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));CHECK(restored.learnSlot.load()==-1 && restored.song().sections[0].trigger==-1);
+    click("Trigger: D#5");CHECK(restored.learnSlot.load()==0);click("Play a MIDI note...");CHECK(restored.learnSlot.load()==-1 && restored.song().sections[0].trigger==-1);click("MIDI Learn");CHECK(editor->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));CHECK(restored.learnSlot.load()==-1 && restored.song().sections[0].trigger==-1);
     // Dragging reorders stable slots without selecting or queuing another section.
     juce::TextButton *first=nullptr,*last=nullptr,*duplicateButton=nullptr,*overflowButton=nullptr,*addButton=nullptr;
     for(auto* child:components)if(auto* button=dynamic_cast<juce::TextButton*>(child)){

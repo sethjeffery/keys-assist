@@ -259,8 +259,7 @@ void ArrangerEditor::refreshNames(){
 void ArrangerEditor::refreshLearn(){
     bool learning=arrangerProcessor.learnSlot.load()==selected;
     const int trigger=data.sections[(size_t)selected].trigger;
-    learn.setButtonText(learning ? "Play a MIDI note..." : trigger<0 ? "MIDI Learn" : "Learn: "+noteName(trigger));
-    learn.setColour(juce::TextButton::buttonColourId,learning?juce::Colour(0xff8e733e):panel);
+    learn.setButtonText(learning ? "Play a MIDI note..." : trigger<0 ? "MIDI Learn" : "Trigger: "+noteName(trigger));
 }
 void ArrangerEditor::refreshVelocity(){
     const auto& section=data.sections[(size_t)selected];
