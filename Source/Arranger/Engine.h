@@ -5,16 +5,20 @@
 #include <cmath>
 #include <cstdint>
 namespace arranger {
-constexpr int ppq=960, maxNotes=256, maxNodes=128;
+constexpr int ppq=960, maxNotes=256, maxNodes=128, maxLanes=8, ccCount=120;
 // Per-note and per-section channel fields are retained only to read legacy state.
 struct Note { int pitch=60,velocity=100,channel=1; int64_t start=0,duration=240; };
 struct Node { int64_t tick=0; int value=64; };
+struct CCLane {
+    int cc=11,nodeCount=0;
+    std::array<Node,maxNodes> nodes{};
+};
 struct Section {
     bool enabled=true;
     std::array<char,48> name{};
-    int bars=1,trigger=-1,next=-1,count=0,nodeCount=0,cc=11,channel=1;
+    int bars=1,trigger=-1,next=-1,count=0,channel=1,laneCount=1;
     std::array<Note,maxNotes> notes{};
-    std::array<Node,maxNodes> nodes{};
+    std::array<CCLane,maxLanes> lanes{};
 };
 struct Song {
     std::array<char,64> name{};
@@ -27,12 +31,13 @@ struct Song {
 struct Engine {
     struct Voice { bool active=false; int pitch=0,channel=1; double end=0;int velocity=100; };
     std::array<Voice,maxNotes> voices{};
-    int active=0,queued=-1,lastController=-1,lastCCValue=-1,lastTick=-1;
+    int active=0,queued=-1,lastTick=-1;
+    std::array<int,maxLanes> lastController{},lastCCValue{};
     double origin=0,boundary=0,lastBar=4;
     bool running=false;
     template<class Emit> void flush(int sample,Emit emit) {
         for(auto& v:voices) if(v.active) { emit(sample,false,v.channel,v.pitch,0); v.active=false; }
-        lastCCValue=-1; lastTick=-1;
+        lastCCValue.fill(-1); lastTick=-1;
     }
     template<class Emit> void select(int slot,double beat,double bar,const Song& song,int sample,Emit emit) {
         if(slot<0 || slot>=song.count || !song.sections[(size_t)slot].enabled) return;
@@ -88,11 +93,11 @@ struct Engine {
             }
         }
     }
-    int controller(double beat,double bar,const Section& s) const {
-        const double length=s.bars*bar*ppq;
-        const auto first=s.nodes.begin();
+    int controller(double beat,double bar,int bars,const CCLane& lane) const {
+        const double length=bars*bar*ppq;
+        const auto first=lane.nodes.begin();
         // Shorter loops hide later points without removing them from the arrangement.
-        const auto end=std::lower_bound(first,first+s.nodeCount,length,
+        const auto end=std::lower_bound(first,first+lane.nodeCount,length,
             [](const Node& node,double tick){return node.tick<tick;});
         if(first==end) return -1;
         const double tick=std::fmod(std::max(0.0,beat-origin)*ppq,length);

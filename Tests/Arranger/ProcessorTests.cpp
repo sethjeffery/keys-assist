@@ -76,27 +76,27 @@ int main(){
     stop.midi.clear();stop.block();CHECK(stop.midi.isEmpty());
     auto s=stop.p.song();s.passNotes=false;s.passCC=false;stop.p.update(s);stop.midi.addEvent(juce::MidiMessage::noteOn(2,75,(juce::uint8)90),2);stop.midi.addEvent(juce::MidiMessage::controllerEvent(2,11,55),4);stop.midi.addEvent(juce::MidiMessage::pitchWheel(2,9000),5);stop.block();CHECK(stop.midi.getNumEvents()==1);
     // CC interpolation loops across endpoints, state restores every note and node, manual run stays stopped.
-    auto& section=s.sections[1];section.nodeCount=2;section.nodes[0]={0,0};section.nodes[1]={1920,127};s.offsetMs=-250;s.manual=true;s.run=true;s.grid=160;stop.p.update(s);
-    e.origin=0;CHECK(e.controller(1,4,section)==64);CHECK(e.controller(3,4,section)==64);
+    auto& section=s.sections[1];section.lanes[0].nodeCount=2;section.lanes[0].nodes[0]={0,0};section.lanes[0].nodes[1]={1920,127};s.offsetMs=-250;s.manual=true;s.run=true;s.grid=160;stop.p.update(s);
+    e.origin=0;CHECK(e.controller(1,4,section.bars,section.lanes[0])==64);CHECK(e.controller(3,4,section.bars,section.lanes[0])==64);
     arranger::Section curveEdges;
-    CHECK(e.controller(0,4,curveEdges)==-1);
-    curveEdges.nodeCount=3;
-    curveEdges.nodes[0]={960,32};
-    curveEdges.nodes[1]={2880,96};
-    curveEdges.nodes[2]={3840,127};
-    CHECK(e.controller(0,4,curveEdges)==64);
-    CHECK(e.controller(1,4,curveEdges)==32);
-    CHECK(e.controller(3,4,curveEdges)==96);
-    CHECK(e.controller(4,4,curveEdges)==64);
-    CHECK(e.controller(1.5,2,curveEdges)==32);
-    CHECK(e.controller(0,1,curveEdges)==-1);
-    CHECK(e.controller(1,5,curveEdges)==32);
-    CHECK(e.controller(4,5,curveEdges)==127);
+    CHECK(e.controller(0,4,curveEdges.bars,curveEdges.lanes[0])==-1);
+    curveEdges.lanes[0].nodeCount=3;
+    curveEdges.lanes[0].nodes[0]={960,32};
+    curveEdges.lanes[0].nodes[1]={2880,96};
+    curveEdges.lanes[0].nodes[2]={3840,127};
+    CHECK(e.controller(0,4,curveEdges.bars,curveEdges.lanes[0])==64);
+    CHECK(e.controller(1,4,curveEdges.bars,curveEdges.lanes[0])==32);
+    CHECK(e.controller(3,4,curveEdges.bars,curveEdges.lanes[0])==96);
+    CHECK(e.controller(4,4,curveEdges.bars,curveEdges.lanes[0])==64);
+    CHECK(e.controller(1.5,2,curveEdges.bars,curveEdges.lanes[0])==32);
+    CHECK(e.controller(0,1,curveEdges.bars,curveEdges.lanes[0])==-1);
+    CHECK(e.controller(1,5,curveEdges.bars,curveEdges.lanes[0])==32);
+    CHECK(e.controller(4,5,curveEdges.bars,curveEdges.lanes[0])==127);
 
     Fixture ccEdit;
     auto ccSong=ccEdit.p.song();
-    ccSong.sections[0].nodeCount=1;
-    ccSong.sections[0].nodes[0]={0,64};
+    ccSong.sections[0].lanes[0].nodeCount=1;
+    ccSong.sections[0].lanes[0].nodes[0]={0,64};
     const auto countCC=[&](int number) {
         int count=0;
         for(auto event:ccEdit.midi) {
@@ -106,11 +106,23 @@ int main(){
         }
         return count;
     };
-    ccEdit.p.update(ccSong);ccEdit.block(512);CHECK(countCC(11)==1);
-    ccSong.sections[0].cc=74;
-    ccEdit.p.update(ccSong);ccEdit.midi.clear();ccEdit.block(512);CHECK(countCC(74)==1);
+    ccSong.sections[0].laneCount=2;
+    ccSong.sections[0].lanes[1].cc=1;
+    ccSong.sections[0].lanes[1].nodeCount=1;
+    ccSong.sections[0].lanes[1].nodes[0]={0,64};
+    ccEdit.p.update(ccSong);ccEdit.block(512);CHECK(countCC(11)==1 && countCC(1)==1);
+    ccSong.sections[0].lanes[0].cc=74;
+    ccEdit.p.update(ccSong);ccEdit.midi.clear();ccEdit.block(512);CHECK(countCC(74)==1 && countCC(1)==0);
     ccEdit.midi.clear();ccEdit.block(512);CHECK(countCC(74)==0);
-    juce::MemoryBlock state;stop.p.getStateInformation(state);ArrangerProcessor restored;restored.setStateInformation(state.getData(),(int)state.getSize());auto r=restored.song();CHECK(r.count==3 && r.offsetMs==-250 && r.grid==160 && !r.run);CHECK(r.sections[1].nodes[1].value==127 && r.sections[1].notes[0].duration==4800);
+    const auto legacyCC=juce::parseXML("<Arranger version=\"1\"><Section slot=\"0\" cc=\"74\"><Node tick=\"240\" value=\"88\"/></Section></Arranger>");
+    CHECK(legacyCC);
+    juce::MemoryBlock legacyState;
+    juce::AudioProcessor::copyXmlToBinary(*legacyCC,legacyState);
+    ccEdit.p.setStateInformation(legacyState.getData(),(int)legacyState.getSize());
+    const auto legacySong=ccEdit.p.song();
+    CHECK(legacySong.sections[0].laneCount==1 && legacySong.sections[0].lanes[0].cc==74);
+    CHECK(legacySong.sections[0].lanes[0].nodeCount==1 && legacySong.sections[0].lanes[0].nodes[0].value==88);
+    juce::MemoryBlock state;stop.p.getStateInformation(state);ArrangerProcessor restored;restored.setStateInformation(state.getData(),(int)state.getSize());auto r=restored.song();CHECK(r.count==3 && r.offsetMs==-250 && r.grid==160 && !r.run);CHECK(r.sections[1].lanes[0].nodes[1].value==127 && r.sections[1].notes[0].duration==4800);
     // Invalid state values are constrained before publication.
     r.count=100;r.sections[0].count=999;r.sections[0].notes[0].pitch=200;r.offsetMs=999;restored.update(r);r=restored.song();CHECK(r.count==8 && r.sections[0].count==256 && r.sections[0].notes[0].pitch==127 && r.offsetMs==300);
     // Notes crossing loop boundaries and repeated pitches never leave orphaned voices.
@@ -143,11 +155,11 @@ int main(){
     // Transpose affects generated notes only and releases the old pitch when changed while held.
     Fixture transposed;auto ts=transposed.p.song();ts.transpose=12;transposed.p.update(ts);transposed.midi.addEvent(juce::MidiMessage::noteOn(2,55,(juce::uint8)100),10);transposed.block();bool generated=false,liveNote=false;for(auto event:transposed.midi){generated|=event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==72;liveNote|=event.getMessage().isNoteOn() && event.getMessage().getChannel()==2 && event.getMessage().getNoteNumber()==55;}CHECK(generated && liveNote);ts.transpose=-12;transposed.p.update(ts);transposed.midi.clear();transposed.block();bool oldOff=false,newOn=false;for(auto event:transposed.midi){oldOff|=event.getMessage().isNoteOff() && event.getMessage().getNoteNumber()==72;newOn|=event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==48;}CHECK(oldOff && newOn);transposed.p.getStateInformation(state);learned.setStateInformation(state.getData(),(int)state.getSize());CHECK(learned.song().transpose==-12);
     // One global channel overrides legacy note and section channels for every generated event.
-    Fixture channels;auto cs=channels.p.song();cs.channel=6;cs.sections[0].channel=3;cs.sections[0].notes[0].channel=4;cs.sections[0].nodeCount=1;cs.sections[0].nodes[0]={0,70};channels.p.update(cs);channels.block();bool noteOn=false,ccOn=false;for(auto event:channels.midi){CHECK(event.getMessage().getChannel()==6);noteOn|=event.getMessage().isNoteOn();ccOn|=event.getMessage().isController();}CHECK(noteOn && ccOn);
+    Fixture channels;auto cs=channels.p.song();cs.channel=6;cs.sections[0].channel=3;cs.sections[0].notes[0].channel=4;cs.sections[0].lanes[0].nodeCount=1;cs.sections[0].lanes[0].nodes[0]={0,70};channels.p.update(cs);channels.block();bool noteOn=false,ccOn=false;for(auto event:channels.midi){CHECK(event.getMessage().getChannel()==6);noteOn|=event.getMessage().isNoteOn();ccOn|=event.getMessage().isController();}CHECK(noteOn && ccOn);
     cs.channel=9;channels.p.update(cs);channels.midi.clear();channels.block();bool releaseOld=false,startNew=false;for(auto event:channels.midi){releaseOld|=event.getMessage().isNoteOff() && event.getMessage().getChannel()==6;startNew|=event.getMessage().isNoteOn() && event.getMessage().getChannel()==9;}CHECK(releaseOld && startNew);channels.p.getStateInformation(state);learned.setStateInformation(state.getData(),(int)state.getSize());CHECK(learned.song().channel==9);
     auto legacyXml=juce::AudioProcessor::getXmlFromBinary(state.getData(),(int)state.getSize());auto legacy=juce::ValueTree::fromXml(*legacyXml);legacy.removeProperty("channel",nullptr);legacy.getChild(0).setProperty("channel",7,nullptr);juce::AudioProcessor::copyXmlToBinary(*legacy.createXml(),state);learned.setStateInformation(state.getData(),(int)state.getSize());CHECK(learned.song().channel==7);
     // Editor lifecycle and visual snapshot.
-    auto previewSong=early.p.song();std::snprintf(previewSong.sections[1].name.data(),48,"Verse");std::snprintf(previewSong.sections[2].name.data(),48,"Chorus");previewSong.sections[0].count=3;previewSong.sections[0].notes[0]={60,1,1,0,480};previewSong.sections[0].notes[1]={60,127,1,960,720};previewSong.sections[0].notes[2]={67,64,1,1920,1440};previewSong.sections[0].nodeCount=3;previewSong.sections[0].nodes[0]={0,24};previewSong.sections[0].nodes[1]={1920,110};previewSong.sections[0].nodes[2]={3600,48};restored.update(previewSong);
+    auto previewSong=early.p.song();std::snprintf(previewSong.sections[1].name.data(),48,"Verse");std::snprintf(previewSong.sections[2].name.data(),48,"Chorus");previewSong.sections[0].count=3;previewSong.sections[0].notes[0]={60,1,1,0,480};previewSong.sections[0].notes[1]={60,127,1,960,720};previewSong.sections[0].notes[2]={67,64,1,1920,1440};previewSong.sections[0].lanes[0].nodeCount=3;previewSong.sections[0].lanes[0].nodes[0]={0,24};previewSong.sections[0].lanes[0].nodes[1]={1920,110};previewSong.sections[0].lanes[0].nodes[2]={3600,48};restored.update(previewSong);
     auto editor=std::unique_ptr<juce::AudioProcessorEditor>(restored.createEditor());CHECK(editor->getWidth()==980);
     juce::Component *piano=nullptr,*curve=nullptr;
     std::vector<juce::Component*> components;
@@ -155,6 +167,30 @@ int main(){
     for(auto* child:components)if(auto* v=dynamic_cast<juce::Viewport*>(child)){if(v->getViewedComponent()->getHeight()==128*14 && v->getWidth()>100)piano=v->getViewedComponent();if(v->getViewedComponent()->getHeight()==164)curve=v->getViewedComponent();}
     CHECK(piano && curve);
     auto mouse=[&](juce::Component* target,float x,float y){auto time=juce::Time::getCurrentTime();return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,target,target,time,{x,y},time,1,false);};
+    // Editing the new lane leaves the background lane untouched.
+    juce::TextButton *addLane=nullptr,*removeLane=nullptr;
+    juce::ComboBox* selectLane=nullptr;
+    for(auto* child:components) {
+        if(child->getTitle()=="Add CC automation lane")addLane=dynamic_cast<juce::TextButton*>(child);
+        if(child->getTitle()=="Remove selected CC automation lane")removeLane=dynamic_cast<juce::TextButton*>(child);
+        if(child->getTitle()=="Select CC automation lane")selectLane=dynamic_cast<juce::ComboBox*>(child);
+    }
+    CHECK(addLane && removeLane && selectLane);
+    addLane->onClick();
+    CHECK(selectLane->getSelectedId()==2 && restored.song().sections[0].laneCount==2);
+    curve->mouseDown(mouse(curve,250,82));
+    auto edited=restored.song();
+    CHECK(edited.sections[0].lanes[0].nodeCount==3 && edited.sections[0].lanes[1].nodeCount==1);
+    restored.getStateInformation(state);
+    ccEdit.p.setStateInformation(state.getData(),(int)state.getSize());
+    auto roundTrip=ccEdit.p.song();
+    CHECK(roundTrip.sections[0].laneCount==2 && roundTrip.sections[0].lanes[1].cc==12);
+    CHECK(roundTrip.sections[0].lanes[1].nodes[0].value==64);
+    selectLane->setSelectedId(1,juce::sendNotificationSync);
+    CHECK(selectLane->getSelectedId()==1);
+    selectLane->setSelectedId(2,juce::sendNotificationSync);
+    removeLane->onClick();
+    CHECK(selectLane->getSelectedId()==1 && restored.song().sections[0].laneCount==1);
     // Keyboard audition uses the current velocity without transport or MIDI pass-through.
     juce::Component* keyboard=nullptr;juce::Slider* velocityControl=nullptr;
     for(auto* c:components){if(c->getName()=="Piano keyboard")keyboard=c;if(auto* slider=dynamic_cast<juce::Slider*>(c))if(slider->getMinimum()==1 && slider->getMaximum()==127)velocityControl=slider;}CHECK(keyboard && velocityControl);
@@ -162,19 +198,24 @@ int main(){
     keyboard->mouseUp(mouse(keyboard,20,(127-60)*14+5));auditionMidi.clear();restored.processBlock(auditionAudio,auditionMidi);CHECK(auditionMidi.getNumEvents()==1 && (*auditionMidi.begin()).getMessage().isNoteOff());
     // Rendered velocity spans 50% to 100% opacity.
     auto strip=piano->createComponentSnapshot({0,(127-60)*14,676,14});auto low=strip.getPixelAt(10,5),high=strip.getPixelAt(180,5);auto expectedLow=juce::Colour(0xff202c33).overlaidWith(juce::Colour(0xff43c6b1).withAlpha(.5f));CHECK(std::abs(low.getRed()-expectedLow.getRed())<=1 && std::abs(low.getGreen()-expectedLow.getGreen())<=1 && std::abs(low.getBlue()-expectedLow.getBlue())<=1);CHECK(high==juce::Colour(0xff43c6b1));
+    restored.playing.store(0);restored.running.store(true);restored.position.store(.25);
+    auto soundingStrip=piano->createComponentSnapshot({0,(127-60)*14,676,14});
+    CHECK(soundingStrip.getPixelAt(10,5)==juce::Colour(0xffffcf74));
+    CHECK(soundingStrip.getPixelAt(180,5)==juce::Colour(0xff43c6b1));
+    restored.running.store(false);
     auto before=restored.song().sections[0].count;piano->mouseDown(mouse(piano,550,(127-69)*14+5));CHECK(restored.song().sections[0].count==before+1 && restored.song().sections[0].notes[(size_t)before].velocity==73);
     auto initialNote=restored.song().sections[0].notes[(size_t)before];piano->mouseDrag(mouse(piano,650,(127-69)*14+5));CHECK(restored.song().sections[0].notes[(size_t)before].duration>initialNote.duration && restored.song().sections[0].notes[(size_t)before].pitch==69 && restored.song().sections[0].notes[(size_t)before].start==initialNote.start);
     auto created=restored.song().sections[0].notes[(size_t)before];float right=(float)((created.start+created.duration)*676/3840.0);
     piano->mouseDown(mouse(piano,right-2,(127-69)*14+5));piano->mouseDrag(mouse(piano,right+85,(127-69)*14+5));CHECK(restored.song().sections[0].notes[(size_t)before].duration>created.duration);
     CHECK(piano->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));CHECK(restored.song().sections[0].count==before);
-    curve->mouseDown(mouse(curve,250,82));CHECK(restored.song().sections[0].nodeCount==4);CHECK(curve->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));CHECK(restored.song().sections[0].nodeCount==3);
+    curve->mouseDown(mouse(curve,250,82));CHECK(restored.song().sections[0].lanes[0].nodeCount==4);CHECK(curve->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));CHECK(restored.song().sections[0].lanes[0].nodeCount==3);
     // Pinch scales time; the split redistributes height without resizing the window or pitch rows.
     int width=piano->getWidth();piano->mouseMagnify(mouse(piano,300,100),2);CHECK(piano->getWidth()==width*2);piano->mouseMagnify(mouse(piano,300,100),.5f);CHECK(piano->getWidth()==width);
     juce::Component* divider=nullptr;juce::Viewport* noteView=nullptr;
     for(auto* child:components){if(child->getName()=="Controller height")divider=child;if(auto* v=dynamic_cast<juce::Viewport*>(child))if(v->getViewedComponent()==piano)noteView=v;}
     CHECK(divider && noteView);int height=editor->getHeight(),noteHeight=noteView->getHeight();
     divider->mouseDown(mouse(divider,20,5));divider->mouseDrag(mouse(divider,20,5).withNewPosition(juce::Point<int>{20,65}));CHECK(curve->getHeight()==104 && noteView->getHeight()==noteHeight+60 && piano->getHeight()==128*14 && editor->getHeight()==height);
-    curve->mouseDown(mouse(curve,250,52));CHECK(restored.song().sections[0].nodeCount==4);bool middle=false;for(int i=0;i<4;++i)middle|=std::abs(restored.song().sections[0].nodes[(size_t)i].value-64)<=1;CHECK(middle);CHECK(curve->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
+    curve->mouseDown(mouse(curve,250,52));CHECK(restored.song().sections[0].lanes[0].nodeCount==4);bool middle=false;for(int i=0;i<4;++i)middle|=std::abs(restored.song().sections[0].lanes[0].nodes[(size_t)i].value-64)<=1;CHECK(middle);CHECK(curve->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
     divider->mouseDown(mouse(divider,20,65));divider->mouseDrag(mouse(divider,20,65).withNewPosition(juce::Point<int>{20,5}));CHECK(curve->getHeight()==164 && noteView->getHeight()==noteHeight);
     divider->mouseDown(mouse(divider,20,5));divider->mouseDrag(mouse(divider,20,5).withNewPosition(juce::Point<int>{20,205}));CHECK(curve->getHeight()==64 && editor->getHeight()==height);
     divider->mouseDown(mouse(divider,20,205));divider->mouseDrag(mouse(divider,20,205).withNewPosition(juce::Point<int>{20,-195}));CHECK(curve->getHeight()==264 && noteView->getHeight()==noteHeight-100 && editor->getHeight()==height);
@@ -183,7 +224,7 @@ int main(){
     auto click=[&](const juce::String& text){for(auto* child:components)if(auto* button=dynamic_cast<juce::TextButton*>(child))if(button->getButtonText()==text){button->onClick();return;}CHECK(false);};
     // Section rename updates the arrangement list before the text editor closes.
     juce::Label* sectionLabel=nullptr;for(auto* child:components)if(auto* label=dynamic_cast<juce::Label*>(child))if(label->getText()=="Arrangement 1")sectionLabel=label;CHECK(sectionLabel);sectionLabel->showEditor();auto* textEditor=sectionLabel->getCurrentTextEditor();CHECK(textEditor);textEditor->setText("Verse",false);textEditor->onTextChange();bool renamed=false;for(auto* child:components)if(auto* button=dynamic_cast<juce::TextButton*>(child))renamed|=button->getButtonText()=="Verse";CHECK(renamed && juce::String(restored.song().sections[0].name.data())=="Verse");sectionLabel->hideEditor(false);
-    // Arrangement controls are above the notes; quantize is Performance and channel is Global.
+    // Arrangement controls are above the notes; quantize is on Arrangements and channel is Global.
     bool quantizeHere=false;for(auto* child:components)if(auto* box=dynamic_cast<juce::ComboBox*>(child))if(box->getText()=="1/16"){quantizeHere=true;CHECK(box->getBottom()<noteView->getY());}CHECK(quantizeHere);
     // A bound Learn button must arm immediately, then capture replacement MIDI while stopped.
     click("Learn: C2");CHECK(restored.learnSlot.load()==0 && restored.song().sections[0].trigger==36);
@@ -207,10 +248,10 @@ int main(){
     click("Delete");CHECK(!restored.song().sections[0].enabled && restored.song().sections[1].enabled);
     click("Add+");CHECK(restored.song().sections[0].enabled && restored.song().count==3);
     restored.getStateInformation(state);ArrangerProcessor ordered;ordered.setStateInformation(state.getData(),(int)state.getSize());CHECK(ordered.song().order[0]==1);
-    juce::TabbedComponent* tabs=nullptr;for(auto* child:components)if(auto* tab=dynamic_cast<juce::TabbedComponent*>(child))tabs=tab;CHECK(tabs && tabs->getNumTabs()==2);tabs->setCurrentTabIndex(1);components.clear();collect(editor.get());bool offsetSlider=false,transposeSlider=false,channelSlider=false;for(auto* child:components)if(auto* slider=dynamic_cast<juce::Slider*>(child)){if(slider->getMinimum()==1 && slider->getMaximum()==16){channelSlider=true;slider->setValue(9,juce::sendNotificationSync);CHECK(restored.song().channel==9);}if(slider->getMinimum()==-300){offsetSlider=true;CHECK(slider->getSliderStyle()==juce::Slider::LinearHorizontal);}if(slider->getMinimum()==-12 && slider->getMaximum()==12)transposeSlider=true;}CHECK(offsetSlider && transposeSlider && channelSlider);
+    juce::TabbedComponent* tabs=nullptr;for(auto* child:components)if(auto* tab=dynamic_cast<juce::TabbedComponent*>(child))tabs=tab;CHECK(tabs && tabs->getNumTabs()==2 && tabs->getTabNames()[0]=="Arrangements");tabs->setCurrentTabIndex(1);components.clear();collect(editor.get());bool offsetSlider=false,transposeSlider=false,channelSlider=false;for(auto* child:components)if(auto* slider=dynamic_cast<juce::Slider*>(child)){if(slider->getMinimum()==1 && slider->getMaximum()==16){channelSlider=true;slider->setValue(9,juce::sendNotificationSync);CHECK(restored.song().channel==9);}if(slider->getMinimum()==-300){offsetSlider=true;CHECK(slider->getSliderStyle()==juce::Slider::LinearHorizontal);}if(slider->getMinimum()==-12 && slider->getMaximum()==12)transposeSlider=true;}CHECK(offsetSlider && transposeSlider && channelSlider);
     auto globalImage=editor->createComponentSnapshot(editor->getLocalBounds());auto globalOutput=juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerGlobalUI.png").createOutputStream();CHECK(globalOutput && globalOutput->setPosition(0) && globalOutput->truncate().wasOk());CHECK(juce::PNGImageFormat().writeImageToStream(globalImage,*globalOutput));
     // Bypass releases generated notes and passes new trigger notes unchanged.
     Fixture bypass;bypass.block();bypass.midi.clear();bypass.midi.addEvent(juce::MidiMessage::noteOn(16,37,(juce::uint8)100),20);juce::AudioBuffer<float> bypassAudio(0,128);bypass.p.processBlockBypassed(bypassAudio,bypass.midi);bool forwardedTrigger=false;for(auto event:bypass.midi)forwardedTrigger|=event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==37;CHECK(forwardedTrigger && !bypass.p.running.load());
-    ArrangerProcessor probe;auto probeSong=probe.song();probeSong.count=2;probeSong.sections[0].count=1;probeSong.sections[0].notes[0]={60,100,1,0,480};probeSong.sections[0].nodeCount=2;probeSong.sections[0].nodes[0]={0,20};probeSong.sections[0].nodes[1]={1920,100};probe.update(probeSong);juce::MemoryBlock probeState;probe.getStateInformation(probeState);CHECK(juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerProbeState.bin").replaceWithData(probeState.getData(),probeState.getSize()));
+    ArrangerProcessor probe;auto probeSong=probe.song();probeSong.count=2;probeSong.sections[0].count=1;probeSong.sections[0].notes[0]={60,100,1,0,480};probeSong.sections[0].lanes[0].nodeCount=2;probeSong.sections[0].lanes[0].nodes[0]={0,20};probeSong.sections[0].lanes[0].nodes[1]={1920,100};probe.update(probeSong);juce::MemoryBlock probeState;probe.getStateInformation(probeState);CHECK(juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerProbeState.bin").replaceWithData(probeState.getData(),probeState.getSize()));
     std::puts("Arranger tests passed: global boundaries, 128/512 alignment, early jumps, queue replacement, stop, filtering, CC, state, validation, loops, offset, tempo, UI");
 }

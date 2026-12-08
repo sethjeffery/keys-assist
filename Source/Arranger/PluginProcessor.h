@@ -43,7 +43,7 @@ public:
     void setStateInformation(const void*,int) override;
 private:
     // Three fixed snapshots; the audio thread protects its slot, producers never write it.
-    std::array<arranger::Song,3> snapshots{};
+    std::unique_ptr<std::array<arranger::Song,3>> snapshots = std::make_unique<std::array<arranger::Song,3>>();
     std::atomic<int> published{0},reader{-1};
     std::atomic<uint64_t> stateRevision{0};
     mutable juce::CriticalSection producerLock;

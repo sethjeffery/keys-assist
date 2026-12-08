@@ -13,15 +13,21 @@ private:
     ArrangerProcessor& arrangerProcessor;
     uint64_t displayedRevision=0;
     arranger::Song data;
-    int selected=0,note=-1,node=-1,controllerHeight=164,noteVelocity=100;
+    int selected=0,note=-1,node=-1,lane=0,controllerHeight=164,noteVelocity=100;
     double zoom=1;
+    int beatsPerBar() const;
     double barTicks() const;
+    double playheadTick() const;
+    void refreshVelocity();
+    void refreshControllers();
     void clearLearn();
     void setGlobal(const char* id,float value);
     void commit(); void refresh(); void refreshNames(); void refreshLearn(); void timerCallback() override;
     struct SectionButton:juce::TextButton {
         ArrangerEditor* owner=nullptr;int slot=-1;bool dragging=false,dropTarget=false,dropAfter=false;
         juce::String triggerName;
+        enum class State { inactive, active, queued };
+        State playback=State::inactive;
         void mouseDown(const juce::MouseEvent&) override;
         void mouseDrag(const juce::MouseEvent&) override;
         void mouseUp(const juce::MouseEvent&) override;
@@ -47,6 +53,12 @@ private:
         double xTick(float) const; float tickX(double) const;
         int hit(juce::Point<int>) const;
     } roll,curve;
+    struct EditorScale:juce::Component {
+        ArrangerEditor& owner;
+        bool timeline;
+        EditorScale(ArrangerEditor& o,bool time):owner(o),timeline(time){setInterceptsMouseClicks(false,false);}
+        void paint(juce::Graphics&) override;
+    } ruler{*this,true},ccAxis{*this,false};
     struct Divider:juce::Component {
         ArrangerEditor& owner;int initial=164;
         explicit Divider(ArrangerEditor& o):owner(o){setMouseCursor(juce::MouseCursor::UpDownResizeCursor);setName("Controller height");}
@@ -68,12 +80,14 @@ private:
     GlobalPanel globalPanel;
     PluginTabs tabs;
     PlaybackButton play;
-    juce::Label name;
+    juce::Label name,ccHeader{"","CC Automation"};
+    juce::Label velocitySeparator;
     std::array<SectionButton,8> sections;
     juce::TextButton remove{"Delete"};
     juce::TextButton add{"Add+"},duplicate{"Duplicate"},clear{"Clear"},learn{"Learn trigger"};
-    juce::ComboBox length,grid,next,transition,mode;
-    juce::Slider velocity,channel,cc,offset,tempo,transpose;
+    juce::TextButton addCC{"+"},removeCC{juce::String::fromUTF8("\xe2\x88\x92")};
+    juce::ComboBox length,grid,next,transition,mode,ccNumber,ccSelector;
+    juce::Slider velocity,channel,offset,tempo,transpose;
     juce::ToggleButton notesPass{"Pass MIDI Notes"},ccPass{"Pass MIDI CC"},run{"Run"};
     std::array<juce::Label,11> labels;
     int freeSlot() const;
