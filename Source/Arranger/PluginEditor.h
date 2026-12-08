@@ -30,7 +30,11 @@ private:
     struct SectionButton:juce::TextButton {
         ArrangerEditor* owner=nullptr;int slot=-1;bool dragging=false,dropTarget=false,dropAfter=false;
         juce::String barLength;
-        bool playIconClick=false;
+        bool playIconClick=false,playIconHovered=false;
+        void updateIconHover(bool hovered);
+        void mouseEnter(const juce::MouseEvent&) override;
+        void mouseMove(const juce::MouseEvent&) override;
+        void mouseExit(const juce::MouseEvent&) override;
         enum class State { inactive, ready, active, queued };
         State playback=State::inactive;
         void mouseDown(const juce::MouseEvent&) override;
