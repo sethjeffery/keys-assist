@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "GenerativePadProcessor.h"
 #include "GenerativePadEditor.h"
+#include "../Shared/HostControls.h"
+#include "../Shared/PitchClasses.h"
 #include <limits>
 #include <random>
 namespace {
@@ -47,9 +49,7 @@ void GenerativePadProcessor::requestRoot(int key) {
     if (key<0 || key>=(int)keyParameters.size()) return;
     activeRoot.store(key);
     auto* parameter=keyParameters[(size_t)key];
-    parameter->beginChangeGesture();
-    parameter->setValueNotifyingHost(1.f);
-    parameter->endChangeGesture();
+    keys_assist::sendParameterGesture(*parameter, 1.f);
     syncRootButtons();
 }
 void GenerativePadProcessor::syncRootButtons() {
@@ -58,9 +58,7 @@ void GenerativePadProcessor::syncRootButtons() {
     const float rootValue=rootParameter->convertTo0to1((float)selected);
     if (std::abs(rootParameter->getValue()-rootValue)>.001f) {
         // MainStage mapped feedback needs a complete edit gesture.
-        rootParameter->beginChangeGesture();
-        rootParameter->setValueNotifyingHost(rootValue);
-        rootParameter->endChangeGesture();
+        keys_assist::sendParameterGesture(*rootParameter, rootValue);
     }
     for (size_t i=0;i<keyParameters.size();++i) {
         const float value=(int)i==selected ? 1.f : 0.f;
@@ -83,7 +81,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout GenerativePadProcessor::crea
         layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{ids[id],1},name,initial));
     };
     juce::StringArray roots;
-    for (const auto* name:keyNames) roots.add(name);
+    for (const auto* name:keys_assist::pitchClassNames) roots.add(name);
     choice(root,"Root Key",roots,2);
     for (int i=0;i<roots.size();++i)
         layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{keyIds[i],2},
@@ -294,7 +292,7 @@ void GenerativePadProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiB
     bool hostPlaying=false,available=false;
     std::optional<int64_t> hostSample;
     double bpm=120;
-    if (auto* playhead=getPlayHead()) if (auto position=playhead->getPosition()) {
+    if (const auto position = keys_assist::hostPosition(*this)) {
         available=true; hostPlaying=position->getIsPlaying();
         if (auto tempo=position->getBpm(); tempo && std::isfinite(*tempo) && *tempo>0) bpm=*tempo;
         if (auto sample=position->getTimeInSamples()) hostSample=*sample;

@@ -1,34 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
-#include <array>
+#include "Song.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
-#include <cstdio>
 namespace arranger {
-constexpr int ppq=960, maxNotes=256, maxNodes=128, maxLanes=8, ccCount=120;
-struct Note { int pitch=60,velocity=100; int64_t start=0,duration=240; };
-struct Node { int64_t tick=0; int value=64; };
-struct CCLane {
-    int cc=11,nodeCount=0;
-    std::array<Node,maxNodes> nodes{};
-};
-struct Section {
-    bool enabled=true;
-    std::array<char,48> name{};
-    int bars=1,trigger=-1,next=-1,count=0,laneCount=0;
-    std::array<Note,maxNotes> notes{};
-    std::array<CCLane,maxLanes> lanes{};
-};
-inline void nameVerse(Section& section,int number) { std::snprintf(section.name.data(),section.name.size(),"Verse %d",number); }
-struct Song {
-    std::array<char,64> name{};
-    std::array<Section,8> sections{};
-    std::array<int,8> order{{0,1,2,3,4,5,6,7}};
-    int count=1,numerator=4,denominator=4,grid=240,transition=0,transpose=0,channel=1;
-    bool passNotes=true,passCC=true,manual=false,run=false;
-    double offsetMs=0,tempo=120;
-};
 struct Engine {
     struct Voice { bool active=false; int pitch=0,channel=1; double end=0;int velocity=100; };
     std::array<Voice,maxNotes> voices{};
@@ -40,11 +15,10 @@ struct Engine {
         for(auto& v:voices) if(v.active) { emit(sample,false,v.channel,v.pitch,0); v.active=false; }
         lastCCValue.fill(-1); lastTick=-1;
     }
-    template<class Emit> void select(int slot,double beat,double bar,const Song& song,int sample,Emit emit) {
+    template<class Emit> void select(int slot,double beat,double bar,double meterBeat,const Song& song,int sample,Emit emit) {
         if(slot<0 || slot>=song.count || !song.sections[(size_t)slot].enabled) return;
         const double barStart=barGridOrigin+std::floor((beat-barGridOrigin+1e-9)/bar)*bar;
         const double elapsed=beat-barStart;
-        const double meterBeat=4.0/song.denominator;
         if(!running || song.transition==1 || (song.transition==0 && elapsed<std::min(bar,2.0*meterBeat)-1e-9)) {
             flush(sample,emit); active=slot; queued=-1;
             origin=running ? barStart : beat;

@@ -45,7 +45,8 @@ juce_add_plugin(Arranger
   IS_SYNTH FALSE IS_MIDI_EFFECT TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT TRUE
   AU_MAIN_TYPE kAudioUnitType_MIDIProcessor COPY_PLUGIN_AFTER_BUILD FALSE)
 configure_keys_assist_plugin(Arranger
-  Source/Arranger/ArrangerProcessor.cpp Source/Arranger/ArrangerEditor.cpp)
+  Source/Arranger/ArrangerProcessor.cpp Source/Arranger/ArrangerEditor.cpp
+  Source/Arranger/SongState.cpp)
 
 if(BUILD_TESTING)
   juce_add_console_app(MultitrackPlaybackTests PRODUCT_NAME "Multitrack Playback Tests")

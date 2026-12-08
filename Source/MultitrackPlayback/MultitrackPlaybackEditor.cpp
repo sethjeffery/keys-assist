@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Seth Jeffery
 
 #include "MultitrackPlaybackEditor.h"
+#include "../Shared/PitchClasses.h"
 namespace {
 const juce::Colour surface {0xff202d34}, accent {0xff43c6b1};
 }
@@ -44,10 +45,9 @@ void FileButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
     g.drawText(getButtonText(), getLocalBounds().withTrimmedLeft(50).withTrimmedRight(20), juce::Justification::centredLeft, true);
 }
 
-static const char* names[]={"C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"};
 MultitrackPlaybackEditor::MultitrackPlaybackEditor(MultitrackPlaybackProcessor& p):AudioProcessorEditor(p),padProcessor(p) {
     for(int i=0;i<12;++i) {
-        keys[(size_t)i]=std::make_unique<PadButton>(names[i]);
+        keys[(size_t)i]=std::make_unique<PadButton>(keys_assist::pitchClassNames[i]);
         keys[(size_t)i]->setComponentID(MultitrackPlaybackProcessor::getPadParameterID(i));
         addAndMakeVisible(*keys[(size_t)i]);
         keys[(size_t)i]->onClick=[this,i]{ selectedKey=i; padProcessor.requestKey(i); timerCallback(); };
@@ -117,7 +117,7 @@ void MultitrackPlaybackEditor::timerCallback() {
     selectedKey = padProcessor.getSelectedKey();
     const auto filename = padProcessor.getFileName(selectedKey);
     choose.setButtonText(filename.isEmpty() ? "Assign audio" : filename);
-    auto tooltip = filename.isEmpty() ? "Choose audio for " + juce::String(names[selectedKey]) : filename + " — click to replace audio";
+    auto tooltip = filename.isEmpty() ? "Choose audio for " + juce::String(keys_assist::pitchClassNames[selectedKey]) : filename + " — click to replace audio";
     const auto status = padProcessor.getLoadStatus(selectedKey);
     if (status.isNotEmpty() && status != "Ready" && status != "Unassigned") tooltip += "\n" + status;
     choose.setTooltip(tooltip);

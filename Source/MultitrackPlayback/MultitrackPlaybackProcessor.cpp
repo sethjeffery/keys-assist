@@ -3,6 +3,8 @@
 
 #include "MultitrackPlaybackProcessor.h"
 #include "MultitrackPlaybackEditor.h"
+#include "../Shared/HostControls.h"
+#include "../Shared/PitchClasses.h"
 #include <cmath>
 
 
@@ -18,10 +20,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout MultitrackPlaybackProcessor:
     p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"fade",1},"Master fade (seconds)",juce::NormalisableRange<float>(0.f,15.f,0.1f),3.f));
     p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"volume",1},"Volume",juce::NormalisableRange<float>(0.f,1.f,0.001f),0.8f));
     p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"play", 1}, "Start / Stop", false));
-    static constexpr const char* notes[] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
     for (int k = 0; k < 12; ++k)
         p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{getPadParameterID(k), 1},
-            "Pad " + juce::String(notes[k]), k == 0, juce::AudioParameterBoolAttributes{}.withMeta(true)));
+            "Pad " + juce::String(keys_assist::pitchClassNames[k]), k == 0, juce::AudioParameterBoolAttributes{}.withMeta(true)));
     p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"midiTrigger", 1}, "Trigger via MIDI note", false));
     p.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"playbackMode", 1}, "Playback mode", juce::StringArray{"Manual", "Transport"}, 0));
     p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"loop", 2}, "Loop", true));
@@ -53,9 +54,7 @@ void MultitrackPlaybackProcessor::requestKey(int key) {
     pendingKey.store(key);
     // Notify the pressed pad first so MainStage's parameter learning identifies it.
     auto* parameter = parameters.getParameter(getPadParameterID(key));
-    parameter->beginChangeGesture();
-    parameter->setValueNotifyingHost(1);
-    parameter->endChangeGesture();
+    keys_assist::sendParameterGesture(*parameter, 1.0f);
     syncControllerParameters();
 }
 void MultitrackPlaybackProcessor::setPlaying(bool shouldPlay) {
@@ -88,9 +87,7 @@ void MultitrackPlaybackProcessor::syncControllerParameters() {
         const float value = selectedPad.load() == k ? 1.0f : 0.0f;
         if (std::abs(parameter->getValue() - value) > 0.5f) {
             // MainStage needs a complete edit gesture to update mapped switch feedback.
-            parameter->beginChangeGesture();
-            parameter->setValueNotifyingHost(value);
-            parameter->endChangeGesture();
+            keys_assist::sendParameterGesture(*parameter, value);
         }
     }
     feedbackThread.store(previousThread);
@@ -103,13 +100,11 @@ bool MultitrackPlaybackProcessor::isBusesLayoutSupported(const BusesLayout& layo
 void MultitrackPlaybackProcessor::prepareToPlay(double rate, int) {
     sampleRateHz = rate;
     for (auto& level : padLevels) level.store(0);
-    phases.fill(0); gains.fill(0); startGains.fill(0);
-    streamGains.fill(1); buffering.fill(false);
+    voices.fill({});
     masterGain = 0; masterPosition = 0;
     smoothedVolume = parameters.getRawParameterValue("volume")->load();
     acquireBank();
-    if (activeKey >= 0 && audioBank->samples[(size_t) activeKey]) gains[(size_t) activeKey] = 1;
-    startGains = gains;
+    if (activeKey >= 0 && audioBank->samples[(size_t) activeKey]) voices[(size_t) activeKey].gain = 1;
     transitionPosition = transitionSamples;
 }
 void MultitrackPlaybackProcessor::releaseResources() {
@@ -126,7 +121,7 @@ void MultitrackPlaybackProcessor::acquireBank() {
         if (audioBank && masterGain > 0) {
             for (int k = 0; k < 12; ++k) {
                 // shortcut: changed sounding assignments defer the snapshot; use per-voice ownership for active-file replacement.
-                if (gains[(size_t) k] > 0 && audioBank->samples[(size_t) k] != next->samples[(size_t) k]) {
+                if (voices[(size_t) k].gain > 0 && audioBank->samples[(size_t) k] != next->samples[(size_t) k]) {
                     candidateHazard.store(nullptr);
                     return;
                 }
@@ -136,9 +131,7 @@ void MultitrackPlaybackProcessor::acquireBank() {
             const auto index = (size_t) k;
             if (!audioBank || audioBank->samples[index] != next->samples[index]) {
                 if (audioBank && audioBank->samples[index]) audioBank->samples[index]->setDemand(-1);
-                phases[index] = 0; gains[index] = 0; startGains[index] = 0;
-                streamGains[index] = 1; buffering[index] = false;
-                lastFrames[index].fill(0);
+                voices[index] = {};
                 padLevels[index].store(0);
                 if (activeKey == k) activeKey = -1;
             }
@@ -192,18 +185,16 @@ void MultitrackPlaybackProcessor::run() {
                     status = "Could not decode opening audio";
                 }
             }
+            auto next = std::make_unique<Bank>(*bank);
+            next->samples[(size_t) key] = std::move(sample);
             {
                 const juce::ScopedLock lock(fileLock);
                 if (dirty[(size_t) key]) continue;
-            }
-            auto next = std::make_unique<Bank>(*bank);
-            next->samples[(size_t) key] = std::move(sample);
-            retired.push_back(std::move(bank));
-            bank = std::move(next);
-            published.store(bank.get());
-            {
-                const juce::ScopedLock lock(fileLock);
-                if (!dirty[(size_t) key]) statuses[(size_t) key] = status;
+                // Publish the decoded file and its status together with respect to a new assignment.
+                retired.push_back(std::move(bank));
+                bank = std::move(next);
+                published.store(bank.get());
+                statuses[(size_t) key] = status;
             }
         }
         {
@@ -222,10 +213,11 @@ void MultitrackPlaybackProcessor::run() {
 }
 void MultitrackPlaybackProcessor::rewindVoice(int key) {
     const auto index = (size_t) key;
-    phases[index] = 0;
-    streamGains[index] = 1;
-    buffering[index] = false;
-    lastFrames[index].fill(0);
+    auto& voice = voices[index];
+    voice.phase = 0;
+    voice.streamGain = 1;
+    voice.buffering = false;
+    voice.lastFrame = {};
     audioBank->samples[index]->setDemand(0);
 }
 void MultitrackPlaybackProcessor::beginTransition(int key) {
@@ -235,12 +227,14 @@ void MultitrackPlaybackProcessor::beginTransition(int key) {
     if (!audioBank || !audioBank->samples[(size_t) key] || key == activeKey) return;
     // Existing tails keep their positions and gains when another key arrives.
     const auto& sample = audioBank->samples[(size_t) key];
-    if (gains[(size_t) key] <= 0 || phases[(size_t) key] >= sample->getLength() * sampleRateHz)
+    const auto& voice = voices[(size_t) key];
+    if (voice.gain <= 0 || voice.phase >= sample->getLength() * sampleRateHz)
         rewindVoice(key);
     else
-        sample->setDemand((juce::int64) (phases[(size_t) key] / sampleRateHz));
+        sample->setDemand((juce::int64) (voice.phase / sampleRateHz));
     activeKey = key;
-    startGains = gains;
+    for (auto& item : voices)
+        item.transitionGain = item.gain;
     transitionPosition = 0;
     transitionSamples = juce::jmax(1, (int) (sampleRateHz * parameters.getRawParameterValue("crossfade")->load()));
 }
@@ -249,10 +243,8 @@ void MultitrackPlaybackProcessor::processBlock(juce::AudioBuffer<float>& output,
     const bool transportMode = isTransportMode();
     const bool loop = parameters.getRawParameterValue("loop")->load() >= 0.5f;
     if (transportMode) {
-        bool hostPlaying = false;
-        if (auto* playHead = getPlayHead())
-            if (const auto position = playHead->getPosition()) hostPlaying = position->getIsPlaying();
-        if (!hostPlaying) playback.store(Playback::stopped);
+        const auto position = keys_assist::hostPosition(*this);
+        if (!position || !position->getIsPlaying()) playback.store(Playback::stopped);
         else if (!isPlaying()) playback.store(Playback::starting);
     }
     const bool midiTrigger = parameters.getRawParameterValue("midiTrigger")->load() >= 0.5f;
@@ -264,12 +256,12 @@ void MultitrackPlaybackProcessor::processBlock(juce::AudioBuffer<float>& output,
     std::array<float, 12> peaks {};
     const auto updateDemand = [this](int k, bool sounding) {
         if (auto* stream = audioBank->samples[(size_t) k].get()) {
-            const auto frame = (juce::int64) (phases[(size_t) k] / sampleRateHz);
+            const auto frame = (juce::int64) (voices[(size_t) k].phase / sampleRateHz);
             stream->setDemand(sounding && frame < stream->getLength() ? frame : -1);
         }
     };
     for (int k = 0; k < 12; ++k)
-        updateDemand(k, (isPlaying() || masterPosition > 0) && (gains[(size_t) k] > 0 || activeKey == k));
+        updateDemand(k, (isPlaying() || masterPosition > 0) && (voices[(size_t) k].gain > 0 || activeKey == k));
     auto event = midi.cbegin();
     const float volumeTarget = parameters.getRawParameterValue("volume")->load();
     const float volumeStep = 1.0f / (float) juce::jmax(1.0, sampleRateHz * 0.02);
@@ -300,15 +292,17 @@ void MultitrackPlaybackProcessor::processBlock(juce::AudioBuffer<float>& output,
             const float outgoing = finished ? 0 : std::cos(eased * juce::MathConstants<float>::halfPi);
             const float incoming = finished ? 1 : std::sin(eased * juce::MathConstants<float>::halfPi);
             for (int k = 0; k < 12; ++k) {
-                const float tail = startGains[(size_t) k] * outgoing;
-                gains[(size_t) k] = k == activeKey ? std::sqrt(tail * tail + incoming * incoming) : tail;
+                auto& voice = voices[(size_t) k];
+                const float tail = voice.transitionGain * outgoing;
+                voice.gain = k == activeKey ? std::sqrt(tail * tail + incoming * incoming) : tail;
             }
         }
         if (masterPosition <= 0) continue;
         for (int k = 0; k < 12; ++k) {
             auto* sample = audioBank->samples[(size_t) k].get();
-            if (!sample || gains[(size_t) k] <= 0) continue;
-            auto& phase = phases[(size_t) k];
+            auto& voice = voices[(size_t) k];
+            if (!sample || voice.gain <= 0) continue;
+            auto& phase = voice.phase;
             const auto end = sample->getLength() * sampleRateHz;
             if (phase >= end) continue;
             const auto index = (juce::int64) (phase / sampleRateHz);
@@ -316,18 +310,18 @@ void MultitrackPlaybackProcessor::processBlock(juce::AudioBuffer<float>& output,
                 ? 0.0f : (float) ((phase - index * sampleRateHz) / sampleRateHz);
             float frame[2] {};
             const bool ready = sample->readFrame(index, fraction, frame);
-            auto& streamGain = streamGains[(size_t) k];
+            auto& streamGain = voice.streamGain;
             if (ready) {
                 streamGain = juce::jmin(1.0f, streamGain + 1.0f / 128);
-                lastFrames[(size_t) k] = {frame[0], frame[1]};
-                buffering[(size_t) k] = false;
+                voice.lastFrame = {frame[0], frame[1]};
+                voice.buffering = false;
             } else {
-                if (!buffering[(size_t) k]) { underruns.fetch_add(1); buffering[(size_t) k] = true; }
+                if (!voice.buffering) { underruns.fetch_add(1); voice.buffering = true; }
                 streamGain = juce::jmax(0.0f, streamGain - 1.0f / 128);
-                frame[0] = lastFrames[(size_t) k][0]; frame[1] = lastFrames[(size_t) k][1];
+                frame[0] = voice.lastFrame[0]; frame[1] = voice.lastFrame[1];
             }
             for (int ch = 0; ch < output.getNumChannels(); ++ch) {
-                const float value = frame[juce::jmin(ch, 1)] * gains[(size_t) k] * masterGain * streamGain / std::sqrt(12.0f);
+                const float value = frame[juce::jmin(ch, 1)] * voice.gain * masterGain * streamGain / std::sqrt(12.0f);
                 output.addSample(ch, i, value);
                 peaks[(size_t) k] = juce::jmax(peaks[(size_t) k], std::abs(value));
             }
@@ -349,10 +343,10 @@ void MultitrackPlaybackProcessor::processBlock(juce::AudioBuffer<float>& output,
     // Capture short peaks between UI ticks, then release smoothly over 100 ms.
     const float meterRelease = (float) std::exp(-output.getNumSamples() / (sampleRateHz * 0.1));
     for (int k = 0; k < 12; ++k) {
-        const float level = masterGain > 0 && gains[(size_t) k] > 0
+        const float level = masterGain > 0 && voices[(size_t) k].gain > 0
             ? juce::jmax(peaks[(size_t) k], padLevels[(size_t) k].load() * meterRelease) : 0;
         padLevels[(size_t) k].store(level);
-        updateDemand(k, masterPosition > 0 && gains[(size_t) k] > 0);
+        updateDemand(k, masterPosition > 0 && voices[(size_t) k].gain > 0);
     }
     midi.clear();
 }

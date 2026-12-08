@@ -45,7 +45,6 @@ public:
 private:
     static constexpr const char* keyIds[]={"key_c","key_cs","key_d","key_eb","key_e","key_f",
         "key_fs","key_g","key_ab","key_a","key_bb","key_b"};
-    static constexpr const char* keyNames[]={"C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"};
     std::atomic<int> activeRoot{2};
     std::array<juce::RangedAudioParameter*,12> keyParameters{};
     juce::RangedAudioParameter* rootParameter=nullptr;

@@ -46,7 +46,7 @@ public:
 #if defined(MULTITRACK_PLAYBACK_TESTING)
     void syncControllerParametersForTesting() { syncControllerParameters(); }
     float getPadGainForTesting(int key) const {
-        return audioBank ? gains[(size_t) key] * masterGain * streamGains[(size_t) key] : 0;
+        return audioBank ? voices[(size_t) key].gain * masterGain * voices[(size_t) key].streamGain : 0;
     }
     void pauseStreamsForTesting(bool pause) {
         if (audioBank) for (auto& stream : audioBank->samples) if (stream) stream->pauseWorker(pause);
@@ -70,12 +70,14 @@ private:
     std::unique_ptr<Bank> bank;
     std::vector<std::unique_ptr<Bank>> retired;
     Bank* audioBank = nullptr;
-    // Phase in source frames scaled by the host sample rate.
-    std::array<double, 12> phases {};
-    std::array<float, 12> gains {}, startGains {};
-    std::array<float, 12> streamGains {};
-    std::array<std::array<float, 2>, 12> lastFrames {};
-    std::array<bool, 12> buffering {};
+    struct Voice {
+        // Source frame position scaled by the host sample rate.
+        double phase = 0;
+        float gain = 0, transitionGain = 0, streamGain = 1;
+        std::array<float, 2> lastFrame {};
+        bool buffering = false;
+    };
+    std::array<Voice, 12> voices {};
     std::array<std::atomic<float>, 12> padLevels {};
     std::atomic<uint64_t> underruns {0};
     std::atomic<int> pendingKey { 0 }, selectedPad { 0 };

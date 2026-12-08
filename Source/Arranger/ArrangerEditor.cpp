@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ArrangerEditor.h"
+#include "../Shared/HostControls.h"
 namespace {
 const juce::Colour bg(0xff141d22),panel(0xff202c33),buttonSurface(0xff2b3b43),line(0xff34434b),accent(0xff43c6b1),ink(0xffe0e5e8);
 constexpr int row=14,barWidth=656,firstSectionY=101,sectionIconWidth=28;
@@ -220,7 +221,7 @@ void ArrangerEditor::clearLearn(){arrangerProcessor.cancelMidiLearn();data.secti
 bool ArrangerEditor::keyPressed(const juce::KeyPress& key){if(key!=juce::KeyPress::escapeKey)return false;clearLearn();return true;}
 void ArrangerEditor::setGlobal(const char* id,float value){
     auto* parameter=arrangerProcessor.parameters.getParameter(id);
-    parameter->beginChangeGesture();parameter->setValueNotifyingHost(parameter->convertTo0to1(value));parameter->endChangeGesture();
+    keys_assist::sendParameterGesture(*parameter, parameter->convertTo0to1(value));
     arrangerProcessor.copySong(data,&displayedRevision);
 }
 void ArrangerEditor::commit(){arrangerProcessor.update(data,false);arrangerProcessor.copySong(data,&displayedRevision);refreshVelocity();roll.repaint();curve.repaint();}

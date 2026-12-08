@@ -68,9 +68,9 @@ int main(){
     // Boundary-accurate engine tests including replacement, restarts, meter, and auto-next.
     arranger::Song song;song.count=3;song.transition=3;song.sections[0].bars=8;
     arranger::Engine e;e.running=true;auto discard=[](int,bool,int,int,int){};
-    e.select(1,3.99,4,song,0,discard);CHECK(e.boundary==4);e.select(2,3.999,4,song,0,discard);e.step(4,4,song,0,discard);CHECK(e.active==2 && e.origin==4);
-    e.select(2,4,4,song,0,discard);CHECK(e.boundary==8);e.step(8,4,song,0,discard);CHECK(e.origin==8);
-    e.select(1,2.9,3,song,0,discard);CHECK(e.boundary==3);
+    e.select(1,3.99,4,1,song,0,discard);CHECK(e.boundary==4);e.select(2,3.999,4,1,song,0,discard);e.step(4,4,song,0,discard);CHECK(e.active==2 && e.origin==4);
+    e.select(2,4,4,1,song,0,discard);CHECK(e.boundary==8);e.step(8,4,song,0,discard);CHECK(e.origin==8);
+    e.select(1,2.9,3,1,song,0,discard);CHECK(e.boundary==3);
     song.sections[0].bars=1;song.sections[0].next=1;e.active=0;e.origin=0;e.queued=-1;e.step(4,4,song,0,discard);CHECK(e.active==1);
     // Stop releases generated notes only; pass-through and trigger note-offs stay correct.
     Fixture stop;stop.block();stop.h.play=false;stop.midi.clear();stop.block();int off=0;for(auto m:stop.midi){CHECK(!m.getMessage().isNoteOn());off+=m.getMessage().isNoteOff();}CHECK(off==1);
@@ -131,12 +131,12 @@ int main(){
     for(int i=0;i<1000;++i){live.midi.clear();live.block();for(auto event:live.midi)if(event.getMessage().isNoteOn())CHECK(event.getMessage().getNoteNumber()>=60 && event.getMessage().getNoteNumber()<72);}producer.join();
     // Live decisions agree even when instances entered their current sections at different times.
     for(int den:{4,8})for(double origin:{8.0,16.0})for(double elapsed:{0.0,0.5,1.999,2.0,4.5,8.5,16.5}) {
-        song={};song.count=2;song.numerator=den==8?6:4;song.denominator=den;
-        const double meterBeat=4.0/den,bar=song.numerator*meterBeat;
+        song={};song.count=2;const int numerator=den==8?6:4;
+        const double meterBeat=4.0/den,bar=numerator*meterBeat;
         e={};e.running=true;e.origin=origin;e.barGridOrigin=16;
         const double beat=16+elapsed*meterBeat;
-        const double currentBar=16+std::floor(elapsed/song.numerator)*bar;
-        e.select(1,beat,bar,song,0,discard);
+        const double currentBar=16+std::floor(elapsed/numerator)*bar;
+        e.select(1,beat,bar,meterBeat,song,0,discard);
         if(beat-currentBar<2*meterBeat)CHECK(e.active==1 && e.queued==-1 && e.origin==currentBar);
         else {CHECK(e.active==0 && e.queued==1 && e.boundary==currentBar+bar);e.step(e.boundary,bar,song,0,discard);CHECK(e.active==1);}
     }
@@ -153,7 +153,7 @@ int main(){
     // Every transport start begins at pattern beat zero, even at a nonzero or near-boundary host PPQ.
     for(double hostBeat:{0.0,3.99999,5.5,20.0}){Fixture start;start.h.beat=hostBeat;start.block();bool on=false;for(auto event:start.midi)on|=event.samplePosition==0 && event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==60;CHECK(on && start.p.position.load()<.01);start.h.play=false;start.midi.clear();start.block();start.h.beat=hostBeat+2.25;start.h.play=true;start.midi.clear();start.block();CHECK(start.p.position.load()<.01);}
     // Host meter wins; absent meter always uses 4/4, including older custom fallback state.
-    Fixture meter;auto fallback=meter.p.song();fallback.numerator=6;fallback.denominator=8;meter.p.update(fallback);meter.h.hasMeter=false;meter.block();CHECK(meter.p.numerator.load()==4 && meter.p.denominator.load()==4);meter.h.hasMeter=true;meter.h.num=6;meter.h.den=8;meter.midi.clear();meter.block();CHECK(meter.p.numerator.load()==6 && meter.p.denominator.load()==8);
+    Fixture meter;meter.h.hasMeter=false;meter.block();CHECK(meter.p.numerator.load()==4 && meter.p.denominator.load()==4);meter.h.hasMeter=true;meter.h.num=6;meter.h.den=8;meter.midi.clear();meter.block();CHECK(meter.p.numerator.load()==6 && meter.p.denominator.load()==8);
     // Learn consumes the learning gesture without switching sections, and persists its named-note mapping.
     Fixture learning;learning.h.play=false;auto learnSettings=learning.p.song();learnSettings.passNotes=false;learning.p.update(learnSettings);learning.p.learnSlot.store(2);learning.midi.addEvent(juce::MidiMessage::noteOn(16,75,(juce::uint8)100),3);learning.midi.addEvent(juce::MidiMessage::noteOff(16,75),4);learning.block();for(auto event:learning.midi)CHECK(event.getMessage().getChannel()!=16);CHECK(learning.p.playing.load()==0 && learning.p.learnSlot.load()==-1);learning.p.applyMidiLearn();CHECK(learning.p.song().sections[2].trigger==75);learning.p.getStateInformation(state);ArrangerProcessor learned;learned.setStateInformation(state.getData(),(int)state.getSize());CHECK(learned.song().sections[2].trigger==75);
     // Transpose affects generated notes only and releases the old pitch when changed while held.
