@@ -337,24 +337,26 @@ void PadPlayerV2Editor::paint(juce::Graphics& g) {
     drawPluginTitle(g, padProcessor.getName(), getWidth());
 }
 bool PadPlayerV2Editor::Keyboard::Emitter::update(double now,int noteVelocity) {
-    const double density=juce::jmax(1.0,(double)births.size()*noteVelocity/127.0);
+    const double density=juce::jmax(1.0,(double)particles.size()*noteVelocity/127.0);
     if (noteVelocity>0 && (lastBirth<=0 || now-lastBirth>=particleLifetime/density)) {
-        births[next]=lastBirth=now;
-        next=(next+1)%births.size();
+        const float offset=(juce::Random::getSystemRandom().nextFloat()-.5f)*16.f;
+        particles[next]={now,offset};
+        lastBirth=now;
+        next=(next+1)%particles.size();
     }
     return lastBirth>0 && now-lastBirth<particleLifetime;
 }
-void PadPlayerV2Editor::Keyboard::paint(juce::Graphics& g) {
+void PadPlayerV2Editor::Keyboard::paintOverChildren(juce::Graphics& g) {
     const auto now=juce::Time::getMillisecondCounterHiRes();
     for (size_t i=0;i<emitters.size();++i) {
         const auto& emitter=emitters[i];
         if (emitter.lastBirth<=0 || now-emitter.lastBirth>=particleLifetime) continue;
         const auto bounds=editor.keys[i].getBounds();
-        for (size_t particle=0;particle<emitter.births.size();++particle) {
-            const auto birth=emitter.births[particle];
+        for (size_t particle=0;particle<emitter.particles.size();++particle) {
+            const auto [birth,offset]=emitter.particles[particle];
             if (birth<=0 || now-birth>=particleLifetime) continue;
             const auto rise=(float)((now-birth)/particleLifetime);
-            const float x=(float)bounds.getCentreX()+((float)particle-2.5f)*(2.f+1.2f*rise);
+            const float x=(float)bounds.getCentreX()+offset*(1.f+.3f*rise);
             const float radius=particle%3==1 ? 1.45f : 1.f;
             const float y=(float)bounds.getY()-radius-rise*(particleHeight-2.f*radius);
             g.setColour(juce::Colour(0xff43c6b1).withAlpha(1.8f*rise*(1.f-rise)));
@@ -411,16 +413,17 @@ void PadPlayerV2Editor::resized() {
             lfoRanges[slot][i].setBounds(258+(int)i*132,y,112,80);
     }
     constexpr int whiteKeyWidth=36;
-    constexpr int keyY=Keyboard::lockHeight+Keyboard::particleHeight, whiteKeyHeight=102;
-    constexpr int keyboardHeight=keyY+whiteKeyHeight+8;
+    constexpr int whiteKeyHeight=102;
+    constexpr int keyboardHeight=Keyboard::keyY+whiteKeyHeight+8;
     keyboardViewport.setBounds(10,216,21*whiteKeyWidth,keyboardHeight+keyboardViewport.getScrollBarThickness());
     keyboard.setSize((padv2::pitchCount/12)*7*whiteKeyWidth,keyboardHeight);
     int white=0;
     for (int note=padv2::firstPitch;note<padv2::endPitch;++note) {
         const bool black=juce::MidiMessage::isMidiNoteBlack(note);
         auto& key=keys[(size_t)(note-padv2::firstPitch)];
-        key.setBounds(white*whiteKeyWidth-(black ? 10:0),keyY,black ? 20:whiteKeyWidth,black ? 65:whiteKeyHeight);
-        locks[(size_t)(note-padv2::firstPitch)].setBounds(key.getBounds().getCentreX()-8,0,16,Keyboard::lockHeight);
+        key.setBounds(white*whiteKeyWidth-(black ? 10:0),Keyboard::keyY,black ? 20:whiteKeyWidth,black ? 65:whiteKeyHeight);
+        locks[(size_t)(note-padv2::firstPitch)].setBounds(key.getBounds().getCentreX()-8,
+            Keyboard::keyY-Keyboard::lockHeight-2,16,Keyboard::lockHeight);
         if (!black) ++white;
     }
 }
@@ -464,7 +467,7 @@ void PadPlayerV2Editor::timerCallback() {
         key.setColour(juce::TextButton::textColourOffId,juce::Colour(0xff141d22));
     }
     if (particlesVisible || keyboard.particlesVisible)
-        keyboard.repaint(0,Keyboard::lockHeight,keyboard.getWidth(),Keyboard::particleHeight);
+        keyboard.repaint(0,Keyboard::keyY-Keyboard::particleHeight,keyboard.getWidth(),Keyboard::particleHeight);
     keyboard.particlesVisible=particlesVisible;
     for (size_t slot=0;slot<lfoReadout.size();++slot) {
         const int value=padProcessor.lfoValues[slot].load();
