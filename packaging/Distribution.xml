@@ -13,7 +13,7 @@
         <line choice="concert"/>
     </choices-outline>
     <choice id="plugins" title="Keys Assist Audio Units" enabled="false" selected="true"
-            description="Installs 12-Track Playback, Generative Pad, and Arranger for your account.">
+            description="Installs Multitrack Playback, Generative Pad, and Arranger for your account.">
         <pkg-ref id="com.keysassist.pkg.audiounits"/>
     </choice>
     <choice id="concert" title="Auto-Pad Generator Examples" start_selected="true"

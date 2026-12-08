@@ -39,6 +39,8 @@ cmake --build build/universal --target PadPlayer_AU PadPlayerV2_AU Arranger_AU -
 packaging/build-installer.sh build/universal 1.0.0 dist/Keys-Assist-1.0.0-unsigned.pkg
 ```
 
+For the website download, copy the signed and notarized package to the versioned path linked from `website/index.html` under `website/downloads/` before deploying the static files.
+
 The package installs the Audio Units for the current macOS account. Quit MainStage before installing. The **Auto-Pad Generator Examples** checkbox is selected by default. With it selected, the installer copies the bundled concert to `~/Music/MainStage/` and reveals it in Finder. If a concert with that name is already there, the installer reveals the existing copy and preserves its contents. Clear the checkbox to install only the Audio Units.
 
 For direct distribution, install **Developer ID Application** and **Developer ID Installer** certificates with their private keys in your login keychain. Set both signing identities to their full certificate names and run the packaging script again. The installer version in the examples is the suite's package version.
