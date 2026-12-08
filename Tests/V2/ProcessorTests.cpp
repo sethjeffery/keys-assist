@@ -8,6 +8,12 @@ static void set(PadPlayerV2Processor& p,const char* id,float value) {
     auto* parameter=p.parameters.getParameter(id);
     parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
 }
+struct RootFeedback : juce::AudioProcessorParameter::Listener {
+    std::vector<char> events;
+    float value=-1;
+    void parameterValueChanged(int,float next) override { events.push_back('V'); value=next; }
+    void parameterGestureChanged(int,bool starting) override { events.push_back(starting ? 'B' : 'E'); }
+};
 struct Playhead:juce::AudioPlayHead {
     bool playing=true; int64_t sample=0; bool available=true;
     juce::Optional<PositionInfo> getPosition() const override {
@@ -302,6 +308,20 @@ int main() {
     int triggerEvents=0;
     for (auto event:midi) triggerEvents+=event.getMessage().getChannel()==16;
     CHECK(triggerEvents==2);
+    // MIDI root changes reach host mappings even without an editor open.
+    set(tonic,"root",4);
+    auto* rootParameter=tonic.parameters.getParameter("root");
+    RootFeedback feedback;
+    rootParameter->addListener(&feedback);
+    midi.clear();
+    midi.addEvent(juce::MidiMessage::noteOn(16,62,(juce::uint8)100),0);
+    tonic.processBlock(audio,midi);
+    CHECK(tonic.selectedRoot()==2 && feedback.events.empty());
+    juce::Thread::sleep(40);
+    juce::Timer::callPendingTimersSynchronously();
+    CHECK((feedback.events==std::vector<char>{'B','V','E'}));
+    CHECK(rootParameter->convertFrom0to1(feedback.value)==2);
+    rootParameter->removeListener(&feedback);
     // Editor controls and rendering lifecycle; save a preview for visual inspection.
     set(restored,"mode",1); set(restored,"run",1);
     auto editor=std::unique_ptr<juce::AudioProcessorEditor>(restored.createEditor());

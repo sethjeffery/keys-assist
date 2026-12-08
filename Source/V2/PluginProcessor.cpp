@@ -56,7 +56,12 @@ void PadPlayerV2Processor::syncRootButtons() {
     const juce::ScopedValueSetter<const PadPlayerV2Processor*> feedback(rootFeedback,this);
     const int selected=selectedRoot();
     const float rootValue=rootParameter->convertTo0to1((float)selected);
-    if (std::abs(rootParameter->getValue()-rootValue)>.001f) rootParameter->setValueNotifyingHost(rootValue);
+    if (std::abs(rootParameter->getValue()-rootValue)>.001f) {
+        // MainStage mapped feedback needs a complete edit gesture.
+        rootParameter->beginChangeGesture();
+        rootParameter->setValueNotifyingHost(rootValue);
+        rootParameter->endChangeGesture();
+    }
     for (size_t i=0;i<keyParameters.size();++i) {
         const float value=(int)i==selected ? 1.f : 0.f;
         if (std::abs(keyParameters[i]->getValue()-value)>.5f) keyParameters[i]->setValueNotifyingHost(value);
