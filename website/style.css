@@ -22,10 +22,17 @@ h1, h2, p { margin: 0; }
 .brand { font-weight: 750; white-space: nowrap; }
 .mark { display: grid; grid-template-columns: repeat(3, 5px); gap: 2px; color: var(--teal); }
 .mark i {
+  --start-size: 1;
+  --end-size: .42;
   width: 5px; height: 5px; border-radius: 50%; background: currentColor;
-  animation: dot-pulse calc(2.7s + var(--dot) * .41s) ease-in-out calc(var(--dot) * -.83s) infinite alternate;
+  scale: var(--start-size);
+  animation: dot-pulse calc(2.7s + var(--dot) * .41s) ease-in-out calc(.3s + var(--dot) * .09s) infinite alternate;
 }
-@keyframes dot-pulse { from { scale: .37; } to { scale: 1; } }
+.mark i:nth-child(2), .mark i:nth-child(6), .mark i:nth-child(8) {
+  --start-size: .38;
+  --end-size: .92;
+}
+@keyframes dot-pulse { from { scale: var(--start-size); } to { scale: var(--end-size); } }
 nav { gap: clamp(14px, 4vw, 36px); font-size: .875rem; color: var(--muted); }
 nav a:hover, footer a:hover { color: var(--teal); }
 .hero, .download { position: relative; isolation: isolate; overflow: hidden; background: var(--bg); }
