@@ -2,7 +2,7 @@
 #include "PluginEditor.h"
 namespace {
 const juce::Colour bg(0xff141d22),panel(0xff202c33),buttonSurface(0xff2b3b43),line(0xff34434b),accent(0xff43c6b1),ink(0xffe0e5e8);
-constexpr int row=14,barWidth=676,firstSectionY=101,sectionIconWidth=28;
+constexpr int row=14,barWidth=656,firstSectionY=101,sectionIconWidth=28;
 constexpr int sectionLeft=12,sectionWidth=190,editorLeft=sectionLeft+sectionWidth+12,pianoLeft=editorLeft+64;
 juce::String noteName(int pitch) { return pitch<0 ? juce::String("-") : juce::MidiMessage::getMidiNoteName(pitch,true,true,4); }
 }
@@ -319,7 +319,7 @@ void ArrangerEditor::refresh(){
     if(note>=0 && note<s.count)noteVelocity=s.notes[(size_t)note].velocity;
     velocity.setValue(noteVelocity,juce::dontSendNotification);channel.setValue(data.channel,juce::dontSendNotification);refreshVelocity();refreshControllers();
     offset.setValue(data.offsetMs,juce::dontSendNotification);tempo.setValue(data.tempo,juce::dontSendNotification);transpose.setValue(data.transpose,juce::dontSendNotification);mode.setSelectedId(data.manual ? 2:1,juce::dontSendNotification);
-    notesPass.setToggleState(data.passNotes,juce::dontSendNotification);ccPass.setToggleState(data.passCC,juce::dontSendNotification);run.setToggleState(data.run,juce::dontSendNotification);run.setEnabled(data.manual);tempo.setEnabled(data.manual);
+    notesPass.setToggleState(data.passNotes,juce::dontSendNotification);ccPass.setToggleState(data.passCC,juce::dontSendNotification);run.setToggleState(data.run,juce::dontSendNotification);
     add.setEnabled(freeSlot()>=0);duplicate.setEnabled(add.isEnabled());
 }
 void ArrangerEditor::paint(juce::Graphics& g){g.fillAll(pluginBackground);drawPluginTitle(g,arrangerProcessor.getName(),getWidth());}
@@ -347,7 +347,6 @@ void ArrangerEditor::resized(){
     const int noteHeight=performancePanel.getHeight()-noteY-bottomHeight;
     const int rightEdge=952+widthChange;
     viewport.setBounds(pianoLeft,noteY,rightEdge-pianoLeft,noteHeight);
-    ruler.setBounds(pianoLeft,noteY-26,viewport.getMaximumVisibleWidth(),26);
     const int splitY=noteY+noteHeight+6,headerY=splitY+(hasCC ? 12 : 6),ccY=headerY+32;
     divider.setBounds(editorLeft,splitY,rightEdge-editorLeft,12);
     ccSelector.setBounds(editorLeft,headerY,120,26);
@@ -355,6 +354,7 @@ void ArrangerEditor::resized(){
     removeCC.setBounds(rightEdge-28,headerY,28,26);
     roll.setSize((int)(data.sections[(size_t)selected].bars*barWidth*zoom),128*row);
     curve.setSize(roll.getWidth(),controllerHeight);keys.setSize(60,128*row);
+    ruler.setBounds(pianoLeft,noteY-26,viewport.getMaximumVisibleWidth(),26);
     keyboardView.setBounds(editorLeft,noteY,60,viewport.getMaximumVisibleHeight());
     ccAxis.setBounds(editorLeft,ccY,60,controllerHeight);
     ccView.setBounds(pianoLeft,ccY,viewport.getMaximumVisibleWidth(),controllerHeight);
@@ -364,9 +364,13 @@ void ArrangerEditor::resized(){
     constexpr int top=GlobalPanel::topPadding;
     GlobalPanel::field(labels[7],mode,left,top+50,210);
     run.setBounds(left+226,top+72,94,32);
+    run.setVisible(data.manual);
+    labels[8].setVisible(data.manual);
+    tempo.setVisible(data.manual);
     GlobalPanel::stepper(labels[8],tempo,left,top+126);
-    GlobalPanel::field(labels[6],transition,left,top+202);
-    GlobalPanel::field(labels[9],offset,left,top+278);
+    const int transitionY=top+(data.manual ? 202 : 126);
+    GlobalPanel::field(labels[6],transition,left,transitionY);
+    GlobalPanel::field(labels[9],offset,left,transitionY+76);
     GlobalPanel::stepper(labels[3],channel,right,top+50);
     notesPass.setBounds(right,top+124,320,30);
     ccPass.setBounds(right,top+158,320,30);

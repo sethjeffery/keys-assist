@@ -445,13 +445,14 @@ void PadPlayerV2Editor::timerCallback() {
         for (auto& row:lfoRanges) for (auto& dial:row) dial.repaint();
     }
     const bool manual=padProcessor.parameters.getRawParameterValue("mode")->load()>.5f;
-    toggles[0].setEnabled(manual);
+    toggles[0].setVisible(manual);
     const bool running=padProcessor.running.load();
     play.update(manual, manual ? toggles[0].getToggleState() : running, running);
     const bool listens=padProcessor.parameters.getRawParameterValue("tonicFromMidi")->load()>.5f;
-    choices[1].setEnabled(listens);
-    choices[2].setEnabled(listens);
-    toggles[4].setEnabled(listens);
+    for (auto& label:tonicLabels) label.setVisible(listens);
+    choices[1].setVisible(listens);
+    choices[2].setVisible(listens);
+    toggles[4].setVisible(listens);
     const auto selected=padProcessor.selectedPitches();
     const auto locked=padProcessor.lockedPitches();
     const auto now=juce::Time::getMillisecondCounterHiRes();
