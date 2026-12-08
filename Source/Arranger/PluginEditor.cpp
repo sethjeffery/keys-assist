@@ -3,6 +3,7 @@
 namespace {
 const juce::Colour bg(0xff141d22),panel(0xff202c33),buttonSurface(0xff2b3b43),line(0xff34434b),accent(0xff43c6b1),ink(0xffe0e5e8);
 constexpr int row=14,barWidth=676,firstSectionY=101,sectionIconWidth=28;
+constexpr int sectionLeft=12,sectionWidth=190,editorLeft=sectionLeft+sectionWidth+12,pianoLeft=editorLeft+64;
 juce::String noteName(int pitch) { return pitch<0 ? juce::String("-") : juce::MidiMessage::getMidiNoteName(pitch,true,true,4); }
 }
 void ArrangerEditor::FlatLook::drawButtonBackground(juce::Graphics& g,juce::Button& b,const juce::Colour& c,bool over,bool pressed) {
@@ -327,36 +328,36 @@ void ArrangerEditor::resized(){
     play.layout(getWidth());tabs.setBounds(12,72,getWidth()-24,getHeight()-84);
     const int widthChange=getWidth()-980;
     const int controlReduction=std::max(0,-widthChange)/3;
-    listHeading.setBounds(12,62,140,26);add.setBounds(160,62,26,26);
+    listHeading.setBounds(sectionLeft,62,sectionWidth-34,26);add.setBounds(sectionLeft+sectionWidth-26,62,26,26);
     name.setBounds(12,12,604+widthChange,28);layoutName();
     follow.setBounds(650+widthChange,12,36,28);
     learn.setBounds(694+widthChange,12,162,28);
     duplicate.setBounds(864+widthChange,12,36,28);
     overflow.setBounds(908+widthChange,12,36,28);
     actionSeparator.setBounds(12,53,940+widthChange,1);
-    int visible=0;for(int index:data.order)if(index<data.count && data.sections[(size_t)index].enabled)sections[(size_t)index].setBounds(12,firstSectionY+visible++*43,174,36);
-    labels[0].setBounds(198,62,112,18);length.setBounds(198,84,112,30);
-    labels[1].setBounds(322,62,156-controlReduction,18);next.setBounds(322,84,156-controlReduction,30);
-    labels[5].setBounds(490-controlReduction,62,112,18);grid.setBounds(490-controlReduction,84,112,30);
-    velocitySeparator.setBounds(614-controlReduction,66,1,48);
-    labels[2].setBounds(626-controlReduction,62,140,18);velocity.setBounds(626-controlReduction,84,140,30);
+    int visible=0;for(int index:data.order)if(index<data.count && data.sections[(size_t)index].enabled)sections[(size_t)index].setBounds(sectionLeft,firstSectionY+visible++*43,sectionWidth,36);
+    labels[0].setBounds(editorLeft,62,112,18);length.setBounds(editorLeft,84,112,30);
+    labels[1].setBounds(editorLeft+124,62,156-controlReduction,18);next.setBounds(editorLeft+124,84,156-controlReduction,30);
+    labels[5].setBounds(editorLeft+292-controlReduction,62,112,18);grid.setBounds(editorLeft+292-controlReduction,84,112,30);
+    velocitySeparator.setBounds(editorLeft+416-controlReduction,66,1,48);
+    labels[2].setBounds(editorLeft+428-controlReduction,62,140,18);velocity.setBounds(editorLeft+428-controlReduction,84,140,30);
     const int noteY=156;
     const bool hasCC=data.sections[(size_t)selected].laneCount>0;
     const int bottomHeight=hasCC ? 66+controllerHeight : 54;
     const int noteHeight=performancePanel.getHeight()-noteY-bottomHeight;
-    viewport.setBounds(262,noteY,690+widthChange,noteHeight);
-    ruler.setBounds(262,noteY-26,viewport.getMaximumVisibleWidth(),26);
-    const int splitY=noteY+noteHeight+6,headerY=splitY+(hasCC ? 12 : 6),ccY=headerY+32;
     const int rightEdge=952+widthChange;
-    divider.setBounds(198,splitY,754+widthChange,12);
-    ccSelector.setBounds(198,headerY,120,26);
-    addCC.setBounds(hasCC ? rightEdge-128 : 198,headerY,hasCC ? 94 : 152,26);
+    viewport.setBounds(pianoLeft,noteY,rightEdge-pianoLeft,noteHeight);
+    ruler.setBounds(pianoLeft,noteY-26,viewport.getMaximumVisibleWidth(),26);
+    const int splitY=noteY+noteHeight+6,headerY=splitY+(hasCC ? 12 : 6),ccY=headerY+32;
+    divider.setBounds(editorLeft,splitY,rightEdge-editorLeft,12);
+    ccSelector.setBounds(editorLeft,headerY,120,26);
+    addCC.setBounds(hasCC ? rightEdge-128 : editorLeft,headerY,hasCC ? 94 : 152,26);
     removeCC.setBounds(rightEdge-28,headerY,28,26);
     roll.setSize((int)(data.sections[(size_t)selected].bars*barWidth*zoom),128*row);
     curve.setSize(roll.getWidth(),controllerHeight);keys.setSize(60,128*row);
-    keyboardView.setBounds(198,noteY,60,viewport.getMaximumVisibleHeight());
-    ccAxis.setBounds(198,ccY,60,controllerHeight);
-    ccView.setBounds(262,ccY,viewport.getMaximumVisibleWidth(),controllerHeight);
+    keyboardView.setBounds(editorLeft,noteY,60,viewport.getMaximumVisibleHeight());
+    ccAxis.setBounds(editorLeft,ccY,60,controllerHeight);
+    ccView.setBounds(pianoLeft,ccY,viewport.getMaximumVisibleWidth(),controllerHeight);
     keyboardView.setViewPosition(0,viewport.getViewPositionY());ccView.setViewPosition(viewport.getViewPositionX(),0);
     ruler.repaint();ccAxis.repaint();
     const auto left=GlobalPanel::playbackX, right=GlobalPanel::midiX;
@@ -582,7 +583,7 @@ void ArrangerEditor::Roll::mouseMagnify(const juce::MouseEvent& e,float factor){
 int ArrangerEditor::freeSlot() const {for(int i=0;i<8;++i)if(i>=data.count || !data.sections[(size_t)i].enabled)return i;return -1;}
 
 int ArrangerEditor::dropSlot(juce::Point<int> point) const {
-    if(point.x<12 || point.x>=186 || point.y<firstSectionY)return -1;
+    if(point.x<sectionLeft || point.x>=sectionLeft+sectionWidth || point.y<firstSectionY)return -1;
     int target=-1;
     for(int index:data.order)if(index<data.count && data.sections[(size_t)index].enabled){target=index;if(point.y<sections[(size_t)index].getBottom())break;}
     return target;

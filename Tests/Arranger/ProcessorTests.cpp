@@ -247,7 +247,7 @@ int main(){
     juce::TextButton *first=nullptr,*last=nullptr,*duplicateButton=nullptr,*overflowButton=nullptr,*addButton=nullptr;
     for(auto* child:components)if(auto* button=dynamic_cast<juce::TextButton*>(child)){
         CHECK(button->getButtonText()!="Clear" && button->getButtonText()!="Delete");
-        if(button->getWidth()==174 && (!first || button->getY()<first->getY()))first=button;
+        if(button->getWidth()==190 && (!first || button->getY()<first->getY()))first=button;
         if(button->getButtonText()=="Chorus")last=button;
         if(button->getTitle()=="Duplicate arrangement")duplicateButton=button;
         if(button->getTitle()=="Arrangement actions")overflowButton=button;
