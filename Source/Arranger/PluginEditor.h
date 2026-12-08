@@ -118,5 +118,6 @@ private:
     juce::Slider velocity,channel,offset,tempo,transpose;
     juce::ToggleButton notesPass{"Pass MIDI Notes"},ccPass{"Pass MIDI CC"},run{"Run"};
     std::array<juce::Label,11> labels;
+    juce::TooltipWindow tooltips{this};
     int freeSlot() const;
 };

@@ -118,6 +118,7 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
         separator->setColour(juce::Label::backgroundColourId,line);
     }
     follow.setClickingTogglesState(true);
+    follow.setTooltip("Follow Playback: keep the playhead and playing section in view.");
     styleControlLabel(listHeading);
     add.setTitle("Add arrangement");
     add.setTooltip("Add arrangement");
