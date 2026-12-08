@@ -20,6 +20,7 @@ function makeToneButtons(id, initial, select) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = tone;
+    if (tone.length > 1) button.classList.add('accidental');
     button.setAttribute('aria-pressed', index === initial);
     button.addEventListener('click', () => {
       group.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false');

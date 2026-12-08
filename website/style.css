@@ -192,6 +192,9 @@ footer { padding-block: 25px; color: var(--muted); font-size: .875rem; }
   .wrap { width: calc(100% - 36px); }
   article { grid-template-columns: 1fr; padding-block: 32px; gap: 20px; }
   :root { --navbar-height: 62px; }
+  .hero-actions a[href="#plugins"], .tone-grid .accidental, .scenes { display: none; }
+  .tone-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .arranger-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 420px) {
   h1 { font-size: clamp(2.8rem, 14vw, 3.7rem); }
