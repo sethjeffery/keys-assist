@@ -202,13 +202,17 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
     viewport.setScrollBarsShown(true,true);keyboardView.setScrollBarsShown(false,false);ccView.setScrollBarsShown(false,false);
     setResizable(true,true);
     setResizeLimits(880,650,2400,1600);
-    setSize(980,782);refresh();viewport.setViewPosition(0,(127-71)*row);
+    setSize(980,782);refresh();
     viewport.onScroll=[this]{
         if(!movingViewport)follow.setToggleState(false,juce::dontSendNotification);
         keyboardView.setViewPosition(0,viewport.getViewPositionY());
         ccView.setViewPosition(viewport.getViewPositionX(),0);
         ruler.repaint();
     };
+    {
+        const juce::ScopedValueSetter<bool> positioning(movingViewport,true);
+        viewport.setViewPosition(0,(127-71)*row);
+    }
     startTimerHz(30);timerCallback();
 }
 ArrangerEditor::~ArrangerEditor(){stopTimer();viewport.onScroll={};arrangerProcessor.stopAudition();arrangerProcessor.learnSlot.store(-1);setLookAndFeel(nullptr);}

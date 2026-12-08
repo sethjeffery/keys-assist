@@ -143,12 +143,14 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
     int slot; do { slot=published.load(); reader.store(slot); } while(slot!=published.load());
     renderSong=(*snapshots)[(size_t)slot];
     readParameters(renderSong);const auto& s=renderSong;
-    double tempo=s.tempo,beat=manualBeat; int num=4,den=4;
+    double tempo=s.tempo,beat=manualBeat,barGridOrigin=0; int num=4,den=4;
     bool play=s.manual && s.run,available=false,meter=false;
     if(!s.manual) if(auto* head=getPlayHead()) if(auto p=head->getPosition()) {
         if(auto t=p->getBpm()) if(std::isfinite(*t) && *t>0) tempo=*t;
         if(auto ts=p->getTimeSignature()) { num=std::max(1,ts->numerator); den=std::max(1,ts->denominator); meter=true; }
         if(auto ppq=p->getPpqPosition()) if(std::isfinite(*ppq)) { beat=*ppq; available=true; }
+        if(auto downbeat=p->getPpqPositionOfLastBarStart())
+            if(std::isfinite(*downbeat)) barGridOrigin=*downbeat;
         play=p->getIsPlaying() && available;
     }
     if(s.manual) available=true;
@@ -172,7 +174,9 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
     if(retarget)engine.flush(0,emit);
     if(resetting || retarget || bypass)releaseAudition(midi,0,beat-shift,false);
     lastTranspose=s.transpose;lastChannel=s.channel;
+    renderSong.denominator=den;
     engine.lastBar=bar;
+    engine.barGridOrigin=barGridOrigin;
     int request=requested.exchange(-1);
     if(request==-2) engine.queued=-1;
     else if(request>=0) engine.select(request,beat,bar,s,0,emit);

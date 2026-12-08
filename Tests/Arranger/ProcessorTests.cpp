@@ -6,8 +6,8 @@
 #include <thread>
 #define CHECK(x) do { if(!(x)){std::fprintf(stderr,"FAILED %d: %s\n",__LINE__,#x);std::exit(1);} }while(false)
 struct Head:juce::AudioPlayHead {
-    double beat=0,tempo=120; bool play=true,hasMeter=true; int num=4,den=4;
-    juce::Optional<PositionInfo> getPosition() const override { PositionInfo p;p.setIsPlaying(play);p.setBpm(tempo);p.setPpqPosition(beat);if(hasMeter)p.setTimeSignature(TimeSignature{num,den});return p; }
+    double beat=0,tempo=120; juce::Optional<double> downbeat; bool play=true,hasMeter=true; int num=4,den=4;
+    juce::Optional<PositionInfo> getPosition() const override { PositionInfo p;p.setIsPlaying(play);p.setBpm(tempo);p.setPpqPosition(beat);p.setPpqPositionOfLastBarStart(downbeat);if(hasMeter)p.setTimeSignature(TimeSignature{num,den});return p; }
 };
 struct Fixture {
     ArrangerProcessor p;Head h;juce::MidiBuffer midi;int sample=0;
@@ -137,16 +137,27 @@ int main(){
     // Publishing edits concurrently never blocks playback or exposes partially written notes.
     Fixture live;std::thread producer([&]{for(int i=0;i<1000;++i){auto edit=live.p.song();edit.sections[0].notes[0].pitch=60+i%12;live.p.update(edit);}});
     for(int i=0;i<1000;++i){live.midi.clear();live.block();for(auto event:live.midi)if(event.getMessage().isNoteOn())CHECK(event.getMessage().getNoteNumber()>=60 && event.getMessage().getNoteNumber()<72);}producer.join();
-    // Early switching is limited to the first two meter beats of the set, never later bars or loops.
-    for(int den:{4,8})for(double elapsed:{0.0,0.5,1.999,2.0,4.5,8.5,16.5}) {
-        song={};song.count=2;song.numerator=den==8?6:4;song.denominator=den;song.sections[0].bars=2;
-        double meterBeat=4.0/den,bar=song.numerator*meterBeat;
-        e={};e.running=true;e.origin=16;
-        double beat=e.origin+elapsed*meterBeat;
+    // Live decisions agree even when instances entered their current sections at different times.
+    for(int den:{4,8})for(double origin:{8.0,16.0})for(double elapsed:{0.0,0.5,1.999,2.0,4.5,8.5,16.5}) {
+        song={};song.count=2;song.numerator=den==8?6:4;song.denominator=den;
+        const double meterBeat=4.0/den,bar=song.numerator*meterBeat;
+        e={};e.running=true;e.origin=origin;e.barGridOrigin=16;
+        const double beat=16+elapsed*meterBeat;
+        const double currentBar=16+std::floor(elapsed/song.numerator)*bar;
         e.select(1,beat,bar,song,0,discard);
-        if(elapsed<2)CHECK(e.active==1 && e.queued==-1);
-        else {CHECK(e.active==0 && e.queued==1);CHECK(e.boundary==(std::floor(beat/bar)+1)*bar);e.step(e.boundary,bar,song,0,discard);CHECK(e.active==1);}
+        if(beat-currentBar<2*meterBeat)CHECK(e.active==1 && e.queued==-1 && e.origin==currentBar);
+        else {CHECK(e.active==0 && e.queued==1 && e.boundary==currentBar+bar);e.step(e.boundary,bar,song,0,discard);CHECK(e.active==1);}
     }
+    // Next beat follows the host's eighth-note grid in 6/8, including a nonzero downbeat.
+    Fixture compound;compound.h.num=6;compound.h.den=8;compound.h.downbeat=1.25;compound.h.beat=1.5;
+    auto compoundSong=compound.p.song();compoundSong.transition=2;compound.p.update(compoundSong);
+    compound.p.request(1);
+    int compoundSwitch=-1;
+    while(compound.sample<6400){
+        compound.midi.clear();const int start=compound.sample;compound.block();
+        for(auto event:compound.midi)if(event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==61)compoundSwitch=start+event.samplePosition;
+    }
+    CHECK(compoundSwitch==6000);
     // Every transport start begins at pattern beat zero, even at a nonzero or near-boundary host PPQ.
     for(double hostBeat:{0.0,3.99999,5.5,20.0}){Fixture start;start.h.beat=hostBeat;start.block();bool on=false;for(auto event:start.midi)on|=event.samplePosition==0 && event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==60;CHECK(on && start.p.position.load()<.01);start.h.play=false;start.midi.clear();start.block();start.h.beat=hostBeat+2.25;start.h.play=true;start.midi.clear();start.block();CHECK(start.p.position.load()<.01);}
     // Host meter wins; absent meter always uses 4/4, including older custom fallback state.

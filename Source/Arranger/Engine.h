@@ -35,7 +35,7 @@ struct Engine {
     std::array<Voice,maxNotes> voices{};
     int active=0,queued=-1,lastTick=-1;
     std::array<int,maxLanes> lastController{},lastCCValue{};
-    double origin=0,boundary=0,lastBar=4;
+    double origin=0,boundary=0,lastBar=4,barGridOrigin=0;
     bool running=false;
     template<class Emit> void flush(int sample,Emit emit) {
         for(auto& v:voices) if(v.active) { emit(sample,false,v.channel,v.pitch,0); v.active=false; }
@@ -43,15 +43,17 @@ struct Engine {
     }
     template<class Emit> void select(int slot,double beat,double bar,const Song& song,int sample,Emit emit) {
         if(slot<0 || slot>=song.count || !song.sections[(size_t)slot].enabled) return;
-        double elapsed=beat-origin;
-        if(!running || song.transition==1 || (song.transition==0 && elapsed>=0 && elapsed<std::min(bar,2.0*bar/song.numerator)-1e-9)) {
+        const double barStart=barGridOrigin+std::floor((beat-barGridOrigin+1e-9)/bar)*bar;
+        const double elapsed=beat-barStart;
+        const double meterBeat=4.0/song.denominator;
+        if(!running || song.transition==1 || (song.transition==0 && elapsed<std::min(bar,2.0*meterBeat)-1e-9)) {
             flush(sample,emit); active=slot; queued=-1;
-            origin=running ? std::floor(beat/bar)*bar : beat;
+            origin=running ? barStart : beat;
         } else {
             queued=slot;
-            double quantum=song.transition==2 ? 4.0/song.denominator : bar;
+            double quantum=song.transition==2 ? meterBeat : bar;
             // A trigger within 1e-9 quarter notes of a boundary belongs to that boundary.
-            boundary=(std::floor((beat+1e-9)/quantum)+1)*quantum;
+            boundary=barStart+(std::floor((elapsed+1e-9)/quantum)+1)*quantum;
         }
     }
     template<class Emit> void step(double beat,double bar,const Song& song,int sample,Emit emit) {
