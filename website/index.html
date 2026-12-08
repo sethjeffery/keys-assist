@@ -11,7 +11,11 @@
 </head>
 <body>
   <header class="site-header wrap">
-    <a class="brand" href="#"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span> Keys Assist</a>
+    <a class="brand" href="#"><span class="mark" aria-hidden="true">
+      <i style="--dot:1"></i><i style="--dot:2"></i><i style="--dot:3"></i>
+      <i style="--dot:4"></i><i style="--dot:5"></i><i style="--dot:6"></i>
+      <i style="--dot:7"></i><i style="--dot:8"></i><i style="--dot:9"></i>
+    </span> Keys Assist</a>
     <nav aria-label="Main"><a href="#plugins">Plug-ins</a><a href="#download">Download</a></nav>
   </header>
   <main>
@@ -19,9 +23,12 @@
       <div class="hero-art" aria-hidden="true"><div class="halftone"></div></div>
       <div class="wrap hero-copy">
         <p class="eyebrow">Audio Units for MainStage</p>
-        <h1>Keys Assist<span>.</span></h1>
+        <h1>Keys Assist</h1>
         <p class="lede">Loop recordings, generate evolving pads, and switch MIDI sequences live.</p>
-        <a class="button" href="#plugins">Explore the plug-ins</a>
+        <div class="hero-actions">
+          <a class="button" href="#plugins">Explore the plug-ins</a>
+          <a class="button" href="#download">Download</a>
+        </div>
       </div>
     </section>
     <section class="wrap products" id="plugins" aria-label="Plug-ins">
@@ -30,7 +37,6 @@
         <div class="product-copy">
           <h2>12-Track Playback</h2>
           <p>Loop recordings and crossfade between keys.</p>
-          <p class="hint">Try selecting a key.</p>
         </div>
         <div class="device playback" aria-label="12-Track Playback demo">
           <div class="tone-grid" id="playback-tones" role="group" aria-label="Playback key"></div>
@@ -49,7 +55,6 @@
         <div class="product-copy">
           <h2>Generative Pad</h2>
           <p>Send evolving notes and modulation to any software instrument.</p>
-          <p class="hint">Try changing the root key.</p>
         </div>
         <div class="device generative" aria-label="Generative Pad demo">
           <div class="control-row">
@@ -76,7 +81,6 @@
         <div class="product-copy">
           <h2>Arranger</h2>
           <p>Play MIDI sequences and switch sections live.</p>
-          <p class="hint">Try switching arrangements.</p>
         </div>
         <div class="device arranger" aria-label="Arranger demo">
           <div class="control-row">
