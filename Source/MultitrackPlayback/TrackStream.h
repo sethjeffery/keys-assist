@@ -7,14 +7,14 @@
 #include <atomic>
 
 // One audio consumer; this object's worker alone opens, reads and closes files.
-class PadStream final : private juce::Thread {
+class TrackStream final : private juce::Thread {
 public:
     static constexpr int openingFrames = 131072;
     static constexpr int pageFrames = 32768;
     static constexpr int pageCount = 4;
 
-    PadStream(const juce::File&, std::unique_ptr<juce::AudioFormatReader>);
-    ~PadStream() override;
+    TrackStream(const juce::File&, std::unique_ptr<juce::AudioFormatReader>);
+    ~TrackStream() override;
     bool readFrame(juce::int64 frame, float fraction, float* stereo) noexcept;
     void setDemand(juce::int64 frame) noexcept { demand.store(frame); }
     double getSampleRate() const noexcept { return rate; }
@@ -23,7 +23,7 @@ public:
     bool hasReadError() const noexcept { return readError.load(); }
     bool isReaderOpen() const noexcept { return readerOpen.load(); }
 
-#if defined(PADPLAYER_TESTING)
+#if defined(MULTITRACK_PLAYBACK_TESTING)
     void pauseWorker(bool pause) { paused.store(pause); }
 #endif
 
@@ -40,7 +40,7 @@ private:
     std::atomic<juce::int64> demand {-1};
     std::atomic<int> hazard {-1};
     std::atomic<bool> readError {false}, readerOpen {true};
-#if defined(PADPLAYER_TESTING)
+#if defined(MULTITRACK_PLAYBACK_TESTING)
     std::atomic<bool> paused {false};
 #endif
     std::unique_ptr<juce::AudioFormatReader> reader;
@@ -49,5 +49,5 @@ private:
     bool decode(juce::AudioBuffer<float>&, juce::int64 start, int count);
     bool fillPage(juce::int64 number, const std::array<juce::int64, 3>& wanted);
     void run() override;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PadStream)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TrackStream)
 };

@@ -14,8 +14,8 @@ cd keys-assist
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-cmake --build build --target PadPlayer_AU PadPlayerV2_AU Arranger_AU \
-  PadPlayerTests PadPlayerV2EngineTests PadPlayerV2ProcessorTests ArrangerTests ArrangerEditingTests -j 8
+cmake --build build --target MultitrackPlayback_AU GenerativePad_AU Arranger_AU \
+  MultitrackPlaybackTests GenerativePadEngineTests GenerativePadProcessorTests ArrangerTests ArrangerEditingTests -j 8
 ctest --test-dir build --output-on-failure
 ```
 
@@ -27,11 +27,11 @@ Quit MainStage before replacing a bundle. Find each component in `build/<target>
 
 | Product | CMake target | Audio Unit validation |
 | --- | --- | --- |
-| Multitrack Playback | `PadPlayer_AU` | `auval -v aumu Pd12 Cstm` |
-| Generative Pad | `PadPlayerV2_AU` | `auval -v aumi PdV2 PdPl` |
+| Multitrack Playback | `MultitrackPlayback_AU` | `auval -v aumu Pd12 Cstm` |
+| Generative Pad | `GenerativePad_AU` | `auval -v aumi PdV2 PdPl` |
 | Arranger | `Arranger_AU` | `auval -v aumi Arng PdPl` |
 
-For native MIDI FX integration checks, build the `PadPlayerV2AUProbe` and `ArrangerAUProbe` targets. Pass each probe its corresponding built component. Also pass `build/ArrangerProbeState.bin` to the Arranger probe. CTest’s `ArrangerTests` writes that fixture. These probes exercise the AU wrapper’s MIDI output and transport callbacks. Test routing, patch changes, hardware mappings, and concert reopen separately in MainStage.
+For native MIDI FX integration checks, build the `GenerativePadAUProbe` and `ArrangerAUProbe` targets. Pass each probe its corresponding built component. Also pass `build/ArrangerProbeState.bin` to the Arranger probe. CTest’s `ArrangerTests` writes that fixture. These probes exercise the AU wrapper’s MIDI output and transport callbacks. Test routing, patch changes, hardware mappings, and concert reopen separately in MainStage.
 
 ## Keys Assist installer
 
@@ -42,7 +42,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
 cmake -S . -B build/universal -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_SYSROOT="$SDKROOT" \
   '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
-cmake --build build/universal --target PadPlayer_AU PadPlayerV2_AU Arranger_AU -j 8
+cmake --build build/universal --target MultitrackPlayback_AU GenerativePad_AU Arranger_AU -j 8
 packaging/build-installer.sh build/universal "$version" "dist/Keys-Assist-$version-unsigned.pkg"
 ```
 
@@ -80,8 +80,8 @@ Use this workflow for every public installer release.
 
 | Plug-in | Source and behavior | Tests |
 | --- | --- | --- |
-| Multitrack Playback | `Source/PluginProcessor.cpp` manages selection, fades, and rendering. `Source/PadStream.cpp` preloads up to 131,072 source frames and reads ahead on a worker. A late page holds that voice’s position and ramps it briefly to silence until data arrives. Loop phase uses the source and host sample rates, with interpolation across the wrap. | `PadPlayerTests` covers resampling, loop and one-shot boundaries, fades, streaming stalls, and state. Pass an absolute recording path to the test executable to exercise a real file across 12 voices. |
-| Generative Pad | `Source/V2/Engine/GenerativeEngine.h` owns scheduling, note ownership, and controller interpolation. The processor merges generated and incoming MIDI in event order. Held voice identity is limited by MIDI 1.0 pitch and channel. The engine is bounded, while JUCE buffer growth is possible with unusually dense traffic. Lifecycle events without a MIDI output callback rely on the host to release downstream voices when an instance is removed. | `PadPlayerV2EngineTests`, `PadPlayerV2ProcessorTests`, and `PadPlayerV2AUProbe` cover scheduling, scales, pass-through, state, and native MIDI output. |
+| Multitrack Playback | `Source/MultitrackPlayback/MultitrackPlaybackProcessor.cpp` manages selection, fades, and rendering. `Source/MultitrackPlayback/TrackStream.cpp` preloads up to 131,072 source frames and reads ahead on a worker. A late page holds that voice’s position and ramps it briefly to silence until data arrives. Loop phase uses the source and host sample rates, with interpolation across the wrap. | `MultitrackPlaybackTests` covers resampling, loop and one-shot boundaries, fades, streaming stalls, and state. Pass an absolute recording path to the test executable to exercise a real file across 12 voices. |
+| Generative Pad | `Source/GenerativePad/GenerativeEngine.h` owns scheduling, note ownership, and controller interpolation. The processor merges generated and incoming MIDI in event order. Held voice identity is limited by MIDI 1.0 pitch and channel. The engine is bounded, while JUCE buffer growth is possible with unusually dense traffic. Lifecycle events without a MIDI output callback rely on the host to release downstream voices when an instance is removed. | `GenerativePadEngineTests`, `GenerativePadProcessorTests`, and `GenerativePadAUProbe` cover scheduling, scales, pass-through, state, and native MIDI output. |
 | Arranger | `Source/Arranger/Engine.h` schedules notes, sections, and CC on a 960 PPQ grid. The processor publishes edits through three fixed snapshots. Section transitions use the host meter and global bar or beat boundaries. Each section can store up to 256 notes and eight automation lanes of 128 nodes. | `ArrangerTests`, `ArrangerEditingTests`, and `ArrangerAUProbe` cover scheduling, state, concurrent edits, editor controls, and native MIDI output. |
 
 For extra Arranger diagnostics, configure with `-DARRANGER_SANITIZERS=ON`, rebuild `ArrangerTests` and `ArrangerEditingTests`, and run `ctest --test-dir build -R '^Arranger' --output-on-failure`. Disable the setting and rebuild before packaging.

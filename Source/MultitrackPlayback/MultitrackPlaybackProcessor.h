@@ -3,15 +3,15 @@
 
 #pragma once
 #include <JuceHeader.h>
-#include "PadStream.h"
+#include "TrackStream.h"
 #include <array>
 #include <atomic>
 
-class PadPlayerProcessor : public juce::AudioProcessor, private juce::Thread, private juce::Timer,
+class MultitrackPlaybackProcessor : public juce::AudioProcessor, private juce::Thread, private juce::Timer,
                            private juce::AudioProcessorValueTreeState::Listener {
 public:
-    PadPlayerProcessor();
-    ~PadPlayerProcessor() override;
+    MultitrackPlaybackProcessor();
+    ~MultitrackPlaybackProcessor() override;
     void prepareToPlay(double, int) override;
     void releaseResources() override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -43,7 +43,7 @@ public:
     bool isBusesLayoutSupported(const BusesLayout&) const override;
     float getPadLevel(int key) const { return key >= 0 && key < 12 ? padLevels[(size_t) key].load() : 0; }
     uint64_t getUnderrunCount() const { return underruns.load(); }
-#if defined(PADPLAYER_TESTING)
+#if defined(MULTITRACK_PLAYBACK_TESTING)
     void syncControllerParametersForTesting() { syncControllerParameters(); }
     float getPadGainForTesting(int key) const {
         return audioBank ? gains[(size_t) key] * masterGain * streamGains[(size_t) key] : 0;
@@ -60,7 +60,7 @@ public:
     juce::AudioProcessorValueTreeState parameters;
 
 private:
-    struct Bank { std::array<std::shared_ptr<PadStream>, 12> samples; };
+    struct Bank { std::array<std::shared_ptr<TrackStream>, 12> samples; };
     juce::AudioFormatManager formats;
     mutable juce::CriticalSection fileLock;
     std::array<juce::File, 12> files;
@@ -94,5 +94,5 @@ private:
     void rewindVoice(int key);
     void beginTransition(int key);
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PadPlayerProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MultitrackPlaybackProcessor)
 };

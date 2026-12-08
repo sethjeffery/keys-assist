@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Seth Jeffery
 
-#include "PluginProcessor.h"
-#include "PluginEditor.h"
+#include "MultitrackPlaybackProcessor.h"
+#include "MultitrackPlaybackEditor.h"
 #include <cmath>
 
 
-const char* PadPlayerProcessor::getPadParameterID(int key) {
+const char* MultitrackPlaybackProcessor::getPadParameterID(int key) {
     static constexpr const char* ids[] = {"pad_c", "pad_cs", "pad_d", "pad_eb", "pad_e", "pad_f",
         "pad_fs", "pad_g", "pad_ab", "pad_a", "pad_bb", "pad_b"};
     return key >= 0 && key < 12 ? ids[key] : "";
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout PadPlayerProcessor::createParameters() {
+juce::AudioProcessorValueTreeState::ParameterLayout MultitrackPlaybackProcessor::createParameters() {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> p;
     p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"crossfade",1},"Crossfade (seconds)",juce::NormalisableRange<float>(0.f,15.f,0.1f),4.f));
     p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"fade",1},"Master fade (seconds)",juce::NormalisableRange<float>(0.f,15.f,0.1f),3.f));
@@ -27,7 +27,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PadPlayerProcessor::createPa
     p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"loop", 2}, "Loop", true));
     return {p.begin(),p.end()};
 }
-PadPlayerProcessor::PadPlayerProcessor()
+MultitrackPlaybackProcessor::MultitrackPlaybackProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       Thread("Pad file loader"), parameters(*this, nullptr, "PARAMETERS", createParameters()) {
     for (auto& level : padLevels) level.store(0);
@@ -40,14 +40,14 @@ PadPlayerProcessor::PadPlayerProcessor()
     startTimerHz(30);
     startThread();
 }
-PadPlayerProcessor::~PadPlayerProcessor() {
+MultitrackPlaybackProcessor::~MultitrackPlaybackProcessor() {
     stopTimer();
     parameters.removeParameterListener("play", this);
     parameters.removeParameterListener("playbackMode", this);
     for (int k = 0; k < 12; ++k) parameters.removeParameterListener(getPadParameterID(k), this);
     stopThread(-1);
 }
-void PadPlayerProcessor::requestKey(int key) {
+void MultitrackPlaybackProcessor::requestKey(int key) {
     if (key < 0 || key >= 12) return;
     selectedPad.store(key);
     pendingKey.store(key);
@@ -58,7 +58,7 @@ void PadPlayerProcessor::requestKey(int key) {
     parameter->endChangeGesture();
     syncControllerParameters();
 }
-void PadPlayerProcessor::setPlaying(bool shouldPlay) {
+void MultitrackPlaybackProcessor::setPlaying(bool shouldPlay) {
     if (isTransportMode()) return;
     auto* parameter = parameters.getParameter("play");
     const float value = shouldPlay ? 1.0f : 0.0f;
@@ -69,7 +69,7 @@ void PadPlayerProcessor::setPlaying(bool shouldPlay) {
         parameter->setValueNotifyingHost(value);
     parameter->endChangeGesture();
 }
-void PadPlayerProcessor::parameterChanged(const juce::String& id, float value) {
+void MultitrackPlaybackProcessor::parameterChanged(const juce::String& id, float value) {
     if (const auto owner = feedbackThread.load(); owner != nullptr && owner == juce::Thread::getCurrentThreadId()) return;
     if (id == "playbackMode") { playback.store(Playback::stopped); return; }
     if (id == "play") { if (!isTransportMode()) playback.store(value >= 0.5f ? Playback::starting : Playback::stopped); return; }
@@ -77,7 +77,7 @@ void PadPlayerProcessor::parameterChanged(const juce::String& id, float value) {
     for (int k = 0; k < 12; ++k)
         if (id == getPadParameterID(k)) { selectedPad.store(k); pendingKey.store(k); return; }
 }
-void PadPlayerProcessor::syncControllerParameters() {
+void MultitrackPlaybackProcessor::syncControllerParameters() {
     // Host/UI notifications stay on the message thread, including feedback for MIDI changes.
     const auto previousThread = feedbackThread.exchange(juce::Thread::getCurrentThreadId());
     auto* playParameter = parameters.getParameter("play");
@@ -95,12 +95,12 @@ void PadPlayerProcessor::syncControllerParameters() {
     }
     feedbackThread.store(previousThread);
 }
-bool PadPlayerProcessor::isBusesLayoutSupported(const BusesLayout& layout) const {
+bool MultitrackPlaybackProcessor::isBusesLayoutSupported(const BusesLayout& layout) const {
     return layout.getMainInputChannelSet().isDisabled()
         && (layout.getMainOutputChannelSet() == juce::AudioChannelSet::stereo()
             || layout.getMainOutputChannelSet() == juce::AudioChannelSet::mono());
 }
-void PadPlayerProcessor::prepareToPlay(double rate, int) {
+void MultitrackPlaybackProcessor::prepareToPlay(double rate, int) {
     sampleRateHz = rate;
     for (auto& level : padLevels) level.store(0);
     phases.fill(0); gains.fill(0); startGains.fill(0);
@@ -112,14 +112,14 @@ void PadPlayerProcessor::prepareToPlay(double rate, int) {
     startGains = gains;
     transitionPosition = transitionSamples;
 }
-void PadPlayerProcessor::releaseResources() {
+void MultitrackPlaybackProcessor::releaseResources() {
     if (audioBank) for (auto& stream : audioBank->samples) if (stream) stream->setDemand(-1);
     audioBank = nullptr;
     hazard.store(nullptr);
     candidateHazard.store(nullptr);
     for (auto& level : padLevels) level.store(0);
 }
-void PadPlayerProcessor::acquireBank() {
+void MultitrackPlaybackProcessor::acquireBank() {
     Bank* next;
     do { next = published.load(); candidateHazard.store(next); } while (next != published.load());
     if (audioBank != next) {
@@ -148,7 +148,7 @@ void PadPlayerProcessor::acquireBank() {
     }
     candidateHazard.store(nullptr);
 }
-bool PadPlayerProcessor::loadFile(int key, const juce::File& file) {
+bool MultitrackPlaybackProcessor::loadFile(int key, const juce::File& file) {
     if (key < 0 || key >= 12) return false;
     const juce::ScopedLock lock(fileLock);
     files[(size_t) key] = file;
@@ -157,15 +157,15 @@ bool PadPlayerProcessor::loadFile(int key, const juce::File& file) {
     notify();
     return true;
 }
-juce::String PadPlayerProcessor::getFileName(int key) const {
+juce::String MultitrackPlaybackProcessor::getFileName(int key) const {
     const juce::ScopedLock lock(fileLock);
     return key >= 0 && key < 12 ? files[(size_t) key].getFileName() : juce::String{};
 }
-juce::String PadPlayerProcessor::getLoadStatus(int key) const {
+juce::String MultitrackPlaybackProcessor::getLoadStatus(int key) const {
     const juce::ScopedLock lock(fileLock);
     return key >= 0 && key < 12 ? statuses[(size_t) key] : juce::String{};
 }
-void PadPlayerProcessor::run() {
+void MultitrackPlaybackProcessor::run() {
     while (!threadShouldExit()) {
         for (int key = 0; key < 12 && !threadShouldExit(); ++key) {
             juce::File file;
@@ -175,7 +175,7 @@ void PadPlayerProcessor::run() {
                 dirty[(size_t) key] = false;
                 file = files[(size_t) key];
             }
-            std::shared_ptr<PadStream> sample;
+            std::shared_ptr<TrackStream> sample;
             juce::String status = "Unassigned";
             if (file.getFullPathName().isNotEmpty()) {
                 auto reader = std::unique_ptr<juce::AudioFormatReader>(formats.createReaderFor(file));
@@ -184,7 +184,7 @@ void PadPlayerProcessor::run() {
                          || reader->sampleRate < 8000 || reader->sampleRate > 384000 || reader->numChannels == 0)
                     status = "Empty file or unsupported sample rate (8–384 kHz)";
                 else try {
-                    sample = std::make_shared<PadStream>(file, std::move(reader));
+                    sample = std::make_shared<TrackStream>(file, std::move(reader));
                     status = "Ready";
                 } catch (const std::bad_alloc&) {
                     status = "Not enough memory for streaming buffers";
@@ -220,7 +220,7 @@ void PadPlayerProcessor::run() {
         wait(20);
     }
 }
-void PadPlayerProcessor::rewindVoice(int key) {
+void MultitrackPlaybackProcessor::rewindVoice(int key) {
     const auto index = (size_t) key;
     phases[index] = 0;
     streamGains[index] = 1;
@@ -228,7 +228,7 @@ void PadPlayerProcessor::rewindVoice(int key) {
     lastFrames[index].fill(0);
     audioBank->samples[index]->setDemand(0);
 }
-void PadPlayerProcessor::beginTransition(int key) {
+void MultitrackPlaybackProcessor::beginTransition(int key) {
     if (key < 0 || key >= 12) return;
     desiredKey = key;
     selectedPad.store(key);
@@ -244,7 +244,7 @@ void PadPlayerProcessor::beginTransition(int key) {
     transitionPosition = 0;
     transitionSamples = juce::jmax(1, (int) (sampleRateHz * parameters.getRawParameterValue("crossfade")->load()));
 }
-void PadPlayerProcessor::processBlock(juce::AudioBuffer<float>& output, juce::MidiBuffer& midi) {
+void MultitrackPlaybackProcessor::processBlock(juce::AudioBuffer<float>& output, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
     const bool transportMode = isTransportMode();
     const bool loop = parameters.getRawParameterValue("loop")->load() >= 0.5f;
@@ -356,8 +356,8 @@ void PadPlayerProcessor::processBlock(juce::AudioBuffer<float>& output, juce::Mi
     }
     midi.clear();
 }
-juce::AudioProcessorEditor* PadPlayerProcessor::createEditor(){return new PadPlayerEditor(*this);}
-void PadPlayerProcessor::getStateInformation(juce::MemoryBlock& dest) {
+juce::AudioProcessorEditor* MultitrackPlaybackProcessor::createEditor(){return new MultitrackPlaybackEditor(*this);}
+void MultitrackPlaybackProcessor::getStateInformation(juce::MemoryBlock& dest) {
     auto xml=std::make_unique<juce::XmlElement>("PadPlayer");
     xml->setAttribute("selectedKey", selectedPad.load());
     const juce::ScopedLock lock(fileLock);
@@ -365,7 +365,7 @@ void PadPlayerProcessor::getStateInformation(juce::MemoryBlock& dest) {
     xml->addChildElement(parameters.copyState().createXml().release());
     copyXmlToBinary(*xml,dest);
 }
-void PadPlayerProcessor::setStateInformation(const void* data,int size) {
+void MultitrackPlaybackProcessor::setStateInformation(const void* data,int size) {
     auto xml=getXmlFromBinary(data,size);
     if(!xml||!xml->hasTagName("PadPlayer"))return;
     auto* parameterXml = xml->getChildByName("PARAMETERS");
@@ -387,4 +387,4 @@ void PadPlayerProcessor::setStateInformation(const void* data,int size) {
     pendingKey.store(selected);
 }
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new PadPlayerProcessor(); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new MultitrackPlaybackProcessor(); }

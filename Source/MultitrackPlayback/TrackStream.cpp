@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Seth Jeffery
 
-#include "PadStream.h"
+#include "TrackStream.h"
 #include <cmath>
 #include <stdexcept>
 
-PadStream::PadStream(const juce::File& source, std::unique_ptr<juce::AudioFormatReader> sourceReader)
+TrackStream::TrackStream(const juce::File& source, std::unique_ptr<juce::AudioFormatReader> sourceReader)
     : Thread("Pad disk reader"), file(source), rate(sourceReader->sampleRate),
       length(sourceReader->lengthInSamples), reader(std::move(sourceReader)) {
     formats.registerBasicFormats();
@@ -15,13 +15,13 @@ PadStream::PadStream(const juce::File& source, std::unique_ptr<juce::AudioFormat
     startThread();
 }
 
-PadStream::~PadStream() { stopThread(-1); }
+TrackStream::~TrackStream() { stopThread(-1); }
 
-size_t PadStream::getBufferBytes() const noexcept {
+size_t TrackStream::getBufferBytes() const noexcept {
     return (size_t) (opening.getNumSamples() + pageCount * (pageFrames + 1)) * 2 * sizeof(float);
 }
 
-bool PadStream::decode(juce::AudioBuffer<float>& target, juce::int64 start, int count) {
+bool TrackStream::decode(juce::AudioBuffer<float>& target, juce::int64 start, int count) {
     int written = 0;
     while (written < count && !threadShouldExit()) {
         const auto position = (start + written) % length;
@@ -38,7 +38,7 @@ bool PadStream::decode(juce::AudioBuffer<float>& target, juce::int64 start, int 
     return true;
 }
 
-bool PadStream::readFrame(juce::int64 frame, float fraction, float* stereo) noexcept {
+bool TrackStream::readFrame(juce::int64 frame, float fraction, float* stereo) noexcept {
     const juce::AudioBuffer<float>* data = nullptr;
     int offset = (int) (frame % pageFrames);
     if (frame < opening.getNumSamples() - 1) {
@@ -64,7 +64,7 @@ bool PadStream::readFrame(juce::int64 frame, float fraction, float* stereo) noex
     return true;
 }
 
-bool PadStream::fillPage(juce::int64 number, const std::array<juce::int64, 3>& wanted) {
+bool TrackStream::fillPage(juce::int64 number, const std::array<juce::int64, 3>& wanted) {
     for (auto& page : pages) if (page.number.load() == number) return false;
     for (int i = 0; i < pageCount; ++i) {
         auto& page = pages[(size_t) i];
@@ -83,10 +83,10 @@ bool PadStream::fillPage(juce::int64 number, const std::array<juce::int64, 3>& w
     return false;
 }
 
-void PadStream::run() {
+void TrackStream::run() {
     auto idleSince = juce::Time::getMillisecondCounter();
     while (!threadShouldExit()) {
-#if defined(PADPLAYER_TESTING)
+#if defined(MULTITRACK_PLAYBACK_TESTING)
         if (paused.load()) { wait(2); continue; }
 #endif
         const auto frame = demand.load();

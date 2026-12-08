@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Seth Jeffery
 
-#include "PluginProcessor.h"
-#include "PluginEditor.h"
+#include "MultitrackPlaybackProcessor.h"
+#include "MultitrackPlaybackEditor.h"
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -10,7 +10,7 @@
 static void check(bool ok, const char* message) {
     if (!ok) throw std::runtime_error(message);
 }
-static void waitForLoad(PadPlayerProcessor& p, int key, int attempts = 500) {
+static void waitForLoad(MultitrackPlaybackProcessor& p, int key, int attempts = 500) {
     for (int i = 0; i < attempts; ++i) {
         if (p.getLoadStatus(key) != "Loading...") return;
         juce::Thread::sleep(10);
@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < fixture.getNumSamples(); ++i) fixture.setSample(0, i, 0.5f);
         check(writer->writeFromAudioSampleBuffer(fixture, 0, fixture.getNumSamples()), "WAV write");
         writer.reset();
-        PadPlayerProcessor p;
+        MultitrackPlaybackProcessor p;
         for (int attempt = 0; attempt < 3; ++attempt) {
             std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
             check(editor != nullptr && editor->getNumChildComponents() == 24, "editor controls missing");
@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
                     PositionInfo info; info.setIsPlaying(running); return info;
                 }
             } host;
-            PadPlayerProcessor controls;
+            MultitrackPlaybackProcessor controls;
             controls.prepareToPlay(48000, 128);
             juce::AudioBuffer<float> block(2, 128);
             juce::MidiBuffer notes;
@@ -105,7 +105,7 @@ int main(int argc, char** argv) {
             check(!controls.isPlaying(), "missing host started playback");
             juce::MemoryBlock state;
             controls.getStateInformation(state);
-            PadPlayerProcessor restored;
+            MultitrackPlaybackProcessor restored;
             restored.setStateInformation(state.getData(), (int) state.getSize());
             check(restored.isTransportMode() && restored.parameters.getRawParameterValue("midiTrigger")->load() == 1,
                   "trigger and mode settings not restored");
@@ -126,7 +126,7 @@ int main(int argc, char** argv) {
         p.processBlock(audio, midi);
         check(audio.getSample(0, 127) > 0, "no audio after MIDI");
         {
-            PadPlayerProcessor timing;
+            MultitrackPlaybackProcessor timing;
             timing.loadFile(4, file); waitForLoad(timing, 4);
             timing.prepareToPlay(48000, 128);
             timing.parameters.getParameter("fade")->setValueNotifyingHost(0);
@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
             check(loopWriter->writeFromAudioSampleBuffer(pulse, 0, 2400), "loop fixture write");
             loopWriter.reset();
 
-            PadPlayerProcessor player;
+            MultitrackPlaybackProcessor player;
             player.loadFile(0, loopFile); waitForLoad(player, 0);
             player.loadFile(4, file); waitForLoad(player, 4);
             constexpr int period = 4410; // 2400 source frames at 24 kHz, rendered at 44.1 kHz.
@@ -213,7 +213,7 @@ int main(int argc, char** argv) {
 
             juce::MemoryBlock oneShotState;
             player.getStateInformation(oneShotState);
-            PadPlayerProcessor recalled;
+            MultitrackPlaybackProcessor recalled;
             recalled.setStateInformation(oneShotState.getData(), (int) oneShotState.getSize());
             check(recalled.parameters.getParameter("loop")->getValue() == 0, "Loop setting was not restored");
             std::cout << "PASS: resampled loop boundaries, one-shot EOF and restart, and Loop recall\n";
@@ -232,7 +232,7 @@ int main(int argc, char** argv) {
         }
         juce::MemoryBlock state;
         p.getStateInformation(state);
-        PadPlayerProcessor restored;
+        MultitrackPlaybackProcessor restored;
         restored.setStateInformation(state.getData(), (int) state.getSize());
         waitForLoad(restored, 11);
         check(!restored.isPlaying(), "restore auto-starts audio");
@@ -262,7 +262,7 @@ int main(int argc, char** argv) {
         p.processBlock(audio, midi);
         p.releaseResources();
         {
-            PadPlayerProcessor live;
+            MultitrackPlaybackProcessor live;
             live.loadFile(0, file); waitForLoad(live, 0);
             live.prepareToPlay(48000, 128);
             auto* fade = live.parameters.getParameter("fade");
@@ -360,7 +360,7 @@ int main(int argc, char** argv) {
             }
             check(meterWriter->writeFromAudioSampleBuffer(signal, 0, 48000), "meter fixture write");
             meterWriter.reset();
-            PadPlayerProcessor meter;
+            MultitrackPlaybackProcessor meter;
             meter.loadFile(0, meterFile); waitForLoad(meter, 0);
             meter.prepareToPlay(48000, 480);
             meter.parameters.getParameter("fade")->setValueNotifyingHost(0);
@@ -386,19 +386,19 @@ int main(int argc, char** argv) {
             std::cout << "PASS: audio meters follow quiet/loud stereo content, recorded silence, volume and mute\n";
         }
         {
-            PadPlayerProcessor controlled;
+            MultitrackPlaybackProcessor controlled;
             check(controlled.getParameters().size() == 19, "host controls not exposed");
             for (int k : {0, 4, 9}) { controlled.loadFile(k, file); waitForLoad(controlled, k); }
             controlled.prepareToPlay(48000, 128);
             controlled.parameters.getParameter("fade")->setValueNotifyingHost(0);
             controlled.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
             const auto hostPad = [&controlled](int key, bool on) {
-                controlled.parameters.getParameter(PadPlayerProcessor::getPadParameterID(key))->setValueNotifyingHost(on ? 1.0f : 0.0f);
+                controlled.parameters.getParameter(MultitrackPlaybackProcessor::getPadParameterID(key))->setValueNotifyingHost(on ? 1.0f : 0.0f);
             };
             const auto checkFeedback = [&controlled](int selected, bool running) {
                 controlled.syncControllerParametersForTesting();
                 for (int k = 0; k < 12; ++k)
-                    check((controlled.parameters.getParameter(PadPlayerProcessor::getPadParameterID(k))->getValue() > 0.5f) == (k == selected),
+                    check((controlled.parameters.getParameter(MultitrackPlaybackProcessor::getPadParameterID(k))->getValue() > 0.5f) == (k == selected),
                           "controller pad feedback isn't one-hot");
                 check((controlled.parameters.getParameter("play")->getValue() > 0.5f) == running, "transport feedback wrong");
             };
@@ -417,7 +417,7 @@ int main(int argc, char** argv) {
                     if (starting) ++begins; else ++ends;
                 }
             } feedback;
-            auto* gParameter = controlled.parameters.getParameter(PadPlayerProcessor::getPadParameterID(7));
+            auto* gParameter = controlled.parameters.getParameter(MultitrackPlaybackProcessor::getPadParameterID(7));
             gParameter->addListener(&feedback);
             hostPad(4, true);
             checkFeedback(4, true);
@@ -463,7 +463,7 @@ int main(int argc, char** argv) {
             checkFeedback(9, true);
             juce::MemoryBlock controllerState;
             controlled.getStateInformation(controllerState);
-            PadPlayerProcessor recalled;
+            MultitrackPlaybackProcessor recalled;
             recalled.setStateInformation(controllerState.getData(), (int) controllerState.getSize());
             check(!recalled.isPlaying() && recalled.parameters.getParameter("play")->getValue() == 0,
                   "controller state recall started playback");
@@ -496,7 +496,7 @@ int main(int argc, char** argv) {
         diskWriter.reset();
         juce::AudioFormatManager diskFormats;
         diskFormats.registerBasicFormats();
-        PadStream diskStream(diskFile, std::unique_ptr<juce::AudioFormatReader>(diskFormats.createReaderFor(diskFile)));
+        TrackStream diskStream(diskFile, std::unique_ptr<juce::AudioFormatReader>(diskFormats.createReaderFor(diskFile)));
         check(diskStream.getBufferBytes() < 3 * 1024 * 1024, "stream memory isn't bounded");
         for (const juce::int64 position : {0LL, 131071LL, 131072LL, 200000LL, 399999LL, 400002LL, 150000LL}) {
             diskStream.setDemand(position);
@@ -538,7 +538,7 @@ int main(int argc, char** argv) {
         check(reopened && diskStream.isReaderOpen(), "idle stream didn't reopen on demand");
         diskStream.setDemand(-1);
         {
-            PadPlayerProcessor stalledPlayer;
+            MultitrackPlaybackProcessor stalledPlayer;
             stalledPlayer.loadFile(0, diskFile); waitForLoad(stalledPlayer, 0);
             stalledPlayer.prepareToPlay(48000, 128);
             stalledPlayer.pauseStreamsForTesting(true);
@@ -583,7 +583,7 @@ int main(int argc, char** argv) {
                   && out->setPosition(44 + (juce::int64) hugeFrames * 2 - 1) && out->writeByte(0),
                   "huge sparse WAV fixture write");
             out.reset();
-            PadPlayerProcessor hugePad;
+            MultitrackPlaybackProcessor hugePad;
             hugePad.loadFile(0, hugeFile); waitForLoad(hugePad, 0);
             check(hugePad.getLoadStatus(0).startsWith("Ready"), "old decoded-size limit still applies");
             hugePad.prepareToPlay(48000, 128);
@@ -591,7 +591,7 @@ int main(int argc, char** argv) {
             hugePad.releaseResources();
         }
         if (argc == 2) {
-            PadPlayerProcessor longPad;
+            MultitrackPlaybackProcessor longPad;
             for (int k = 0; k < 12; ++k) {
                 longPad.loadFile(k, juce::File(argv[1])); waitForLoad(longPad, k, 12000);
                 check(longPad.getLoadStatus(k).startsWith("Ready"), "long audio bank import failed");
@@ -622,7 +622,7 @@ int main(int argc, char** argv) {
             longPad.releaseResources();
             const juce::File sourceFile(argv[1]);
             auto reference = std::unique_ptr<juce::AudioFormatReader>(diskFormats.createReaderFor(sourceFile));
-            PadStream seekStream(sourceFile, std::unique_ptr<juce::AudioFormatReader>(diskFormats.createReaderFor(sourceFile)));
+            TrackStream seekStream(sourceFile, std::unique_ptr<juce::AudioFormatReader>(diskFormats.createReaderFor(sourceFile)));
             for (const auto location : {seekStream.getLength() / 2, seekStream.getLength() - 1}) {
                 seekStream.setDemand(location);
                 float actual[2] {};

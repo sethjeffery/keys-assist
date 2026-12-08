@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-#include "PluginHeader.h"
+#include "EditorComponents.h"
 #include <BinaryData.h>
 
 void drawPluginTitle(juce::Graphics& g, const juce::String& title, int editorWidth)

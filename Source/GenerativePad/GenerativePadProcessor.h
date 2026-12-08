@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include <JuceHeader.h>
-#include "Engine/GenerativeEngine.h"
-class PadPlayerV2Processor : public juce::AudioProcessor, private juce::Timer,
+#include "GenerativeEngine.h"
+class GenerativePadProcessor : public juce::AudioProcessor, private juce::Timer,
                              private juce::AudioProcessorValueTreeState::Listener {
 public:
     enum Parameter { root,movementMin,movementMax,densityMin,densityMax,spaceMin,spaceMax,sync,chordMovement,
                      channel,mode,run,passThrough,ccPassThrough,tonicFromMidi,tonicChannel,tonicOctave,consumeTonic,jumpBias,velocityMin,velocityMax,fadeIn,parameterCount };
     static constexpr const char* ids[]={"root","movementMin","movementMax","densityMin","densityMax","spaceMin","spaceMax","sync","chordMovement",
         "channel","mode","run","passThrough","ccPassThrough","tonicFromMidi","tonicChannel","tonicOctave","consumeTonic","jumpBias","velocityMin","velocityMax","fadeIn"};
-    PadPlayerV2Processor();
-    ~PadPlayerV2Processor() override;
+    GenerativePadProcessor();
+    ~GenerativePadProcessor() override;
     void requestRoot(int key);
     void copyRootMapToAll();
     int selectedRoot() const { return activeRoot.load(); }
@@ -36,8 +36,8 @@ public:
     std::atomic<bool> running{false},hostPositionAvailable{false};
     std::array<std::atomic<int>,4> lfoValues{{-1,-1,-1,-1}};
     static juce::String lfoId(int slot,int control);
-    std::array<std::atomic<int>,padv2::pitchCount> noteVelocities{};
-    static constexpr uint64_t pitchBits=(uint64_t{1}<<padv2::pitchCount)-1;
+    std::array<std::atomic<int>,generative::pitchCount> noteVelocities{};
+    static constexpr uint64_t pitchBits=(uint64_t{1}<<generative::pitchCount)-1;
     uint64_t selectedPitches() const;
     void togglePitch(int note);
     uint64_t lockedPitches() const;
@@ -62,13 +62,13 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
     std::array<std::atomic<float>*,parameterCount> values{};
     std::array<std::array<std::atomic<float>*,8>,4> lfoParameters{};
-    padv2::GenerativeEngine engine;
+    generative::GenerativeEngine engine;
     juce::MidiBuffer incoming;
     std::array<std::array<uint16_t,128>,16> consumedTonicNotes{};
     std::atomic<bool> resetRequested{false};
     double sampleRateHz=44100;
     std::optional<int64_t> expectedHostSample;
-    padv2::Settings settings() const;
+    generative::Settings settings() const;
     void process(juce::AudioBuffer<float>&,juce::MidiBuffer&,bool bypassed);
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PadPlayerV2Processor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GenerativePadProcessor)
 };

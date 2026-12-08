@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <CoreFoundation/CoreFoundation.h>
-#include "PluginProcessor.h"
+#include "ArrangerProcessor.h"
 #include <cstdio>
 #include <cstdlib>
 #include <thread>

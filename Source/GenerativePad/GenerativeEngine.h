@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace padv2 {
+namespace generative {
 enum class Style { drone, texture, highlight };
 inline constexpr int firstPitch=36;
 inline constexpr int pitchCount=60;

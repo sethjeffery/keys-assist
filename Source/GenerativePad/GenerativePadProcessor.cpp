@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-#include "PluginProcessor.h"
-#include "PluginEditor.h"
+#include "GenerativePadProcessor.h"
+#include "GenerativePadEditor.h"
 #include <limits>
 #include <random>
 namespace {
 // Ignore synchronous parameter callbacks caused by feedback or state restoration.
-thread_local const PadPlayerV2Processor* rootFeedback=nullptr;
+thread_local const GenerativePadProcessor* rootFeedback=nullptr;
 uint64_t pentatonicPitches(int root,int low,int high,int scale=0);
 }
-PadPlayerV2Processor::PadPlayerV2Processor()
+GenerativePadProcessor::GenerativePadProcessor()
     : AudioProcessor(BusesProperties()),parameters(*this,nullptr,"PadPlayerV2",createParameters()) {
     engine.seedStarts((int)(std::random_device{}() & 0x7fffffffu));
     for (int i=0;i<parameterCount;++i) values[(size_t)i]=parameters.getRawParameterValue(ids[i]);
@@ -25,12 +25,12 @@ PadPlayerV2Processor::PadPlayerV2Processor()
         keyboards[key].selected.store(pentatonicPitches((int)key,48,83));
     startTimerHz(30);
 }
-PadPlayerV2Processor::~PadPlayerV2Processor() {
+GenerativePadProcessor::~GenerativePadProcessor() {
     stopTimer();
     parameters.removeParameterListener(ids[root],this);
     for (const auto* id:keyIds) parameters.removeParameterListener(id,this);
 }
-void PadPlayerV2Processor::parameterChanged(const juce::String& id,float value) {
+void GenerativePadProcessor::parameterChanged(const juce::String& id,float value) {
     if (rootFeedback==this) return;
     if (id==ids[root]) {
         activeRoot.store(juce::roundToInt(value));
@@ -43,7 +43,7 @@ void PadPlayerV2Processor::parameterChanged(const juce::String& id,float value) 
             return;
         }
 }
-void PadPlayerV2Processor::requestRoot(int key) {
+void GenerativePadProcessor::requestRoot(int key) {
     if (key<0 || key>=(int)keyParameters.size()) return;
     activeRoot.store(key);
     auto* parameter=keyParameters[(size_t)key];
@@ -52,8 +52,8 @@ void PadPlayerV2Processor::requestRoot(int key) {
     parameter->endChangeGesture();
     syncRootButtons();
 }
-void PadPlayerV2Processor::syncRootButtons() {
-    const juce::ScopedValueSetter<const PadPlayerV2Processor*> feedback(rootFeedback,this);
+void GenerativePadProcessor::syncRootButtons() {
+    const juce::ScopedValueSetter<const GenerativePadProcessor*> feedback(rootFeedback,this);
     const int selected=selectedRoot();
     const float rootValue=rootParameter->convertTo0to1((float)selected);
     if (std::abs(rootParameter->getValue()-rootValue)>.001f) {
@@ -67,11 +67,11 @@ void PadPlayerV2Processor::syncRootButtons() {
         if (std::abs(keyParameters[i]->getValue()-value)>.5f) keyParameters[i]->setValueNotifyingHost(value);
     }
 }
-juce::String PadPlayerV2Processor::lfoId(int slot,int control) {
+juce::String GenerativePadProcessor::lfoId(int slot,int control) {
     const char* names[]={"enabled","cc","valueMin","valueMax","waitMin","waitMax","glideMin","glideMax"};
     return "lfo"+juce::String(slot+1)+"_"+names[control];
 }
-juce::AudioProcessorValueTreeState::ParameterLayout PadPlayerV2Processor::createParameters() {
+juce::AudioProcessorValueTreeState::ParameterLayout GenerativePadProcessor::createParameters() {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     auto choice=[&](int id,const char* name,juce::StringArray options,int initial) {
         layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{ids[id],1},name,options,initial));
@@ -143,8 +143,8 @@ constexpr int textureLow=60, textureHigh=71, thickLow=54, thickHigh=77, melodicL
 uint64_t pentatonicPitches(int root,int low,int high,int scale) {
     uint64_t result=0;
     for (int note=low;note<=high;++note)
-        if (padv2::ScaleEngine::contains(note,root,scale))
-            result|=uint64_t{1}<<(note-padv2::firstPitch);
+        if (generative::ScaleEngine::contains(note,root,scale))
+            result|=uint64_t{1}<<(note-generative::firstPitch);
     return result;
 }
 struct Preset { int low,high,densityMin,densityMax; float durationMin,durationMax,restMin,restMax; };
@@ -167,14 +167,14 @@ uint64_t presetPitches(int program,int root) {
 }
 
 }
-uint64_t PadPlayerV2Processor::selectedPitches() const {
+uint64_t GenerativePadProcessor::selectedPitches() const {
     return keyboards[(size_t)selectedRoot()].selected.load();
 }
-uint64_t PadPlayerV2Processor::lockedPitches() const {
+uint64_t GenerativePadProcessor::lockedPitches() const {
     const auto& keyboard=keyboards[(size_t)selectedRoot()];
     return keyboard.locked.load() & keyboard.selected.load();
 }
-void PadPlayerV2Processor::copyRootMapToAll() {
+void GenerativePadProcessor::copyRootMapToAll() {
     const int source=selectedRoot();
     const auto& keyboard=keyboards[(size_t)source];
     const auto selected=keyboard.selected.load();
@@ -190,23 +190,23 @@ void PadPlayerV2Processor::copyRootMapToAll() {
         target.selected.store(transpose(selected));
     }
 }
-void PadPlayerV2Processor::togglePitch(int note) {
-    if (note<padv2::firstPitch || note>=padv2::endPitch) return;
-    const auto bit=uint64_t{1}<<(note-padv2::firstPitch);
+void GenerativePadProcessor::togglePitch(int note) {
+    if (note<generative::firstPitch || note>=generative::endPitch) return;
+    const auto bit=uint64_t{1}<<(note-generative::firstPitch);
     auto& keyboard=keyboards[(size_t)selectedRoot()];
     keyboard.locked.fetch_and(~bit);
     keyboard.selected.fetch_xor(bit);
 }
-void PadPlayerV2Processor::toggleLock(int note) {
-    if (note<padv2::firstPitch || note>=padv2::endPitch) return;
-    const auto bit=uint64_t{1}<<(note-padv2::firstPitch);
+void GenerativePadProcessor::toggleLock(int note) {
+    if (note<generative::firstPitch || note>=generative::endPitch) return;
+    const auto bit=uint64_t{1}<<(note-generative::firstPitch);
     auto& keyboard=keyboards[(size_t)selectedRoot()];
     if (keyboard.selected.load() & bit) keyboard.locked.fetch_xor(bit);
 }
-const juce::String PadPlayerV2Processor::getProgramName(int index) {
+const juce::String GenerativePadProcessor::getProgramName(int index) {
     return index>=0 && index<getNumPrograms() ? juce::String(presetNames[index]) : juce::String{};
 }
-void PadPlayerV2Processor::setCurrentProgram(int index) {
+void GenerativePadProcessor::setCurrentProgram(int index) {
     static_assert(std::size(presetNames)==std::size(presets)*2-3);
     if (index<0 || index>=getNumPrograms()) return;
     currentProgram.store(index);
@@ -228,18 +228,18 @@ void PadPlayerV2Processor::setCurrentProgram(int index) {
         const double beats=seconds*2;
         if (space && beats<1.0/6) return 0.f;
         int nearest=0;
-        for (int i=1;i<padv2::divisionCount;++i)
-            if (std::abs(padv2::divisions[i].beats-beats)<std::abs(padv2::divisions[nearest].beats-beats)) nearest=i;
-        return space ? 60.f*(float)(nearest+1)/(float)padv2::divisionCount
-                     : .1f+59.9f*(float)nearest/(float)(padv2::divisionCount-1);
+        for (int i=1;i<generative::divisionCount;++i)
+            if (std::abs(generative::divisions[i].beats-beats)<std::abs(generative::divisions[nearest].beats-beats)) nearest=i;
+        return space ? 60.f*(float)(nearest+1)/(float)generative::divisionCount
+                     : .1f+59.9f*(float)nearest/(float)(generative::divisionCount-1);
     };
     set(movementMin,presetTime(preset.durationMin,false)); set(movementMax,presetTime(preset.durationMax,false));
     set(spaceMin,presetTime(preset.restMin,true)); set(spaceMax,presetTime(preset.restMax,true));
     set(densityMin,(float)preset.densityMin); set(densityMax,(float)preset.densityMax);
 }
-padv2::Settings PadPlayerV2Processor::settings() const {
+generative::Settings GenerativePadProcessor::settings() const {
     auto v=[&](int id) { return values[(size_t)id]->load(std::memory_order_relaxed); };
-    padv2::Settings s;
+    generative::Settings s;
     s.channel=(int)v(channel);
     s.tonic=selectedRoot();
     const auto& keyboard=keyboards[(size_t)s.tonic];
@@ -274,20 +274,20 @@ padv2::Settings PadPlayerV2Processor::settings() const {
     }
     return s;
 }
-void PadPlayerV2Processor::prepareToPlay(double rate,int) {
+void GenerativePadProcessor::prepareToPlay(double rate,int) {
     incoming.ensureSize(65536);
     sampleRateHz=rate; engine.prepare(rate,values[mode]->load()<.5f); expectedHostSample.reset();
 }
-void PadPlayerV2Processor::releaseResources() {
+void GenerativePadProcessor::releaseResources() {
     // No MIDI output is available here. Retain ownership for targeted offs on the next callback.
     if (values[mode]->load()<.5f) engine.suspendTransport();
     else engine.requestReset();
     expectedHostSample.reset();
     running.store(false);
 }
-void PadPlayerV2Processor::processBlock(juce::AudioBuffer<float>& audio,juce::MidiBuffer& midi) { process(audio,midi,false); }
-void PadPlayerV2Processor::processBlockBypassed(juce::AudioBuffer<float>& audio,juce::MidiBuffer& midi) { process(audio,midi,true); }
-void PadPlayerV2Processor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer& midi,bool bypassed) {
+void GenerativePadProcessor::processBlock(juce::AudioBuffer<float>& audio,juce::MidiBuffer& midi) { process(audio,midi,false); }
+void GenerativePadProcessor::processBlockBypassed(juce::AudioBuffer<float>& audio,juce::MidiBuffer& midi) { process(audio,midi,true); }
+void GenerativePadProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer& midi,bool bypassed) {
     juce::ScopedNoDenormals noDenormals;
     const int frames=audio.getNumSamples();
     if (frames<=0) return;
@@ -324,7 +324,7 @@ void PadPlayerV2Processor::process(juce::AudioBuffer<float>& audio,juce::MidiBuf
     // shortcut: MIDI beyond the 64 KiB reserve may allocate; use a native streaming wrapper if required.
     incoming.addEvents(midi,0,-1,0);
     midi.clear();
-    auto emit=[&](padv2::Event e) {
+    auto emit=[&](generative::Event e) {
         const juce::uint8 bytes[]={(juce::uint8)e.status,(juce::uint8)e.data1,(juce::uint8)e.data2};
         midi.addEvent(bytes,3,e.offset);
     };
@@ -383,7 +383,7 @@ void PadPlayerV2Processor::process(juce::AudioBuffer<float>& audio,juce::MidiBuf
         noteVelocities[i].store(voice.pitch>=0 ? voice.velocity : 0,std::memory_order_relaxed);
     }
 }
-void PadPlayerV2Processor::getStateInformation(juce::MemoryBlock& dest) {
+void GenerativePadProcessor::getStateInformation(juce::MemoryBlock& dest) {
     auto state=parameters.copyState(); state.setProperty("version",12,nullptr);
     const int selected=selectedRoot();
     state.getChildWithProperty("id",ids[root]).setProperty("value",selected,nullptr);
@@ -397,7 +397,7 @@ void PadPlayerV2Processor::getStateInformation(juce::MemoryBlock& dest) {
     }
     if (auto xml=state.createXml()) copyXmlToBinary(*xml,dest);
 }
-void PadPlayerV2Processor::setStateInformation(const void* data, int size) {
+void GenerativePadProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
     if (!xml || !xml->hasTagName(parameters.state.getType().toString()) || xml->getIntAttribute("version") != 12)
         return;
@@ -426,10 +426,10 @@ void PadPlayerV2Processor::setStateInformation(const void* data, int size) {
     }
 
     currentProgram.store(juce::jlimit(0, getNumPrograms() - 1, (int) saved.getProperty("program", 3)));
-    const juce::ScopedValueSetter<const PadPlayerV2Processor*> feedback(rootFeedback, this);
+    const juce::ScopedValueSetter<const GenerativePadProcessor*> feedback(rootFeedback, this);
     parameters.replaceState(state);
     activeRoot.store(restoredRoot);
     resetRequested.store(true);
 }
-juce::AudioProcessorEditor* PadPlayerV2Processor::createEditor() { return new PadPlayerV2Editor(*this); }
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new PadPlayerV2Processor(); }
+juce::AudioProcessorEditor* GenerativePadProcessor::createEditor() { return new GenerativePadEditor(*this); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new GenerativePadProcessor(); }

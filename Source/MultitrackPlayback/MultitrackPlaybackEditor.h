@@ -2,9 +2,9 @@
 // Copyright (C) 2026 Seth Jeffery
 
 #pragma once
-#include "PluginHeader.h"
+#include "../Shared/EditorComponents.h"
 #include <JuceHeader.h>
-#include "PluginProcessor.h"
+#include "MultitrackPlaybackProcessor.h"
 class PadButton final : public juce::TextButton {
 public:
     explicit PadButton(const juce::String& name) : TextButton(name) {
@@ -28,14 +28,14 @@ public:
     void paintButton(juce::Graphics&, bool, bool) override;
 };
 
-class PadPlayerEditor : public juce::AudioProcessorEditor, private juce::Timer {
+class MultitrackPlaybackEditor : public juce::AudioProcessorEditor, private juce::Timer {
 public:
-    explicit PadPlayerEditor(PadPlayerProcessor&);
+    explicit MultitrackPlaybackEditor(MultitrackPlaybackProcessor&);
     void resized() override;
     void paint(juce::Graphics&) override;
 private:
     void timerCallback() override;
-    PadPlayerProcessor& padProcessor;
+    MultitrackPlaybackProcessor& padProcessor;
     std::array<std::unique_ptr<PadButton>,12> keys;
     FileButton choose;
     PlaybackButton play;

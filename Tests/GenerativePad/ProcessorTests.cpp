@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-#include "PluginProcessor.h"
+#include "GenerativePadProcessor.h"
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"FAILED line %d: %s\n",__LINE__,#x); std::exit(1); } } while(false)
-static void set(PadPlayerV2Processor& p,const char* id,float value) {
+static void set(GenerativePadProcessor& p,const char* id,float value) {
     auto* parameter=p.parameters.getParameter(id);
     parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
 }
@@ -23,7 +23,7 @@ struct Playhead:juce::AudioPlayHead {
 };
 int main() {
     juce::ScopedJuceInitialiser_GUI init;
-    PadPlayerV2Processor p; p.prepareToPlay(1000,128);
+    GenerativePadProcessor p; p.prepareToPlay(1000,128);
     juce::AudioBuffer<float> audio(0,128); juce::MidiBuffer midi; midi.ensureSize(65536);
     p.processBlock(audio,midi); CHECK(midi.isEmpty()); CHECK(!p.running.load());
     set(p,"mode",1); set(p,"run",1); p.processBlock(audio,midi); CHECK(p.running.load());
@@ -35,7 +35,7 @@ int main() {
     for (auto m:midi) if (m.getMessage().isNoteOn()) {
         const auto message=m.getMessage();
         CHECK(message.getVelocity()>=90 && message.getVelocity()<=110);
-        CHECK(p.noteVelocities[(size_t)(message.getNoteNumber()-padv2::firstPitch)].load()==message.getVelocity());
+        CHECK(p.noteVelocities[(size_t)(message.getNoteNumber()-generative::firstPitch)].load()==message.getVelocity());
     }
     // Hand off the same pitch/channel before forwarding the performer's note-on.
     midi.clear(); midi.addEvent(juce::MidiMessage::noteOn(1,pitch,(juce::uint8)100),0);
@@ -47,14 +47,14 @@ int main() {
         if (message.isNoteOn() && message.getNoteNumber()==pitch) { CHECK(off); on=true; }
     }
     CHECK(off && on);
-    CHECK(p.noteVelocities[(size_t)(pitch-padv2::firstPitch)].load()==0);
+    CHECK(p.noteVelocities[(size_t)(pitch-generative::firstPitch)].load()==0);
     midi.clear(); set(p,"run",0); p.processBlock(audio,midi); CHECK(!p.running.load());
     // State restores settings and always disables saved manual Run.
     set(p,"root",7); set(p,"lfo2_enabled",1); p.togglePitch(36); p.toggleLock(36);
     const auto savedPitches=p.selectedPitches(); set(p,"run",1);
     set(p,"velocityMin",42); set(p,"velocityMax",73);
     juce::MemoryBlock state; p.getStateInformation(state);
-    PadPlayerV2Processor restored; restored.prepareToPlay(1000,128); restored.setStateInformation(state.getData(),(int)state.getSize());
+    GenerativePadProcessor restored; restored.prepareToPlay(1000,128); restored.setStateInformation(state.getData(),(int)state.getSize());
     CHECK(restored.parameters.getRawParameterValue("root")->load()==7);
     CHECK(restored.parameters.getRawParameterValue("lfo2_enabled")->load()==1);
     CHECK(restored.parameters.getRawParameterValue("velocityMin")->load()==42);
@@ -97,12 +97,12 @@ int main() {
     set(restored,"passThrough",0);
     set(restored,"ccPassThrough",0);
     for (bool renderWhileStopped : {false,true}) {
-        PadPlayerV2Processor fading;
+        GenerativePadProcessor fading;
         Playhead transport;
         fading.setPlayHead(&transport);
         fading.prepareToPlay(1000,128);
         set(fading,"fadeIn",.4f);
-        set(fading,PadPlayerV2Processor::lfoId(0,0).toRawUTF8(),0);
+        set(fading,GenerativePadProcessor::lfoId(0,0).toRawUTF8(),0);
         auto expression=[&] {
             midi.clear();
             fading.processBlock(audio,midi);
@@ -169,7 +169,7 @@ int main() {
     midi.clear(); restored.processBlock(audio,midi); CHECK(restored.running.load());
     midi.clear(); restored.processBlock(audio,midi);
     for (auto event:midi) CHECK(!event.getMessage().isNoteOn());
-    PadPlayerV2Processor presets;
+    GenerativePadProcessor presets;
     presets.setCurrentProgram(2);
     CHECK(presets.selectedPitches()==((uint64_t{1}<<14)|(uint64_t{1}<<21)));
     CHECK(presets.lockedPitches()==presets.selectedPitches());
@@ -186,18 +186,18 @@ int main() {
         for (int root=0;root<12;++root) {
             set(presets,"root",(float)root);
             const auto selected=presets.selectedPitches();
-            for (int note=padv2::firstPitch;note<padv2::endPitch;++note) {
+            for (int note=generative::firstPitch;note<generative::endPitch;++note) {
                 const bool inWindow=major==3 ? note>=60 && note<=71 : major==4 ? note>=54 && note<=77 : note>=67 && note<=83;
-                const bool expected=inWindow && padv2::ScaleEngine::contains(note,root,minor ? 1 : 0);
-                CHECK(((selected>>(note-padv2::firstPitch))&1u)==(uint64_t)expected);
+                const bool expected=inWindow && generative::ScaleEngine::contains(note,root,minor ? 1 : 0);
+                CHECK(((selected>>(note-generative::firstPitch))&1u)==(uint64_t)expected);
             }
         }
     }
     CHECK(presets.getNumPrograms()==11);
-    PadPlayerV2Processor copied;
+    GenerativePadProcessor copied;
     set(copied,"root",5);
-    for (int note=padv2::firstPitch;note<padv2::endPitch;++note)
-        if ((copied.selectedPitches()>>(note-padv2::firstPitch))&1u) copied.togglePitch(note);
+    for (int note=generative::firstPitch;note<generative::endPitch;++note)
+        if ((copied.selectedPitches()>>(note-generative::firstPitch))&1u) copied.togglePitch(note);
     for (int note:{36,60,95}) copied.togglePitch(note);
     copied.toggleLock(36);
     copied.toggleLock(60);
@@ -216,7 +216,7 @@ int main() {
     presets.togglePitch(95);
     presets.toggleLock(95);
     presets.getStateInformation(state);
-    PadPlayerV2Processor upper;
+    GenerativePadProcessor upper;
     upper.setStateInformation(state.getData(),(int)state.getSize());
     CHECK(upper.selectedPitches()==presets.selectedPitches());
     CHECK(upper.lockedPitches()==(uint64_t{1}<<59));
@@ -231,8 +231,8 @@ int main() {
     CHECK(presets.lockedPitches()==0);
     CHECK((presets.selectedPitches() & (uint64_t{1}<<59))==0);
     const auto gDefault=presets.selectedPitches();
-    for (int note=padv2::firstPitch;note<padv2::endPitch;++note)
-        if (gDefault & (uint64_t{1}<<(note-padv2::firstPitch))) presets.togglePitch(note);
+    for (int note=generative::firstPitch;note<generative::endPitch;++note)
+        if (gDefault & (uint64_t{1}<<(note-generative::firstPitch))) presets.togglePitch(note);
     CHECK(presets.selectedPitches()==0);
     set(presets,"root",2);
     CHECK(presets.selectedPitches()==editedD && presets.lockedPitches()==(uint64_t{1}<<59));
@@ -246,7 +246,7 @@ int main() {
     set(upper,"root",2);
     CHECK(upper.selectedPitches()==dDefault && upper.lockedPitches()==0);
     // MainStage-style On/Off button input latches the new tonic on the next block.
-    PadPlayerV2Processor mapped;
+    GenerativePadProcessor mapped;
     mapped.prepareToPlay(1000,128);
     mapped.setCurrentProgram(0);
     set(mapped,"mode",1);
@@ -264,7 +264,7 @@ int main() {
     }
     CHECK(releasedD && startedG);
     mapped.getStateInformation(state);
-    PadPlayerV2Processor mappingRestored;
+    GenerativePadProcessor mappingRestored;
     mappingRestored.setStateInformation(state.getData(),(int)state.getSize());
     CHECK(mappingRestored.selectedRoot()==7);
     CHECK(mappingRestored.parameters.getParameter("key_g")->getValue()>.5f);
@@ -273,7 +273,7 @@ int main() {
     CHECK(mappingRestored.selectedRoot()==0);
     CHECK(mappingRestored.parameters.getParameter("key_c")->getValue()>.5f);
     CHECK(mappingRestored.parameters.getParameter("key_g")->getValue()<.5f);
-    PadPlayerV2Processor tonic;
+    GenerativePadProcessor tonic;
     tonic.prepareToPlay(1000,128);
     tonic.setCurrentProgram(0);
     set(tonic,"mode",1);
@@ -338,21 +338,21 @@ int main() {
     transport->setToggleState(true,juce::sendNotificationSync);
     CHECK(restored.parameters.getRawParameterValue("run")->load()==1.f);
     auto preview=editor->createComponentSnapshot(editor->getLocalBounds());
-    auto output=juce::File::getCurrentWorkingDirectory().getChildFile("PadPlayerV2UI.png").createOutputStream();
+    auto output=juce::File::getCurrentWorkingDirectory().getChildFile("GenerativePadUI.png").createOutputStream();
     if (output && output->setPosition(0) && output->truncate().wasOk())
         juce::PNGImageFormat().writeImageToStream(preview,*output);
     for (auto* child:editor->getChildren()) if (auto* tabs=dynamic_cast<juce::TabbedComponent*>(child)) {
         CHECK(tabs->getTabNames()[0]=="Performance");
         tabs->setCurrentTabIndex(1);
         auto lfoPreview=editor->createComponentSnapshot(editor->getLocalBounds());
-        auto lfoOutput=juce::File::getCurrentWorkingDirectory().getChildFile("PadPlayerV2LFO.png").createOutputStream();
+        auto lfoOutput=juce::File::getCurrentWorkingDirectory().getChildFile("GenerativePadLFO.png").createOutputStream();
         if (lfoOutput && lfoOutput->setPosition(0) && lfoOutput->truncate().wasOk())
             juce::PNGImageFormat().writeImageToStream(lfoPreview,*lfoOutput);
         tabs->setCurrentTabIndex(2);
         auto globalPreview=editor->createComponentSnapshot(editor->getLocalBounds());
-        auto globalOutput=juce::File::getCurrentWorkingDirectory().getChildFile("PadPlayerV2GlobalUI.png").createOutputStream();
+        auto globalOutput=juce::File::getCurrentWorkingDirectory().getChildFile("GenerativePadGlobalUI.png").createOutputStream();
         if (globalOutput && globalOutput->setPosition(0) && globalOutput->truncate().wasOk())
             juce::PNGImageFormat().writeImageToStream(globalPreview,*globalOutput);
     }
-    std::puts("V2 processor tests passed: manual/transport, collision ordering, pass-through, restore, jump/bypass/rate flush, missing position, editor");
+    std::puts("Generative Pad processor tests passed: manual/transport, collision ordering, pass-through, restore, jump/bypass/rate flush, missing position, editor");
 }

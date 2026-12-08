@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-#include "PluginEditor.h"
+#include "ArrangerEditor.h"
 namespace {
 const juce::Colour bg(0xff141d22),panel(0xff202c33),buttonSurface(0xff2b3b43),line(0xff34434b),accent(0xff43c6b1),ink(0xffe0e5e8);
 constexpr int row=14,barWidth=656,firstSectionY=101,sectionIconWidth=28;

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-#include "PluginEditor.h"
+#include "GenerativePadEditor.h"
 namespace {
 constexpr float dialStart=juce::MathConstants<float>::pi*1.25f;
 constexpr float dialEnd=juce::MathConstants<float>::pi*2.75f;
 }
-juce::Label* PadPlayerV2Editor::FlatLook::createSliderTextBox(juce::Slider& slider) {
+juce::Label* GenerativePadEditor::FlatLook::createSliderTextBox(juce::Slider& slider) {
     auto* label=juce::LookAndFeel_V4::createSliderTextBox(slider);
     if (slider.getProperties().contains("ccReadout")) label->setFont(juce::FontOptions(12.f));
     return label;
 }
-void PadPlayerV2Editor::FlatLook::drawLinearSlider(juce::Graphics& g,int x,int y,int width,int height,
+void GenerativePadEditor::FlatLook::drawLinearSlider(juce::Graphics& g,int x,int y,int width,int height,
         float position,float minimum,float maximum,juce::Slider::SliderStyle style,juce::Slider& slider) {
     if (!slider.getProperties().contains("ccReadout")) {
         juce::LookAndFeel_V4::drawLinearSlider(g,x,y,width,height,position,minimum,maximum,style,slider);
@@ -23,7 +23,7 @@ void PadPlayerV2Editor::FlatLook::drawLinearSlider(juce::Graphics& g,int x,int y
     g.fillRoundedRectangle(centre-2,position,4,std::max(4.f,(float)(y+height)-position),2);
     g.fillEllipse(centre-3,position-3,6,6);
 }
-void PadPlayerV2Editor::FlatLook::drawButtonText(juce::Graphics& g,juce::TextButton& button,bool hover,bool down) {
+void GenerativePadEditor::FlatLook::drawButtonText(juce::Graphics& g,juce::TextButton& button,bool hover,bool down) {
     if (button.getProperties().contains("copyRootMap")) {
         const auto centre=button.getLocalBounds().toFloat().getCentre();
         const float x=centre.x, y=centre.y;
@@ -41,7 +41,7 @@ void PadPlayerV2Editor::FlatLook::drawButtonText(juce::Graphics& g,juce::TextBut
     g.setFont(juce::FontOptions(11.f));
     g.drawText(button.getButtonText(),button.getLocalBounds().removeFromBottom(20),juce::Justification::centred);
 }
-void PadPlayerV2Editor::FlatLook::drawButtonBackground(juce::Graphics& g,juce::Button& button,
+void GenerativePadEditor::FlatLook::drawButtonBackground(juce::Graphics& g,juce::Button& button,
         const juce::Colour& colour,bool hover,bool down) {
     if (!button.getProperties().contains("rootKey")) {
         juce::LookAndFeel_V4::drawButtonBackground(g,button,colour,hover,down);
@@ -55,12 +55,12 @@ void PadPlayerV2Editor::FlatLook::drawButtonBackground(juce::Graphics& g,juce::B
         g.drawRoundedRectangle(bounds,4,1.5f);
     }
 }
-PadPlayerV2Editor::RangeDial::RangeDial() {
+GenerativePadEditor::RangeDial::RangeDial() {
     for (auto* endpoint:{&minimum,&maximum}) {
         endpoint->onValueChange=[this] { repaint(); };
     }
 }
-void PadPlayerV2Editor::RangeDial::paint(juce::Graphics& g) {
+void GenerativePadEditor::RangeDial::paint(juce::Graphics& g) {
     auto arc=[&](float start,float end,juce::Colour colour) {
         if (end<=start) return;
         juce::Path path;
@@ -86,26 +86,26 @@ void PadPlayerV2Editor::RangeDial::paint(juce::Graphics& g) {
     for (float angle: singleValue ? std::initializer_list<float>{position(minimum)} : std::initializer_list<float>{low,high})
         g.fillEllipse((float)getWidth()*.5f+23*std::sin(angle)-3,28-23*std::cos(angle)-3,6,6);
 }
-double PadPlayerV2Editor::RangeDial::valueAt(juce::Point<float> point) {
+double GenerativePadEditor::RangeDial::valueAt(juce::Point<float> point) {
     float angle=std::atan2(point.x-(float)getWidth()*.5f,28-point.y);
     const float cycle=juce::MathConstants<float>::twoPi;
     if (angle<juce::MathConstants<float>::pi) angle+=cycle;
     const auto proportion=juce::jlimit(0.f,1.f,(angle-dialStart)/(dialEnd-dialStart));
     return minimum.proportionOfLengthToValue(expandLowValues ? proportion*proportion*proportion : proportion);
 }
-void PadPlayerV2Editor::RangeDial::mouseDown(const juce::MouseEvent& e) {
+void GenerativePadEditor::RangeDial::mouseDown(const juce::MouseEvent& e) {
     const auto value=valueAt(e.position);
     const double low=minimum.getValue(), high=maximum.getValue();
     dragged=singleValue ? &minimum : (std::abs(low-high)<.5 ? value<low : std::abs(value-low)<std::abs(value-high)) ? &minimum : &maximum;
     mouseDrag(e);
 }
-void PadPlayerV2Editor::RangeDial::mouseDrag(const juce::MouseEvent& e) {
+void GenerativePadEditor::RangeDial::mouseDrag(const juce::MouseEvent& e) {
     if (dragged==nullptr) return;
     const double value=valueAt(e.position);
     dragged->setValue(singleValue ? value : dragged==&minimum ? std::min(value,maximum.getValue())
                                         : std::max(value,minimum.getValue()),juce::sendNotificationSync);
 }
-void PadPlayerV2Editor::LockButton::paintButton(juce::Graphics& g,bool hover,bool down) {
+void GenerativePadEditor::LockButton::paintButton(juce::Graphics& g,bool hover,bool down) {
     const bool locked=getToggleState();
     const auto centre=getLocalBounds().toFloat().getCentre();
     g.setColour(juce::Colour(locked ? 0xfff3cc57 : 0xffa5b7c1).withAlpha(down ? .7f : 1.f));
@@ -120,7 +120,7 @@ void PadPlayerV2Editor::LockButton::paintButton(juce::Graphics& g,bool hover,boo
     if (locked) path.lineTo(shackle+6,y);
     g.strokePath(path,juce::PathStrokeType(1.2f));
 }
-PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEditor(p),padProcessor(p) {
+GenerativePadEditor::GenerativePadEditor(GenerativePadProcessor& p):AudioProcessorEditor(p),padProcessor(p) {
     look.setColour(juce::ResizableWindow::backgroundColourId,pluginBackground);
     look.setColour(juce::Slider::rotarySliderFillColourId,juce::Colour(0xff43c6b1));
     look.setColour(juce::Slider::thumbColourId,juce::Colour(0xff43c6b1));
@@ -309,8 +309,8 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
     toggles[2].setTooltip("Pass incoming MIDI CC messages. Generated modulators are unaffected.");
     toggles[3].setTooltip("Set the root from MIDI note-ons routed to this instance.");
     toggles[4].setTooltip("Use matching notes as triggers without sending them to the instrument.");
-    for (int note=padv2::firstPitch;note<padv2::endPitch;++note) {
-        auto& key=keys[(size_t)(note-padv2::firstPitch)];
+    for (int note=generative::firstPitch;note<generative::endPitch;++note) {
+        auto& key=keys[(size_t)(note-generative::firstPitch)];
         const auto name=juce::MidiMessage::getMidiNoteName(note,true,true,4);
         key.setTitle(name);
         key.setTooltip(name);
@@ -320,18 +320,18 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
         }
         key.onClick=[this,note] { padProcessor.togglePitch(note); timerCallback(); };
         keyboard.addAndMakeVisible(key);
-        auto& lock=locks[(size_t)(note-padv2::firstPitch)];
+        auto& lock=locks[(size_t)(note-generative::firstPitch)];
         lock.setTitle("Lock "+name);
         lock.setTooltip("Hold "+name+" as a drone");
         lock.onClick=[this,note] { padProcessor.toggleLock(note); timerCallback(); };
         keyboard.addChildComponent(lock);
     }
-    for (int note=padv2::firstPitch;note<padv2::endPitch;++note)
-        if (juce::MidiMessage::isMidiNoteBlack(note)) keys[(size_t)(note-padv2::firstPitch)].toFront(false);
+    for (int note=generative::firstPitch;note<generative::endPitch;++note)
+        if (juce::MidiMessage::isMidiNoteBlack(note)) keys[(size_t)(note-generative::firstPitch)].toFront(false);
     auto formatTime=[this](double value,double proportion,bool allowZero) {
         if (!syncDisplayed) return juce::String(value,1)+" s";
-        const auto index=padv2::divisionIndex(proportion,allowZero);
-        return index<0 ? juce::String("Off") : juce::String(padv2::divisions[index].name);
+        const auto index=generative::divisionIndex(proportion,allowZero);
+        return index<0 ? juce::String("Off") : juce::String(generative::divisions[index].name);
     };
     playbackRanges[0].format=[formatTime](double value) { return formatTime(value,(value-.1)/59.9,false); };
     playbackRanges[2].format=[formatTime](double value) { return formatTime(value,value/60,true); };
@@ -347,12 +347,12 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
     keyboardViewport.setViewPosition(7*36,0);
     startTimerHz(30); timerCallback();
 }
-PadPlayerV2Editor::~PadPlayerV2Editor() { stopTimer(); setLookAndFeel(nullptr); }
-void PadPlayerV2Editor::paint(juce::Graphics& g) {
+GenerativePadEditor::~GenerativePadEditor() { stopTimer(); setLookAndFeel(nullptr); }
+void GenerativePadEditor::paint(juce::Graphics& g) {
     g.fillAll(pluginBackground);
     drawPluginTitle(g, padProcessor.getName(), getWidth());
 }
-bool PadPlayerV2Editor::Keyboard::Emitter::update(double now,int noteVelocity) {
+bool GenerativePadEditor::Keyboard::Emitter::update(double now,int noteVelocity) {
     const double density=juce::jmax(1.0,(double)particles.size()*noteVelocity/127.0);
     if (noteVelocity>0 && (lastBirth<=0 || now-lastBirth>=particleLifetime/density)) {
         const float offset=(juce::Random::getSystemRandom().nextFloat()-.5f)*16.f;
@@ -362,7 +362,7 @@ bool PadPlayerV2Editor::Keyboard::Emitter::update(double now,int noteVelocity) {
     }
     return lastBirth>0 && now-lastBirth<particleLifetime;
 }
-void PadPlayerV2Editor::Keyboard::paintOverChildren(juce::Graphics& g) {
+void GenerativePadEditor::Keyboard::paintOverChildren(juce::Graphics& g) {
     const auto now=juce::Time::getMillisecondCounterHiRes();
     for (size_t i=0;i<emitters.size();++i) {
         const auto& emitter=emitters[i];
@@ -384,7 +384,7 @@ void PadPlayerV2Editor::Keyboard::paintOverChildren(juce::Graphics& g) {
         }
     }
 }
-void PadPlayerV2Editor::resized() {
+void GenerativePadEditor::resized() {
     play.layout(getWidth());
     tabs.setBounds(12,72,776,getHeight()-85);
     const auto left=GlobalPanel::playbackX, right=GlobalPanel::midiX;
@@ -439,18 +439,18 @@ void PadPlayerV2Editor::resized() {
     constexpr int whiteKeyHeight=102;
     constexpr int keyboardHeight=Keyboard::keyY+whiteKeyHeight+8;
     keyboardViewport.setBounds(10,216,21*whiteKeyWidth,keyboardHeight+keyboardViewport.getScrollBarThickness());
-    keyboard.setSize((padv2::pitchCount/12)*7*whiteKeyWidth,keyboardHeight);
+    keyboard.setSize((generative::pitchCount/12)*7*whiteKeyWidth,keyboardHeight);
     int white=0;
-    for (int note=padv2::firstPitch;note<padv2::endPitch;++note) {
+    for (int note=generative::firstPitch;note<generative::endPitch;++note) {
         const bool black=juce::MidiMessage::isMidiNoteBlack(note);
-        auto& key=keys[(size_t)(note-padv2::firstPitch)];
+        auto& key=keys[(size_t)(note-generative::firstPitch)];
         key.setBounds(white*whiteKeyWidth-(black ? 10:0),Keyboard::keyY,black ? 20:whiteKeyWidth,black ? 65:whiteKeyHeight);
-        locks[(size_t)(note-padv2::firstPitch)].setBounds(key.getBounds().getCentreX()-8,
+        locks[(size_t)(note-generative::firstPitch)].setBounds(key.getBounds().getCentreX()-8,
             Keyboard::keyY-Keyboard::lockHeight-2,16,Keyboard::lockHeight);
         if (!black) ++white;
     }
 }
-void PadPlayerV2Editor::timerCallback() {
+void GenerativePadEditor::timerCallback() {
     const int root=padProcessor.selectedRoot();
     for (size_t i=0;i<rootKeys.size();++i)
         rootKeys[i].setToggleState((int)i==root,juce::dontSendNotification);
@@ -475,16 +475,16 @@ void PadPlayerV2Editor::timerCallback() {
     const auto locked=padProcessor.lockedPitches();
     const auto now=juce::Time::getMillisecondCounterHiRes();
     bool particlesVisible=false;
-    for (int note=padv2::firstPitch;note<padv2::endPitch;++note) {
-        const auto index=(size_t)(note-padv2::firstPitch);
+    for (int note=generative::firstPitch;note<generative::endPitch;++note) {
+        const auto index=(size_t)(note-generative::firstPitch);
         auto& key=keys[index];
         const int noteVelocity=padProcessor.noteVelocities[index].load(std::memory_order_relaxed);
         const bool playing=noteVelocity>0;
         particlesVisible|=keyboard.emitters[index].update(now,noteVelocity);
-        const bool included=(selected & (uint64_t{1}<<(note-padv2::firstPitch)))!=0;
-        auto& lock=locks[(size_t)(note-padv2::firstPitch)];
+        const bool included=(selected & (uint64_t{1}<<(note-generative::firstPitch)))!=0;
+        auto& lock=locks[(size_t)(note-generative::firstPitch)];
         lock.setVisible(included);
-        lock.setToggleState((locked & (uint64_t{1}<<(note-padv2::firstPitch)))!=0,juce::dontSendNotification);
+        lock.setToggleState((locked & (uint64_t{1}<<(note-generative::firstPitch)))!=0,juce::dontSendNotification);
         const bool black=juce::MidiMessage::isMidiNoteBlack(note);
         key.setColour(juce::TextButton::buttonColourId, juce::Colour(playing ? 0xff43c6b1 :
             included ? (black ? 0xff456ac3:0xff93aefa) : (black ? 0xff20252c:0xffe0e5e8)));

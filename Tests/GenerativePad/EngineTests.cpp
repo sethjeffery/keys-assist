@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-#include "Engine/GenerativeEngine.h"
+#include "GenerativeEngine.h"
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
 #include <tuple>
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"FAILED %s:%d: %s\n",__FILE__,__LINE__,#x); std::exit(1); } } while(false)
-using namespace padv2;
+using namespace generative;
 using Timed=std::tuple<int64_t,int,int,int>;
 static std::vector<Timed> sequence(Settings settings,int block,int seconds=600) {
     GenerativeEngine e; e.prepare(1000);
@@ -249,5 +249,5 @@ int main() {
     }
     // An hour's scheduling has bounded ownership and paired notes.
     s=Settings{}; s.pitches=0xfff; s.movementMin=1; s.movementMax=4; auto hour=sequence(s,8192,3600); CHECK(hour.size()<60000);
-    std::puts("V2 engine tests passed: scales, boundaries, deterministic/block-invariant timing, drone locks, ranges, pairing, lifecycle, collisions, hour soak");
+    std::puts("Generative Pad engine tests passed: scales, boundaries, deterministic/block-invariant timing, drone locks, ranges, pairing, lifecycle, collisions, hour soak");
 }

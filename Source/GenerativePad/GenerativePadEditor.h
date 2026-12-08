@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
-#include "../PluginHeader.h"
-#include "PluginProcessor.h"
-class PadPlayerV2Editor : public juce::AudioProcessorEditor,private juce::Timer {
+#include "../Shared/EditorComponents.h"
+#include "GenerativePadProcessor.h"
+class GenerativePadEditor : public juce::AudioProcessorEditor,private juce::Timer {
 public:
-    explicit PadPlayerV2Editor(PadPlayerV2Processor&);
-    ~PadPlayerV2Editor() override;
+    explicit GenerativePadEditor(GenerativePadProcessor&);
+    ~GenerativePadEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
 private:
-    PadPlayerV2Processor& padProcessor;
+    GenerativePadProcessor& padProcessor;
     struct FlatLook : PluginTabLook {
         juce::Label* createSliderTextBox(juce::Slider&) override;
         void drawLinearSlider(juce::Graphics&,int,int,int,int,float,float,float,juce::Slider::SliderStyle,juce::Slider&) override;
@@ -59,7 +59,7 @@ private:
     std::array<RangeDial,3> playbackRanges;
     std::array<juce::ToggleButton,5> toggles;
     struct Keyboard : juce::Component {
-        explicit Keyboard(const PadPlayerV2Editor& owner) : editor(owner) {}
+        explicit Keyboard(const GenerativePadEditor& owner) : editor(owner) {}
         static constexpr int lockHeight=19, keyY=35, particleHeight=30;
         static constexpr double particleLifetime=950.0;
         struct Emitter {
@@ -69,15 +69,15 @@ private:
             double lastBirth=0;
             bool update(double now,int noteVelocity);
         };
-        std::array<Emitter,padv2::pitchCount> emitters;
+        std::array<Emitter,generative::pitchCount> emitters;
         bool particlesVisible=false;
         void paintOverChildren(juce::Graphics&) override;
     private:
-        const PadPlayerV2Editor& editor;
+        const GenerativePadEditor& editor;
     } keyboard{*this};
     juce::Viewport keyboardViewport;
-    std::array<juce::TextButton,padv2::pitchCount> keys;
-    std::array<LockButton,padv2::pitchCount> locks;
+    std::array<juce::TextButton,generative::pitchCount> keys;
+    std::array<LockButton,generative::pitchCount> locks;
     using State=juce::AudioProcessorValueTreeState;
     std::vector<std::unique_ptr<State::ComboBoxAttachment>> choiceAttachments;
     std::vector<std::unique_ptr<State::SliderAttachment>> sliderAttachments;

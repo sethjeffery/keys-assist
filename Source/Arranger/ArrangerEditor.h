@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
-#include "../PluginHeader.h"
-#include "PluginProcessor.h"
+#include "../Shared/EditorComponents.h"
+#include "ArrangerProcessor.h"
 class ArrangerEditor : public juce::AudioProcessorEditor,private juce::Timer {
 public:
     explicit ArrangerEditor(ArrangerProcessor&);

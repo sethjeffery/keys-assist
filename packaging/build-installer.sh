@@ -21,7 +21,7 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/plugins" "$stage/scripts" "$stage/packages" "$(dirname "$output")"
 
-for plugin in 'PadPlayer:Multitrack Playback' 'PadPlayerV2:Generative Pad' 'Arranger:Arranger'; do
+for plugin in 'MultitrackPlayback:Multitrack Playback' 'GenerativePad:Generative Pad' 'Arranger:Arranger'; do
     target=${plugin%%:*}
     name=${plugin#*:}
     bundle="$stage/plugins/$name.component"

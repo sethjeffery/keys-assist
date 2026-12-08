@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-#include "PluginProcessor.h"
-#include "PluginEditor.h"
+#include "ArrangerProcessor.h"
+#include "ArrangerEditor.h"
 namespace {
 const char* controlIds[]={"channel","transpose","offset","transition","clock","tempo","run","passNotes","passCC"};
 class SectionParameter final : public juce::AudioProcessorParameterWithID {

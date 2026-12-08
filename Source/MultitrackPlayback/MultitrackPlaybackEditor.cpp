@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Seth Jeffery
 
-#include "PluginEditor.h"
+#include "MultitrackPlaybackEditor.h"
 namespace {
 const juce::Colour surface {0xff202d34}, accent {0xff43c6b1};
 }
@@ -45,10 +45,10 @@ void FileButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
 }
 
 static const char* names[]={"C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"};
-PadPlayerEditor::PadPlayerEditor(PadPlayerProcessor& p):AudioProcessorEditor(p),padProcessor(p) {
+MultitrackPlaybackEditor::MultitrackPlaybackEditor(MultitrackPlaybackProcessor& p):AudioProcessorEditor(p),padProcessor(p) {
     for(int i=0;i<12;++i) {
         keys[(size_t)i]=std::make_unique<PadButton>(names[i]);
-        keys[(size_t)i]->setComponentID(PadPlayerProcessor::getPadParameterID(i));
+        keys[(size_t)i]->setComponentID(MultitrackPlaybackProcessor::getPadParameterID(i));
         addAndMakeVisible(*keys[(size_t)i]);
         keys[(size_t)i]->onClick=[this,i]{ selectedKey=i; padProcessor.requestKey(i); timerCallback(); };
     }
@@ -97,7 +97,7 @@ PadPlayerEditor::PadPlayerEditor(PadPlayerProcessor& p):AudioProcessorEditor(p),
     choose.onClick=[this]{
         chooser=std::make_unique<juce::FileChooser>("Choose pad audio",juce::File{},"*.mp3;*.wav;*.aiff;*.aif;*.flac");
         const int keyToAssign = selectedKey;
-        auto safe = juce::Component::SafePointer<PadPlayerEditor>(this);
+        auto safe = juce::Component::SafePointer<MultitrackPlaybackEditor>(this);
         choose.setEnabled(false);
         chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe,keyToAssign](const juce::FileChooser& c){
             if (!safe) return;
@@ -113,7 +113,7 @@ PadPlayerEditor::PadPlayerEditor(PadPlayerProcessor& p):AudioProcessorEditor(p),
     setSize(800,410);
     startTimerHz(30);timerCallback();
 }
-void PadPlayerEditor::timerCallback() {
+void MultitrackPlaybackEditor::timerCallback() {
     selectedKey = padProcessor.getSelectedKey();
     const auto filename = padProcessor.getFileName(selectedKey);
     choose.setButtonText(filename.isEmpty() ? "Assign audio" : filename);
@@ -130,14 +130,14 @@ void PadPlayerEditor::timerCallback() {
         keys[(size_t) i]->setPlaybackLevel(padProcessor.getPadLevel(i), i == selectedKey,
                                          padProcessor.getFileName(i).isNotEmpty());
 }
-void PadPlayerEditor::paint(juce::Graphics& g) {
+void MultitrackPlaybackEditor::paint(juce::Graphics& g) {
     g.fillAll(pluginBackground);
     drawPluginTitle(g, padProcessor.getName(), getWidth());
     g.setColour(juce::Colour(0xff2b3b43));
     const float y = (float) choose.getBottom() + 18;
     g.drawLine(24, y, (float) getWidth() - 24, y, 1);
 }
-void PadPlayerEditor::resized() {
+void MultitrackPlaybackEditor::resized() {
     play.layout(getWidth());
     auto r = getLocalBounds().reduced(24).withTrimmedTop(50);
     const auto top = r.removeFromTop(60);
