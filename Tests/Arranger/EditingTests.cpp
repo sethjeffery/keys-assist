@@ -25,6 +25,11 @@ int main(){
     juce::Component *piano=nullptr,*curve=nullptr;juce::Viewport* curveView=nullptr;juce::Slider* velocity=nullptr;
     for(auto* child:components){if(auto* view=dynamic_cast<juce::Viewport*>(child)){if(view->getWidth()>100 && view->getViewedComponent()->getHeight()==128*14)piano=view->getViewedComponent();if(view->getViewedComponent()->getHeight()==164){curve=view->getViewedComponent();curveView=view;}}if(auto* slider=dynamic_cast<juce::Slider*>(child))if(slider->getMinimum()==1 && slider->getMaximum()==127)velocity=slider;}
     CHECK(piano && curve && velocity);
+    auto* pianoView=piano->findParentComponentOfClass<juce::Viewport>();
+    CHECK(pianoView);
+    const int barWidth=piano->getWidth()/initial.sections[0].bars;
+    const int spareWidth=pianoView->getMaximumVisibleWidth()-barWidth;
+    CHECK(spareWidth>=0 && spareWidth<=16);
     juce::Component* divider=nullptr;
     juce::ComboBox* selector=nullptr;
     juce::TextButton *addLane=nullptr,*removeLane=nullptr;

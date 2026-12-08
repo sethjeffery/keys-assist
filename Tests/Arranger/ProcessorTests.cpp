@@ -167,6 +167,7 @@ int main(){
     std::function<void(juce::Component*)> collect=[&](juce::Component* c){components.push_back(c);for(auto* child:c->getChildren())collect(child);};collect(editor.get());
     for(auto* child:components)if(auto* v=dynamic_cast<juce::Viewport*>(child)){if(v->getViewedComponent()->getHeight()==128*14 && v->getWidth()>100)piano=v->getViewedComponent();if(v->getViewedComponent()->getHeight()==164)curve=v->getViewedComponent();}
     CHECK(piano && curve);
+    const int barWidth=piano->getWidth()/restored.song().sections[0].bars;
     auto mouse=[&](juce::Component* target,float x,float y){auto time=juce::Time::getCurrentTime();return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,target,target,time,{x,y},time,1,false);};
     // Editing the new lane leaves the background lane untouched.
     juce::TextButton *addLane=nullptr,*removeLane=nullptr;
@@ -204,15 +205,15 @@ int main(){
     restored.prepareToPlay(48000,128);velocityControl->setValue(73,juce::sendNotificationSync);keyboard->mouseDown(mouse(keyboard,20,(127-60)*14+5));juce::AudioBuffer<float> auditionAudio(0,128);juce::MidiBuffer auditionMidi;restored.processBlock(auditionAudio,auditionMidi);CHECK(auditionMidi.getNumEvents()==1 && (*auditionMidi.begin()).getMessage().getVelocity()==73 && (*auditionMidi.begin()).getMessage().getNoteNumber()==60);
     keyboard->mouseUp(mouse(keyboard,20,(127-60)*14+5));auditionMidi.clear();restored.processBlock(auditionAudio,auditionMidi);CHECK(auditionMidi.getNumEvents()==1 && (*auditionMidi.begin()).getMessage().isNoteOff());
     // Rendered velocity spans 50% to 100% opacity.
-    auto strip=piano->createComponentSnapshot({0,(127-60)*14,676,14});auto low=strip.getPixelAt(10,5),high=strip.getPixelAt(180,5);auto expectedLow=juce::Colour(0xff202c33).overlaidWith(juce::Colour(0xff43c6b1).withAlpha(.5f));CHECK(std::abs(low.getRed()-expectedLow.getRed())<=1 && std::abs(low.getGreen()-expectedLow.getGreen())<=1 && std::abs(low.getBlue()-expectedLow.getBlue())<=1);CHECK(high==juce::Colour(0xff43c6b1));
+    auto strip=piano->createComponentSnapshot({0,(127-60)*14,barWidth,14});auto low=strip.getPixelAt(10,5),high=strip.getPixelAt(180,5);auto expectedLow=juce::Colour(0xff202c33).overlaidWith(juce::Colour(0xff43c6b1).withAlpha(.5f));CHECK(std::abs(low.getRed()-expectedLow.getRed())<=1 && std::abs(low.getGreen()-expectedLow.getGreen())<=1 && std::abs(low.getBlue()-expectedLow.getBlue())<=1);CHECK(high==juce::Colour(0xff43c6b1));
     restored.playing.store(0);restored.running.store(true);restored.position.store(.25);
-    auto soundingStrip=piano->createComponentSnapshot({0,(127-60)*14,676,14});
+    auto soundingStrip=piano->createComponentSnapshot({0,(127-60)*14,barWidth,14});
     CHECK(soundingStrip.getPixelAt(10,5)==juce::Colour(0xffffcf74));
     CHECK(soundingStrip.getPixelAt(180,5)==juce::Colour(0xff43c6b1));
     restored.running.store(false);
     auto before=restored.song().sections[0].count;piano->mouseDown(mouse(piano,550,(127-69)*14+5));CHECK(restored.song().sections[0].count==before+1 && restored.song().sections[0].notes[(size_t)before].velocity==73);
     auto initialNote=restored.song().sections[0].notes[(size_t)before];piano->mouseDrag(mouse(piano,650,(127-69)*14+5));CHECK(restored.song().sections[0].notes[(size_t)before].duration>initialNote.duration && restored.song().sections[0].notes[(size_t)before].pitch==69 && restored.song().sections[0].notes[(size_t)before].start==initialNote.start);
-    auto created=restored.song().sections[0].notes[(size_t)before];float right=(float)((created.start+created.duration)*676/3840.0);
+    auto created=restored.song().sections[0].notes[(size_t)before];float right=(float)((created.start+created.duration)*barWidth/3840.0);
     piano->mouseDown(mouse(piano,right-2,(127-69)*14+5));piano->mouseDrag(mouse(piano,right+85,(127-69)*14+5));CHECK(restored.song().sections[0].notes[(size_t)before].duration>created.duration);
     CHECK(piano->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));CHECK(restored.song().sections[0].count==before);
     curve->mouseDown(mouse(curve,250,82));CHECK(restored.song().sections[0].lanes[0].nodeCount==4);CHECK(curve->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));CHECK(restored.song().sections[0].lanes[0].nodeCount==3);
