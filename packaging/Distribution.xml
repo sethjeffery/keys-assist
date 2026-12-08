@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>Keys Assist</title>
+    <options customize="always" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="11.0"/>
+        </allowed-os-versions>
+    </volume-check>
+    <choices-outline>
+        <line choice="plugins"/>
+        <line choice="concert"/>
+    </choices-outline>
+    <choice id="plugins" title="Keys Assist Audio Units" enabled="false" selected="true"
+            description="Installs 12-Track Playback, Generative Pad, and Arranger for your account.">
+        <pkg-ref id="com.keysassist.pkg.audiounits"/>
+    </choice>
+    <choice id="concert" title="Auto-Pad Generator Examples" start_selected="true"
+            description="Copies the example concert to your Music/MainStage folder and reveals it in Finder.">
+        <pkg-ref id="com.keysassist.pkg.example-concert"/>
+    </choice>
+    <pkg-ref id="com.keysassist.pkg.audiounits">AudioUnits.pkg</pkg-ref>
+    <pkg-ref id="com.keysassist.pkg.example-concert">ExampleConcert.pkg</pkg-ref>
+</installer-gui-script>

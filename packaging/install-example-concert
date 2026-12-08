@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+
+# This product only supports installation in the current user's home domain.
+if [ "$(/usr/bin/id -u)" -eq 0 ] || [ ! -d "${HOME:-}" ]; then
+    echo "The example concert must be installed from a user account." >&2
+    exit 1
+fi
+
+name='Auto-Pad Generator Examples.concert'
+folder="$HOME/Music/MainStage"
+destination="$folder/$name"
+/bin/mkdir -p "$folder"
+
+# Stage the complete bundle before moving it into place. Preserve an existing concert.
+if [ ! -e "$destination" ] && [ ! -L "$destination" ]; then
+    stage=$(/usr/bin/mktemp -d "$folder/.keys-assist.XXXXXX")
+    trap '/bin/rm -rf "$stage"' EXIT
+    /usr/bin/ditto "$(/usr/bin/dirname "$0")/$name" "$stage/$name"
+    /bin/mv -n "$stage/$name" "$folder/"
+fi
+
+# A command-line installation may have no Finder session.
+if ! /usr/bin/open -R "$destination"; then
+    echo "Example concert is available at $destination." >&2
+fi

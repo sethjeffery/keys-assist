@@ -26,6 +26,38 @@ The current release is arm64 only, targets macOS 11+, and is not Developer ID si
 
 For the local optional standalone app: `cmake --build build --target PadPlayer_Standalone -j 4`.
 
+## Keys Assist installer
+
+Build all three universal Audio Units with the SDK from the selected Xcode:
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+cmake -S . -B build/universal -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_SYSROOT="$SDKROOT" \
+  '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
+cmake --build build/universal --target PadPlayer_AU PadPlayerV2_AU Arranger_AU -j 8
+packaging/build-installer.sh build/universal 1.0.0 dist/Keys-Assist-1.0.0-unsigned.pkg
+```
+
+The package installs the Audio Units for the current macOS account. Quit MainStage before installing. The **Auto-Pad Generator Examples** checkbox is selected by default. With it selected, the installer copies the bundled concert to `~/Music/MainStage/` and reveals it in Finder. If a concert with that name is already there, the installer reveals the existing copy and preserves its contents. Clear the checkbox to install only the Audio Units.
+
+For direct distribution, install **Developer ID Application** and **Developer ID Installer** certificates with their private keys in your login keychain. Set both signing identities to their full certificate names and run the packaging script again. The installer version in the examples is the suite's package version.
+
+```sh
+export DEVELOPER_ID_APPLICATION='Developer ID Application: NAME (TEAMID)'
+export DEVELOPER_ID_INSTALLER='Developer ID Installer: NAME (TEAMID)'
+packaging/build-installer.sh build/universal 1.0.0 dist/Keys-Assist-1.0.0.pkg
+xcrun notarytool store-credentials keys-assist
+xcrun notarytool submit dist/Keys-Assist-1.0.0.pkg --keychain-profile keys-assist --wait
+# Continue once Apple's submission status is Accepted.
+xcrun stapler staple dist/Keys-Assist-1.0.0.pkg
+xcrun stapler validate dist/Keys-Assist-1.0.0.pkg
+pkgutil --check-signature dist/Keys-Assist-1.0.0.pkg
+spctl --assess --type install --verbose dist/Keys-Assist-1.0.0.pkg
+```
+
+Before publishing, test the stapled package from a clean account with the checkbox selected and cleared. Open the example concert and play its patches in MainStage to verify that the required instruments and sounds are available. Publish the matching complete source and third-party notices alongside the package, as with the previous release.
+
 ## Playing
 
 1. Select a pad button, assign WAV, AIFF, FLAC or MP3, and wait for **Ready**. Repeat for the bank.
