@@ -78,9 +78,17 @@ public:
     void drawTabAreaBehindFrontButton(juce::TabbedButtonBar&, juce::Graphics&, int, int) override {}
 };
 
+inline void styleControlLabel(juce::Label& label)
+{
+    label.setText(label.getText().toUpperCase(), juce::dontSendNotification);
+    label.setFont(juce::FontOptions("Helvetica Neue", "Light", 11.f).withKerningFactor(.06f));
+    label.setColour(juce::Label::textColourId, juce::Colour(0xffb6c0c6));
+}
+
 class GlobalPanel final : public juce::Component
 {
 public:
+    static constexpr int topPadding = 16;
     static constexpr int playbackX = 24;
     static constexpr int midiX = 400;
     static constexpr int columnWidth = 320;
@@ -90,8 +98,8 @@ public:
 
     void paint(juce::Graphics& g) override
     {
-        heading(g, "Playback", playbackX, 12);
-        heading(g, "MIDI Routing", midiX, 12);
+        heading(g, "Playback", playbackX, 12 + topPadding);
+        heading(g, "MIDI Routing", midiX, 12 + topPadding);
     }
 
     static void heading(juce::Graphics& g, const juce::String& text, int x, int y)
@@ -105,7 +113,7 @@ public:
 
     static void field(juce::Label& label, juce::Component& control, int x, int y, int width = columnWidth)
     {
-        label.setFont(juce::FontOptions(13.f));
+        styleControlLabel(label);
         label.setBorderSize({});
         label.setBounds(x, y, width, 20);
         control.setBounds(x, y + 22, width, 32);

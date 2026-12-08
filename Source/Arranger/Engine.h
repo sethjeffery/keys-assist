@@ -16,7 +16,7 @@ struct CCLane {
 struct Section {
     bool enabled=true;
     std::array<char,48> name{};
-    int bars=1,trigger=-1,next=-1,count=0,channel=1,laneCount=1;
+    int bars=1,trigger=-1,next=-1,count=0,channel=1,laneCount=0;
     std::array<Note,maxNotes> notes{};
     std::array<CCLane,maxLanes> lanes{};
 };

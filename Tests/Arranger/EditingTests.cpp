@@ -13,9 +13,26 @@ int main(){
     auto processor=std::make_unique<ArrangerProcessor>();Head head;processor->setPlayHead(&head);processor->prepareToPlay(48000,128);
     auto editor=std::unique_ptr<juce::AudioProcessorEditor>(processor->createEditor());
     std::vector<juce::Component*> components;std::function<void(juce::Component*)> collect=[&](auto* c){components.push_back(c);for(auto* child:c->getChildren())collect(child);};collect(editor.get());
-    juce::Component *piano=nullptr,*curve=nullptr;juce::Slider* velocity=nullptr;
-    for(auto* child:components){if(auto* view=dynamic_cast<juce::Viewport*>(child)){if(view->getWidth()>100 && view->getViewedComponent()->getHeight()==128*14)piano=view->getViewedComponent();if(view->getViewedComponent()->getHeight()==164)curve=view->getViewedComponent();}if(auto* slider=dynamic_cast<juce::Slider*>(child))if(slider->getMinimum()==1 && slider->getMaximum()==127)velocity=slider;}
+    juce::Component *piano=nullptr,*curve=nullptr;juce::Viewport* curveView=nullptr;juce::Slider* velocity=nullptr;
+    for(auto* child:components){if(auto* view=dynamic_cast<juce::Viewport*>(child)){if(view->getWidth()>100 && view->getViewedComponent()->getHeight()==128*14)piano=view->getViewedComponent();if(view->getViewedComponent()->getHeight()==164){curve=view->getViewedComponent();curveView=view;}}if(auto* slider=dynamic_cast<juce::Slider*>(child))if(slider->getMinimum()==1 && slider->getMaximum()==127)velocity=slider;}
     CHECK(piano && curve && velocity);
+    juce::Component* divider=nullptr;
+    juce::ComboBox* selector=nullptr;
+    juce::TextButton *addLane=nullptr,*removeLane=nullptr;
+    for(auto* child:components) {
+        if(child->getName()=="Controller height")divider=child;
+        if(child->getTitle()=="Select CC automation lane")selector=dynamic_cast<juce::ComboBox*>(child);
+        if(child->getTitle()=="Add CC automation lane")addLane=dynamic_cast<juce::TextButton*>(child);
+        if(child->getTitle()=="Remove selected CC automation lane")removeLane=dynamic_cast<juce::TextButton*>(child);
+    }
+    CHECK(curveView && divider && selector && addLane && removeLane);
+    CHECK(processor->song().sections[0].laneCount==0 && !curveView->isVisible() && !divider->isVisible());
+    CHECK(selector->getTextWhenNothingSelected()=="No CC");
+    addLane->onClick();
+    CHECK(curveView->isVisible() && divider->isVisible());
+    removeLane->onClick();
+    CHECK(processor->song().sections[0].laneCount==0 && !curveView->isVisible() && !divider->isVisible());
+    addLane->onClick();
     auto mouse=[](juce::Component* target,float x,float y){auto time=juce::Time::getCurrentTime();return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,target,target,time,{x,y},time,1,false);};
     std::atomic<bool> done{false};std::atomic<int> blocks{0};
     std::thread audio([&]{juce::AudioBuffer<float> buffer(0,128);juce::MidiBuffer midi;midi.ensureSize(65536);while(!done.load()){midi.clear();processor->processBlock(buffer,midi);head.beat+=128*2.0/48000;++blocks;}head.playing=false;midi.clear();processor->processBlock(buffer,midi);});

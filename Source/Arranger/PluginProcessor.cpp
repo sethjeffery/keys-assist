@@ -332,6 +332,7 @@ void ArrangerProcessor::setStateInformation(const void* data,int size) {
                     readLane(controller,section.lanes[(size_t)section.laneCount++]);
         } else {
             readLane(t,section.lanes[0]);
+            section.laneCount=t.hasProperty("cc") || section.lanes[0].nodeCount>0 ? 1 : 0;
         }
     }
     if(!root.hasProperty("channel"))for(int i=0;i<juce::jlimit(1,8,s.count);++i)if(s.sections[(size_t)i].enabled){s.channel=s.sections[(size_t)i].channel;break;}

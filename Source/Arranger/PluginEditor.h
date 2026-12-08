@@ -81,7 +81,7 @@ private:
     PluginTabs tabs;
     PlaybackButton play;
     juce::Label name,ccHeader{"","CC Automation"};
-    juce::Label velocitySeparator;
+    juce::Label actionSeparator,velocitySeparator;
     std::array<SectionButton,8> sections;
     juce::TextButton remove{"Delete"};
     juce::TextButton add{"Add+"},duplicate{"Duplicate"},clear{"Clear"},learn{"Learn trigger"};
