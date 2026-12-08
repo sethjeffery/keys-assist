@@ -191,6 +191,9 @@ h2 { font-size: clamp(1.85rem, 3.6vw, 3.35rem); line-height: 1.04; letter-spacin
 footer { padding-block: 25px; color: var(--muted); font-size: .875rem; }
 .motion-paused .mark i, .motion-paused .halftone, .motion-paused .particle { animation-play-state: paused; }
 .motion-paused .playback button::before { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.motion-paused) { scroll-behavior: smooth; }
+}
 @media (width > 760px) {
   .hero { display: grid; align-items: center; min-height: calc(100vh - var(--navbar-height)); }
   .hero-copy { padding-block: clamp(32px, 8vh, 96px); }
