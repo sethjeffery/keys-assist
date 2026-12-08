@@ -51,21 +51,20 @@ h1 { font-size: clamp(3.7rem, 11vw, 9rem); line-height: .97; letter-spacing: -.0
 .hero { background: var(--bg); }
 .halftone {
   position: absolute; inset: 0;
-  --pattern: radial-gradient(closest-side, #707070 26%, white 91%) 0 / 23px 23px space;
-  /* Even full overlap leaves the map at 153/255, above the filter threshold in the dot gaps. */
-  --orb: rgb(0 0 0 / .11);
+  --pattern: radial-gradient(closest-side, #707070 50%, white 100%) 0 / 24px 24px space;
+  --orb: rgb(0 0 0 / .25);
   background:
     var(--pattern),
     radial-gradient(ellipse 43% 69% at var(--x1) var(--y1), var(--orb), transparent),
     radial-gradient(ellipse 41% 65% at var(--x2) var(--y2), var(--orb), transparent),
     radial-gradient(ellipse 42% 67% at var(--x3) var(--y3), var(--orb), transparent) #d9d9d9;
-  background-blend-mode: multiply, normal, normal, normal;
+  background-blend-mode: multiply, multiply, multiply, multiply;
   /* White dots expose the panel color; lighten blends the black field into the hero background. */
-  filter: contrast(24) invert(1);
+  filter: blur(6px) contrast(30) invert(1);
   mix-blend-mode: multiply;
-  animation: orbit-one 23s ease-in-out infinite alternate,
-             orbit-two 31s ease-in-out infinite alternate,
-             orbit-three 19s ease-in-out infinite alternate;
+  animation: orbit-one 11s ease-in-out infinite alternate,
+             orbit-two 9s ease-in-out infinite alternate,
+             orbit-three 5s ease-in-out infinite alternate;
 }
 @keyframes orbit-one {
   0% { --x1: 19%; --y1: 27%; }
