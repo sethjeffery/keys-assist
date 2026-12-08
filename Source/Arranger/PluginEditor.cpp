@@ -96,8 +96,7 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
         separator->setInterceptsMouseClicks(false,false);
         separator->setColour(juce::Label::backgroundColourId,line);
     }
-    for(int number=0;number<arranger::ccCount;++number)
-        ccNumber.addItem("CC "+juce::String(number),number+1);
+    styleControlLabel(ccNumber);
     styleControlLabel(listHeading);
     add.setTitle("Add arrangement");
     add.setTooltip("Add arrangement");
@@ -144,33 +143,15 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
     channel.onValueChange=[this]{setGlobal("channel",(float)channel.getValue());};
     ccNumber.setTitle("MIDI CC number");
     ccSelector.setTitle("Select CC automation lane");
-    ccSelector.setTextWhenNothingSelected("No CC");
     addCC.setTooltip("Add CC automation lane");
     removeCC.setTooltip("Remove selected CC automation lane");
     addCC.setTitle("Add CC automation lane");
     removeCC.setTitle("Remove selected CC automation lane");
-    ccNumber.onChange=[this]{
-        auto& section=data.sections[(size_t)selected];
-        if(section.laneCount==0 || ccNumber.getSelectedId()==0)return;
-        section.lanes[(size_t)lane].cc=ccNumber.getSelectedId()-1;
-        commit();refreshControllers();
-    };
     ccSelector.onChange=[this]{
         if(ccSelector.getSelectedId()==0)return;
         lane=ccSelector.getSelectedId()-1;node=-1;refreshControllers();curve.repaint();
     };
-    addCC.onClick=[this]{
-        auto& section=data.sections[(size_t)selected];
-        if(section.laneCount>=arranger::maxLanes)return;
-        const auto end=section.lanes.begin()+section.laneCount;
-        int number=11;
-        while(std::any_of(section.lanes.begin(),end,[number](const auto& item){return item.cc==number;}))
-            number=(number+1)%arranger::ccCount;
-        lane=section.laneCount++;
-        section.lanes[(size_t)lane]={};
-        section.lanes[(size_t)lane].cc=number;
-        node=-1;commit();refreshControllers();
-    };
+    addCC.onClick=[this]{showCCMenu();};
     removeCC.onClick=[this]{
         auto& section=data.sections[(size_t)selected];
         if(section.laneCount==0)return;
@@ -247,24 +228,41 @@ void ArrangerEditor::refreshVelocity(){
     const auto& section=data.sections[(size_t)selected];
     labels[2].setText(note>=0 && note<section.count ? noteName(section.notes[(size_t)note].pitch)+" VELOCITY" : "NEW NOTE VELOCITY",juce::dontSendNotification);
 }
+void ArrangerEditor::showCCMenu(){
+    const auto& section=data.sections[(size_t)selected];
+    if(section.laneCount>=arranger::maxLanes)return;
+    std::array<bool,arranger::ccCount> used{};
+    for(int i=0;i<section.laneCount;++i)used[(size_t)section.lanes[(size_t)i].cc]=true;
+    juce::PopupMenu menu;
+    for(int number=0;number<arranger::ccCount;++number)
+        menu.addItem(number+1,"CC "+juce::String(number),!used[(size_t)number]);
+
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&addCC).withMinimumNumColumns(4),
+        [editor=juce::Component::SafePointer<ArrangerEditor>(this),slot=selected,revision=displayedRevision](int result){
+            if(!editor || result==0 || editor->selected!=slot || editor->arrangerProcessor.revision()!=revision)return;
+            auto& current=editor->data.sections[(size_t)slot];
+            editor->lane=current.laneCount++;
+            auto& added=current.lanes[(size_t)editor->lane];
+            added={};
+            added.cc=result-1;
+            editor->node=-1;
+            editor->commit();editor->refreshControllers();
+        });
+}
 void ArrangerEditor::refreshControllers(){
     const auto& section=data.sections[(size_t)selected];
     lane=juce::jlimit(0,std::max(0,section.laneCount-1),lane);
     ccSelector.clear(juce::dontSendNotification);
-    std::array<bool,arranger::ccCount> used{};
     for(int i=0;i<section.laneCount;++i) {
         const int number=section.lanes[(size_t)i].cc;
         ccSelector.addItem("CC "+juce::String(number),i+1);
-        if(i!=lane)used[(size_t)number]=true;
     }
     ccSelector.setSelectedId(section.laneCount>0 ? lane+1 : 0,juce::dontSendNotification);
     ccSelector.setEnabled(section.laneCount>0);
-    for(int number=0;number<arranger::ccCount;++number)
-        ccNumber.setItemEnabled(number+1,!used[(size_t)number]);
     const bool hasCC=section.laneCount>0;
     for(auto* component:std::initializer_list<juce::Component*>{&ccHeader,&ccNumber,&ccView,&ccAxis,&divider,&ccSelector,&removeCC})
         component->setVisible(hasCC);
-    ccNumber.setSelectedId(section.laneCount>0 ? section.lanes[(size_t)lane].cc+1 : 0,juce::dontSendNotification);
+    if(hasCC)ccNumber.setText("CC "+juce::String(section.lanes[(size_t)lane].cc),juce::dontSendNotification);
     addCC.setButtonText(hasCC ? "+ Add CC" : "+ Add CC Automation");
     addCC.setEnabled(section.laneCount<arranger::maxLanes);
     removeCC.setEnabled(hasCC);

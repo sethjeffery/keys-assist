@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+#include <CoreFoundation/CoreFoundation.h>
 #include "PluginProcessor.h"
 #include <thread>
 #include <cstdio>
@@ -36,11 +37,19 @@ int main(){
     CHECK(curveView && divider && selector && addLane && removeLane);
     CHECK(processor->song().sections[0].laneCount==0 && !curveView->isVisible() && !divider->isVisible());
     CHECK(!selector->isVisible() && addLane->getButtonText()=="+ Add CC Automation" && addLane->getX()==divider->getX());
-    addLane->onClick();
+    auto addFirstLane=[&]{
+        addLane->onClick();
+        auto* menu=juce::Component::getCurrentlyModalComponent();
+        CHECK(menu && processor->song().sections[0].laneCount==0);
+        CHECK(menu->keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
+        CHECK(menu->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,.05,false);
+    };
+    addFirstLane();
     CHECK(curveView->isVisible() && divider->isVisible() && selector->isVisible() && addLane->getButtonText()=="+ Add CC");
     removeLane->onClick();
     CHECK(processor->song().sections[0].laneCount==0 && !curveView->isVisible() && !divider->isVisible());
-    addLane->onClick();
+    addFirstLane();
     auto mouse=[](juce::Component* target,float x,float y){auto time=juce::Time::getCurrentTime();return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,target,target,time,{x,y},time,1,false);};
     std::atomic<bool> done{false};std::atomic<int> blocks{0};
     std::thread audio([&]{juce::AudioBuffer<float> buffer(0,128);juce::MidiBuffer midi;midi.ensureSize(65536);while(!done.load()){midi.clear();processor->processBlock(buffer,midi);head.beat+=128*2.0/48000;++blocks;}head.playing=false;midi.clear();processor->processBlock(buffer,midi);});

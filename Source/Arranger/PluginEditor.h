@@ -22,6 +22,7 @@ private:
     void layoutName();
     void showSectionMenu();
     void refreshControllers();
+    void showCCMenu();
     void clearLearn();
     void setGlobal(const char* id,float value);
     void commit(); void refresh(); void refreshNames(); void refreshLearn(); void timerCallback() override;
@@ -82,7 +83,7 @@ private:
     GlobalPanel globalPanel;
     PluginTabs tabs;
     PlaybackButton play;
-    juce::Label listHeading{"","ARRANGEMENTS"},name,ccHeader{"","CC Automation"};
+    juce::Label listHeading{"","ARRANGEMENTS"},name,ccHeader{"","CC Automation"},ccNumber;
     juce::Label actionSeparator,velocitySeparator;
     std::array<SectionButton,8> sections;
     struct IconButton:juce::TextButton {
@@ -96,7 +97,7 @@ private:
                pencil{IconButton::Icon::pencil,"Rename arrangement"},
                learn{IconButton::Icon::midi,"MIDI Learn"};
     juce::TextButton addCC{"+"},removeCC{juce::String::fromUTF8("\xe2\x88\x92")};
-    juce::ComboBox length,grid,next,transition,mode,ccNumber,ccSelector;
+    juce::ComboBox length,grid,next,transition,mode,ccSelector;
     juce::Slider velocity,channel,offset,tempo,transpose;
     juce::ToggleButton notesPass{"Pass MIDI Notes"},ccPass{"Pass MIDI CC"},run{"Run"};
     std::array<juce::Label,11> labels;

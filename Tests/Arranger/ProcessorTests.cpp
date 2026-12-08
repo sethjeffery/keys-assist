@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+#include <CoreFoundation/CoreFoundation.h>
 #include "PluginProcessor.h"
 #include <cstdio>
 #include <cstdlib>
@@ -177,6 +178,12 @@ int main(){
     }
     CHECK(addLane && removeLane && selectLane);
     addLane->onClick();
+    auto* ccMenu=juce::Component::getCurrentlyModalComponent();
+    CHECK(ccMenu && restored.song().sections[0].laneCount==1);
+    CHECK(ccMenu->keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
+    CHECK(ccMenu->keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
+    CHECK(ccMenu->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode,.05,false);
     CHECK(selectLane->getSelectedId()==2 && restored.song().sections[0].laneCount==2);
     curve->mouseDown(mouse(curve,250,82));
     auto edited=restored.song();
@@ -184,7 +191,7 @@ int main(){
     restored.getStateInformation(state);
     ccEdit.p.setStateInformation(state.getData(),(int)state.getSize());
     auto roundTrip=ccEdit.p.song();
-    CHECK(roundTrip.sections[0].laneCount==2 && roundTrip.sections[0].lanes[1].cc==12);
+    CHECK(roundTrip.sections[0].laneCount==2 && roundTrip.sections[0].lanes[1].cc==1);
     CHECK(roundTrip.sections[0].lanes[1].nodes[0].value==64);
     selectLane->setSelectedId(1,juce::sendNotificationSync);
     CHECK(selectLane->getSelectedId()==1);
