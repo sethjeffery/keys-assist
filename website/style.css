@@ -51,7 +51,7 @@ h1 { font-size: clamp(3.7rem, 11vw, 9rem); line-height: .97; letter-spacing: -.0
 .hero { background: var(--bg); }
 .halftone {
   position: absolute; inset: 0;
-  --pattern: radial-gradient(closest-side, #909090, white) 0 / 23px 23px space;
+  --pattern: radial-gradient(closest-side, #707070 26%, white 91%) 0 / 23px 23px space;
   /* Even full overlap leaves the map at 153/255, above the filter threshold in the dot gaps. */
   --orb: rgb(0 0 0 / .11);
   background:
