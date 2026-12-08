@@ -59,6 +59,10 @@ PadPlayerEditor::PadPlayerEditor(PadPlayerProcessor& p):AudioProcessorEditor(p),
     playbackMode.addItemList({"Manual", "Transport"}, 1);
     playbackModeLabel.setText("Playback", juce::dontSendNotification);
     playbackModeLabel.setColour(juce::Label::textColourId, juce::Colour(0xffa8bdc6));
+    loop.setComponentID("loop");
+    loop.setTooltip("Repeat audio at the end of the file.");
+    addAndMakeVisible(loop);
+    loopAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.parameters, "loop", loop);
     addAndMakeVisible(midiTrigger);
     addAndMakeVisible(playbackMode);
     addAndMakeVisible(playbackModeLabel);
@@ -149,6 +153,7 @@ void PadPlayerEditor::resized() {
     playbackModeLabel.setBounds(options.removeFromLeft(94));
     playbackMode.setBounds(options.removeFromLeft(140).reduced(0, 4));
     options.removeFromLeft(24);
+    loop.setBounds(options.removeFromRight(72));
     midiTrigger.setBounds(options);
     const int sliderHeight = juce::jmin(36, r.getHeight() / 3);
     for (auto pair : {std::pair<juce::Label*, juce::Slider*>{&crossfadeLabel, &crossfade}, {&fadeLabel, &fade}, {&volumeLabel, &volume}}) {

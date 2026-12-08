@@ -36,9 +36,14 @@ int main(int argc, char** argv) {
         PadPlayerProcessor p;
         for (int attempt = 0; attempt < 3; ++attempt) {
             std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-            check(editor != nullptr && editor->getNumChildComponents() == 23, "editor controls missing");
+            check(editor != nullptr && editor->getNumChildComponents() == 24, "editor controls missing");
             editor->setSize(900, 400);
             editor->setSize(760, 310);
+            auto* loop = dynamic_cast<juce::ToggleButton*>(editor->findChildWithID("loop"));
+            check(loop && loop->getToggleState(), "Loop checkbox is missing or unchecked by default");
+            loop->setToggleState(false, juce::sendNotificationSync);
+            check(p.parameters.getParameter("loop")->getValue() == 0, "Loop checkbox did not disable looping");
+            loop->setToggleState(true, juce::sendNotificationSync);
             for (int i = 0; i < editor->getNumChildComponents(); ++i)
                 check(!editor->getChildComponent(i)->getBounds().isEmpty(), "editor control has no bounds");
             bool hasAssign = false;
@@ -135,6 +140,72 @@ int main(int argc, char** argv) {
             for (int i = 0; i < 64; ++i) check(timedAudio.getSample(0, i) == 0, "MIDI offset ignored");
             check(timedAudio.getSample(0, 127) > 0, "no audio at MIDI offset");
             timing.releaseResources();
+        }
+        {
+            auto loopFile = juce::File("/private/tmp").getNonexistentChildFile("pad-loop-test", ".wav");
+            Cleanup loopCleanup {loopFile};
+            std::unique_ptr<juce::OutputStream> loopOutput = loopFile.createOutputStream();
+            auto loopWriter = format.createWriterFor(loopOutput, juce::AudioFormatWriterOptions{}
+                .withSampleRate(24000).withNumChannels(1).withBitsPerSample(16));
+            check(loopWriter != nullptr, "loop fixture writer");
+            juce::AudioBuffer<float> pulse(1, 2400);
+            pulse.clear();
+            pulse.setSample(0, 0, 0.75f);
+            pulse.setSample(0, 2399, 0.25f);
+            check(loopWriter->writeFromAudioSampleBuffer(pulse, 0, 2400), "loop fixture write");
+            loopWriter.reset();
+
+            PadPlayerProcessor player;
+            player.loadFile(0, loopFile); waitForLoad(player, 0);
+            constexpr int period = 4410; // 2400 source frames at 24 kHz, rendered at 44.1 kHz.
+            constexpr int blockSize = 127;
+            player.prepareToPlay(44100, blockSize);
+            player.parameters.getParameter("fade")->setValueNotifyingHost(0);
+            player.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
+            player.setPlaying(true);
+            juce::AudioBuffer<float> block(2, blockSize);
+            for (int start = 0; start < 16 * period; start += blockSize) {
+                player.processBlock(block, midi);
+                for (int i = 0; i < blockSize && start + i < 16 * period; ++i) {
+                    if (start + i < 6 * period) continue; // Allow the existing fades to settle.
+                    const auto phase = (start + i) % period;
+                    const double source = phase * 24000.0 / 44100.0;
+                    const double expected = source < 1 ? 0.75 * (1 - source)
+                        : source >= 2399 ? 0.25 + 0.5 * (source - 2399)
+                        : source > 2398 ? 0.25 * (source - 2398) : 0.0;
+                    check(std::abs(block.getSample(0, i) - expected * 0.8 / std::sqrt(12.0)) < 0.0001,
+                          "resampled loop shifted or produced a gap at wrap");
+                }
+            }
+            check(player.getUnderrunCount() == 0, "cached short loop underrun");
+
+            player.parameters.getParameter("loop")->setValueNotifyingHost(0);
+            player.prepareToPlay(44100, period + 4);
+            block.setSize(2, period + 4);
+            player.processBlock(block, midi);
+            check(block.getSample(0, period - 1) > 0, "one-shot dropped the final source frame");
+            check(block.getMagnitude(period, 4) == 0 && !player.isPlaying(), "one-shot did not stop at EOF");
+            player.setPlaying(true);
+            player.processBlock(block, midi);
+            check(block.getSample(0, 0) > 0 && block.getMagnitude(period, 4) == 0,
+                  "replaying a finished one-shot did not start at the beginning");
+
+            juce::MemoryBlock oneShotState;
+            player.getStateInformation(oneShotState);
+            PadPlayerProcessor recalled;
+            recalled.setStateInformation(oneShotState.getData(), (int) oneShotState.getSize());
+            check(recalled.parameters.getParameter("loop")->getValue() == 0, "Loop setting was not restored");
+            auto legacy = juce::AudioProcessor::getXmlFromBinary(oneShotState.getData(), (int) oneShotState.getSize());
+            auto* params = legacy->getChildByName("PARAMETERS");
+            for (auto* param : params->getChildIterator())
+                if (param->getStringAttribute("id") == "loop") {
+                    params->removeChildElement(param, true);
+                    break;
+                }
+            juce::AudioProcessor::copyXmlToBinary(*legacy, oneShotState);
+            recalled.setStateInformation(oneShotState.getData(), (int) oneShotState.getSize());
+            check(recalled.parameters.getParameter("loop")->getValue() == 1, "legacy state did not default to Loop");
+            std::cout << "PASS: resampled loop boundaries, one-shot EOF and restart, and Loop recall\n";
         }
         float previous = audio.getSample(0, 127);
         for (int block = 0; block < 2500; ++block) {
@@ -303,7 +374,7 @@ int main(int argc, char** argv) {
         }
         {
             PadPlayerProcessor controlled;
-            check(controlled.getParameters().size() == 18, "host controls not exposed");
+            check(controlled.getParameters().size() == 19, "host controls not exposed");
             for (int k : {0, 4, 9}) { controlled.loadFile(k, file); waitForLoad(controlled, k); }
             controlled.prepareToPlay(48000, 128);
             controlled.parameters.getParameter("fade")->setValueNotifyingHost(0);

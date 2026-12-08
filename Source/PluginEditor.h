@@ -39,10 +39,11 @@ private:
     std::array<std::unique_ptr<PadButton>,12> keys;
     FileButton choose;
     PlaybackButton play;
+    juce::ToggleButton loop {"Loop"};
     juce::ToggleButton midiTrigger {"Trigger via MIDI note"};
     juce::ComboBox playbackMode;
     juce::Label playbackModeLabel;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> midiTriggerAttach;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> loopAttach, midiTriggerAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> playbackModeAttach;
     juce::Slider crossfade, fade, volume;
     juce::Label crossfadeLabel, fadeLabel, volumeLabel;

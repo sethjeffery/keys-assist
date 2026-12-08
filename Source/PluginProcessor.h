@@ -70,7 +70,9 @@ private:
     std::unique_ptr<Bank> bank;
     std::vector<std::unique_ptr<Bank>> retired;
     Bank* audioBank = nullptr;
-    std::array<double, 12> positions {};
+    // Phase in source frames scaled by the host sample rate.
+    std::array<double, 12> phases {};
+    bool wasPlaying = false;
     std::array<float, 12> gains {}, startGains {};
     std::array<float, 12> streamGains {};
     std::array<std::array<float, 2>, 12> lastFrames {};
