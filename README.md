@@ -6,14 +6,18 @@ Play backing tracks, generate evolving pads, and switch MIDI sequences live in M
 
 Open the installer and leave **Auto-Pad Generator Examples** checked to try Generative Pad. When Finder reveals the concert in **Music → MainStage**, double-click it to open it.
 
-## Use the plug-ins in your own concert
+## Plug-in guides
 
-- **Multitrack Playback** plays recordings once or loops them and crossfades between them. Add it under **AU Instruments → Keys Assist**, select a key, and choose **Assign audio**. Press Play to start from the beginning, or clear **Loop** to play the recording once. [Playback guide](docs/DEVELOPMENT.md#playing) · [Example recordings](https://github.com/sethjeffery/keys-assist/releases/download/v0.3.1/Soaking-Pads-Sea-of-Glass.zip)
-- **Generative Pad** sends notes and modulation to a software instrument. Add it under **MIDI FX → Audio Units → Keys Assist**, choose a preset, select **Manual**, and turn on **Run**. [Generative Pad guide](docs/PAD_PLAYER_V2.md)
-- **Arranger** plays MIDI sequences and lets you switch sections live. Add it from the same **MIDI FX** menu, draw notes in a section, and start MainStage’s transport. [Arranger guide](docs/ARRANGER.md)
+| Plug-in | What you can do | MainStage slot |
+| --- | --- | --- |
+| [Multitrack Playback](docs/multitrack-playback.md) | Play a backing track once, repeat a loop, or crossfade between recordings. | Instrument |
+| [Generative Pad](docs/generative-pad.md) | Create evolving pads, drones, and melodies with a software instrument. | MIDI FX |
+| [Arranger](docs/arranger.md) | Draw MIDI parts, automate controllers, and switch sections live. | MIDI FX |
+
+[Example recordings for Multitrack Playback](https://github.com/sethjeffery/keys-assist/releases/download/v0.3.1/Soaking-Pads-Sea-of-Glass.zip)
 
 If a plug-in is missing, select it in MainStage’s **Plug-In Manager** and choose **Reset & Rescan Selection**.
 
 ## Source
 
-The code is licensed under [AGPLv3](LICENSE). The [latest release](https://github.com/sethjeffery/keys-assist/releases/latest) includes the complete source with JUCE. [Build instructions](docs/DEVELOPMENT.md) · [Third-party notices](LICENSES)
+The code is licensed under [AGPLv3](LICENSE). The [latest release](https://github.com/sethjeffery/keys-assist/releases/latest) includes the complete source with JUCE. [Keys Assist Developer Guide](docs/keys-assist-developer-guide.md) · [Third-party notices](LICENSES)
