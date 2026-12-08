@@ -51,6 +51,8 @@ private:
     juce::ToggleButton tempoSync{"Sync"}, chordMovement{"Chord Movement"};
     bool syncDisplayed=false;
     std::array<juce::TextButton,12> rootKeys;
+    juce::TextButton copyRootMap;
+    juce::TooltipWindow tooltips{this};
     juce::Slider midiChannel, fadeIn;
     RangeDial jumpBias, velocity;
     juce::Label jumpBiasLabel, velocityLabel, fadeInLabel;

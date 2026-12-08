@@ -24,6 +24,15 @@ void PadPlayerV2Editor::FlatLook::drawLinearSlider(juce::Graphics& g,int x,int y
     g.fillEllipse(centre-3,position-3,6,6);
 }
 void PadPlayerV2Editor::FlatLook::drawButtonText(juce::Graphics& g,juce::TextButton& button,bool hover,bool down) {
+    if (button.getProperties().contains("copyRootMap")) {
+        const auto centre=button.getLocalBounds().toFloat().getCentre();
+        const float x=centre.x, y=centre.y;
+        g.setColour(button.findColour(juce::TextButton::textColourOffId));
+        g.drawRect(x-3,y-2,9.f,9.f,1.25f);
+        g.drawLine(x-6,y+3,x-6,y-6,1.25f);
+        g.drawLine(x-6,y-6,x+3,y-6,1.25f);
+        return;
+    }
     if (!button.getProperties().contains("octaveLabel")) {
         juce::LookAndFeel_V4::drawButtonText(g,button,hover,down);
         return;
@@ -200,6 +209,13 @@ PadPlayerV2Editor::PadPlayerV2Editor(PadPlayerV2Processor& p):AudioProcessorEdit
         key.onClick=[this,i] { padProcessor.requestRoot((int)i); timerCallback(); };
         playbackPanel.addAndMakeVisible(key);
     }
+    copyRootMap.getProperties().set("rootKey",true);
+    copyRootMap.getProperties().set("copyRootMap",true);
+    copyRootMap.setTitle("Copy to all");
+    copyRootMap.setTooltip("Copy to all");
+    copyRootMap.setColour(juce::TextButton::buttonColourId,juce::Colour(0xff34444d));
+    copyRootMap.onClick=[this] { padProcessor.copyRootMapToAll(); timerCallback(); };
+    playbackPanel.addAndMakeVisible(copyRootMap);
     presets.setTextWhenNothingSelected("Load preset");
     presets.setTitle("Load playback preset");
     for (int i=0;i<p.getNumPrograms();++i)
@@ -383,18 +399,20 @@ void PadPlayerV2Editor::resized() {
     GlobalPanel::field(tonicLabels[0],choices[1],right,top+248,150);
     GlobalPanel::field(tonicLabels[1],choices[2],right+170,top+248,150);
     toggles[4].setBounds(right,top+322,320,30);
-    constexpr int rootPadding=16, rootGap=6;
+    constexpr int rootPadding=16, rootGap=3, copyGap=9, copyWidth=36;
     rootLabel.setBorderSize({});
     rootLabel.setBounds(rootPadding,16,200,24);
     presets.setBounds(338,12,166,28);
     tempoSync.setBounds(680,12,75,28);
     chordMovement.setBounds(518,12,153,28);
     const int rootCount=(int)rootKeys.size();
-    const int rootWidth=playbackPanel.getWidth()-2*rootPadding+rootGap;
+    const int copyX=playbackPanel.getWidth()-rootPadding-copyWidth;
+    copyRootMap.setBounds(copyX,48,copyWidth,34);
+    const int rootWidth=copyX-copyGap-rootPadding+rootGap;
     for (int i=0;i<rootCount;++i) {
-        const int left=rootPadding+i*rootWidth/rootCount;
-        const int right=rootPadding+(i+1)*rootWidth/rootCount-rootGap;
-        rootKeys[(size_t)i].setBounds(left,48,right-left,34);
+        const int keyX=rootPadding+i*rootWidth/rootCount;
+        const int keyRight=rootPadding+(i+1)*rootWidth/rootCount-rootGap;
+        rootKeys[(size_t)i].setBounds(keyX,48,keyRight-keyX,34);
     }
     for (size_t i=0;i<playbackRanges.size();++i) {
         const int x=24+(int)i*150;

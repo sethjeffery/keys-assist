@@ -6,7 +6,7 @@
 namespace {
 // Ignore synchronous parameter callbacks caused by feedback or state restoration.
 thread_local const PadPlayerV2Processor* rootFeedback=nullptr;
-uint64_t pentatonicPitches(int root,int low,int high);
+uint64_t pentatonicPitches(int root,int low,int high,int scale=0);
 }
 PadPlayerV2Processor::PadPlayerV2Processor()
     : AudioProcessor(BusesProperties()),parameters(*this,nullptr,"PadPlayerV2",createParameters()) {
@@ -141,10 +141,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout PadPlayerV2Processor::create
 namespace {
 constexpr unsigned textureRegister=13, thickRegister=14, melodicRegister=15;
 constexpr int textureLow=60, textureHigh=71, thickLow=54, thickHigh=77, melodicLow=67, melodicHigh=83;
-uint64_t pentatonicPitches(int root,int low,int high) {
+uint64_t pentatonicPitches(int root,int low,int high,int scale) {
     uint64_t result=0;
     for (int note=low;note<=high;++note)
-        if (padv2::ScaleEngine::contains(note,root,0))
+        if (padv2::ScaleEngine::contains(note,root,scale))
             result|=uint64_t{1}<<(note-padv2::firstPitch);
     return result;
 }
@@ -154,12 +154,17 @@ constexpr Preset presets[]={
     {textureLow,textureHigh,2,4,5,12,1,4}, {thickLow,thickHigh,4,7,5,12,1,3},
     {melodicLow,melodicHigh,1,1,.2f,.5f,0,.1f}, {melodicLow,melodicHigh,1,2,.4f,1.2f,1,4}
 };
+constexpr int firstMinorPreset=(int)std::size(presets);
+const Preset& presetSettings(int program) {
+    return presets[program<firstMinorPreset ? program : program-firstMinorPreset+3];
+}
 uint64_t presetPitches(int program,int root) {
     if (program<3) {
         const auto tonic=uint64_t{1}<<(root+(program==1 ? 0 : 12));
         return program==2 ? tonic | (tonic<<7) : tonic;
     }
-    return pentatonicPitches(root,presets[program].low,presets[program].high);
+    const auto& preset=presetSettings(program);
+    return pentatonicPitches(root,preset.low,preset.high,program>=firstMinorPreset ? 1 : 0);
 }
 uint64_t legacyTranspose(uint64_t mask,int origin,int root) {
     mask &= PadPlayerV2Processor::pitchBits;
@@ -175,6 +180,22 @@ uint64_t PadPlayerV2Processor::selectedPitches() const {
 uint64_t PadPlayerV2Processor::lockedPitches() const {
     const auto& keyboard=keyboards[(size_t)selectedRoot()];
     return keyboard.locked.load() & keyboard.selected.load();
+}
+void PadPlayerV2Processor::copyRootMapToAll() {
+    const int source=selectedRoot();
+    const auto& keyboard=keyboards[(size_t)source];
+    const auto selected=keyboard.selected.load();
+    const auto locked=keyboard.locked.load() & selected;
+    for (int key=0;key<(int)keyboards.size();++key) {
+        if (key==source) continue;
+        const int semitones=key-source;
+        const auto transpose=[semitones](uint64_t mask) {
+            return semitones<0 ? mask>>(-semitones) : (mask<<semitones) & pitchBits;
+        };
+        auto& target=keyboards[(size_t)key];
+        target.locked.store(transpose(locked));
+        target.selected.store(transpose(selected));
+    }
 }
 void PadPlayerV2Processor::togglePitch(int note) {
     if (note<padv2::firstPitch || note>=padv2::endPitch) return;
@@ -193,9 +214,10 @@ const juce::String PadPlayerV2Processor::getProgramName(int index) {
     return index>=0 && index<getNumPrograms() ? juce::String(presetNames[index]) : juce::String{};
 }
 void PadPlayerV2Processor::setCurrentProgram(int index) {
-    if (index<0 || index>=(int)std::size(presets)) return;
+    static_assert(std::size(presetNames)==std::size(presets)*2-3);
+    if (index<0 || index>=getNumPrograms()) return;
     currentProgram.store(index);
-    const auto& preset=presets[index];
+    const auto& preset=presetSettings(index);
     for (size_t key=0;key<keyboards.size();++key) {
         const auto pitches=presetPitches(index,(int)key);
         keyboards[key].locked.store(index<3 ? pitches : 0);

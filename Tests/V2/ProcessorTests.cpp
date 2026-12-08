@@ -195,17 +195,38 @@ int main() {
     CHECK(presets.lockedPitches()==0);
     CHECK((int)presets.parameters.getRawParameterValue("densityMin")->load()==2);
     CHECK((int)presets.parameters.getRawParameterValue("densityMax")->load()==4);
-    for (int program:{3,4,5,6}) {
+    for (int program=3;program<presets.getNumPrograms();++program) {
         presets.setCurrentProgram(program);
+        const bool minor=program>=7;
+        const int major=minor ? program-4 : program;
         for (int root=0;root<12;++root) {
             set(presets,"root",(float)root);
             const auto selected=presets.selectedPitches();
             for (int note=padv2::firstPitch;note<padv2::endPitch;++note) {
-                const bool inWindow=program==3 ? note>=60 && note<=71 : program==4 ? note>=54 && note<=77 : note>=67 && note<=83;
-                const bool expected=inWindow && padv2::ScaleEngine::contains(note,root,0);
+                const bool inWindow=major==3 ? note>=60 && note<=71 : major==4 ? note>=54 && note<=77 : note>=67 && note<=83;
+                const bool expected=inWindow && padv2::ScaleEngine::contains(note,root,minor ? 1 : 0);
                 CHECK(((selected>>(note-padv2::firstPitch))&1u)==(uint64_t)expected);
             }
         }
+    }
+    CHECK(presets.getNumPrograms()==11);
+    PadPlayerV2Processor copied;
+    set(copied,"root",5);
+    for (int note=padv2::firstPitch;note<padv2::endPitch;++note)
+        if ((copied.selectedPitches()>>(note-padv2::firstPitch))&1u) copied.togglePitch(note);
+    for (int note:{36,60,95}) copied.togglePitch(note);
+    copied.toggleLock(36);
+    copied.toggleLock(60);
+    copied.copyRootMapToAll();
+    CHECK(copied.selectedRoot()==5);
+    for (int root=0;root<12;++root) {
+        set(copied,"root",(float)root);
+        const int shift=root-5;
+        const auto middle=uint64_t{1}<<(24+shift);
+        const auto low=shift>=0 ? uint64_t{1}<<shift : 0;
+        const auto high=shift<=0 ? uint64_t{1}<<(59+shift) : 0;
+        CHECK(copied.selectedPitches()==(low|middle|high));
+        CHECK(copied.lockedPitches()==(low|middle));
     }
     set(presets,"root",11);
     presets.togglePitch(95);

@@ -39,8 +39,9 @@ int main(int argc,char** argv) {
     CFArrayRef presets=nullptr;
     UInt32 size=sizeof(presets);
     check(AudioUnitGetProperty(unit,kAudioUnitProperty_FactoryPresets,kAudioUnitScope_Global,0,&presets,&size));
-    constexpr const char* names[]={"Drone","Drone Low","Drone 1+5","Texture","Texture Thick","Melody","Sprinkle"};
-    if (!presets || CFArrayGetCount(presets)!=7) return 5;
+    constexpr const char* names[]={"Drone","Drone Low","Drone 1+5","Texture","Texture Thick","Melody","Sprinkle",
+        "Texture (minor)","Texture Thick (minor)","Melody (minor)","Sprinkle (minor)"};
+    if (!presets || CFArrayGetCount(presets)!=sizeof(names)/sizeof(names[0])) return 5;
     for (CFIndex i=0;i<7;++i) {
         auto* preset=static_cast<const AUPreset*>(CFArrayGetValueAtIndex(presets,i));
         char name[64]{};
@@ -66,6 +67,6 @@ int main(int argc,char** argv) {
         check(AudioUnitRender(unit,&flags,&ts,0,512,(AudioBufferList*)&storage));
     }
     check(AudioUnitUninitialize(unit)); check(AudioComponentInstanceDispose(unit));
-    std::printf("AU probe: seven factory presets, Drone note-ons=%d note-offs=%d CC11=%d transport queries=%d\n",ons,offs,cc,transportCalls);
+    std::printf("AU probe: eleven factory presets, Drone note-ons=%d note-offs=%d CC11=%d transport queries=%d\n",ons,offs,cc,transportCalls);
     return ons==1 && ons==offs && cc>0 && transportCalls>0 ? 0:1;
 }

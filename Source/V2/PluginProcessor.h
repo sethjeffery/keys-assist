@@ -12,6 +12,7 @@ public:
     PadPlayerV2Processor();
     ~PadPlayerV2Processor() override;
     void requestRoot(int key);
+    void copyRootMapToAll();
     int selectedRoot() const { return activeRoot.load(); }
     void prepareToPlay(double,int) override;
     void releaseResources() override;
@@ -51,7 +52,8 @@ private:
     void parameterChanged(const juce::String&,float) override;
     void timerCallback() override { syncRootButtons(); }
     void syncRootButtons();
-    static constexpr const char* presetNames[]={"Drone","Drone Low","Drone 1+5","Texture","Texture Thick","Melody","Sprinkle"};
+    static constexpr const char* presetNames[]={"Drone","Drone Low","Drone 1+5","Texture","Texture Thick","Melody","Sprinkle",
+        "Texture (minor)","Texture Thick (minor)","Melody (minor)","Sprinkle (minor)"};
     std::atomic<int> currentProgram{3};
     struct RootKeyboard {
         std::atomic<uint64_t> selected{0}, locked{0};
