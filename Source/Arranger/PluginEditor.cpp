@@ -545,7 +545,7 @@ void ArrangerEditor::Roll::mouseDown(const juce::MouseEvent& e){
         return;
     }
     creating=false;owner.note=i;if(e.mods.isPopupMenu()){keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));return;}
-    if(i<0 && s.count<arranger::maxNotes){creating=true;owner.note=s.count++;s.notes[(size_t)owner.note]={juce::jlimit(0,127,127-e.y/row),owner.noteVelocity,owner.data.channel,(int64_t)(xTick((float)e.x)/owner.data.grid)*owner.data.grid,owner.data.grid};}
+    if(i<0 && s.count<arranger::maxNotes){creating=true;owner.note=s.count++;s.notes[(size_t)owner.note]={juce::jlimit(0,127,127-e.y/row),owner.noteVelocity,(int64_t)(xTick((float)e.x)/owner.data.grid)*owner.data.grid,owner.data.grid};}
     if(owner.note>=0){original=s.notes[(size_t)owner.note];resize=creating || (i>=0 && e.x>tickX(original.start+original.duration)-8);dragX=e.x;dragY=e.y;if(creating)owner.commit();owner.noteVelocity=original.velocity;owner.velocity.setValue(original.velocity,juce::dontSendNotification);}
     owner.refreshVelocity();repaint();
 }

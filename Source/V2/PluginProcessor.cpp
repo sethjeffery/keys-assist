@@ -139,7 +139,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout PadPlayerV2Processor::create
     return layout;
 }
 namespace {
-constexpr unsigned textureRegister=13, thickRegister=14, melodicRegister=15;
 constexpr int textureLow=60, textureHigh=71, thickLow=54, thickHigh=77, melodicLow=67, melodicHigh=83;
 uint64_t pentatonicPitches(int root,int low,int high,int scale) {
     uint64_t result=0;
@@ -165,12 +164,6 @@ uint64_t presetPitches(int program,int root) {
     }
     const auto& preset=presetSettings(program);
     return pentatonicPitches(root,preset.low,preset.high,program>=firstMinorPreset ? 1 : 0);
-}
-uint64_t legacyTranspose(uint64_t mask,int origin,int root) {
-    mask &= PadPlayerV2Processor::pitchBits;
-    if (origin<0 || origin==root) return mask;
-    const int shift=(root-origin+padv2::pitchCount)%padv2::pitchCount;
-    return ((mask<<shift)|(mask>>(padv2::pitchCount-shift))) & PadPlayerV2Processor::pitchBits;
 }
 
 }
@@ -404,144 +397,39 @@ void PadPlayerV2Processor::getStateInformation(juce::MemoryBlock& dest) {
     }
     if (auto xml=state.createXml()) copyXmlToBinary(*xml,dest);
 }
-void PadPlayerV2Processor::setStateInformation(const void* data,int size) {
-    if (auto xml=getXmlFromBinary(data,size)) if (xml->hasTagName("PadPlayerV2")) {
-        auto state=juce::ValueTree::fromXml(*xml);
-        for (auto child:state) if (child["id"].toString()==ids[run]) child.setProperty("value",0.f,nullptr);
-        const int version=(int)state.getProperty("version",0);
-        auto readMask=[&](const juce::Identifier& id) -> uint64_t {
-            const auto value=state.getProperty(id).toString();
-            return (uint64_t)(version>=7 ? value.getHexValue64() : value.getLargeIntValue());
-        };
-        auto selected=readMask("pitches");
-        auto drones=readMask("locked");
-        constexpr auto oldPitchBits=(uint64_t{1}<<48)-1;
-        currentProgram.store(juce::jlimit(0,getNumPrograms()-1,(int)state.getProperty("program",3)));
-        auto legacy=[&](const juce::String& id,int fallback) {
-            for (auto child:state) if (child["id"].toString()==id) return (int)child["value"];
-            return fallback;
-        };
-        auto addParameter=[&](const juce::String& id,int value) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id",id,nullptr);
-            param.setProperty("value",value,nullptr);
-            state.appendChild(param,nullptr);
-        };
-        if (version<5) {
-            const int tonic=juce::jlimit(0,11,legacy("root",2));
-            const int scaleType=juce::jlimit(0,1,legacy("scale",0));
-            const int style=legacy("style",1);
-            const int context=1+tonic+12*scaleType;
-            const int oldContext=context+24*style+72*legacy("mode",0);
-            uint64_t pitches=selected>>48==(uint64_t)oldContext ? selected & oldPitchBits : 0;
-            if (selected>>48!=(uint64_t)oldContext) {
-                if (style==0) pitches=uint64_t{1}<<tonic;
-                else for (int note=style==2 ? 67 : 48;note<=83;++note)
-                    if (padv2::ScaleEngine::contains(note,tonic,scaleType)) pitches|=uint64_t{1}<<(note-36);
-            }
-            selected=((uint64_t)context<<48)|pitches;
-            if (style==0) drones=pitches;
-            const double speed=1.65-.013*legacy("movement",25);
-            addParameter(ids[movementMin],juce::jlimit(1,60,juce::roundToInt((style==2 ? 15 : 5)*speed)));
-            addParameter(ids[movementMax],juce::jlimit(1,60,juce::roundToInt((style==2 ? 45 : 15)*speed)));
-            addParameter(ids[densityMin],style==0 ? 0 : 1);
-            addParameter(ids[densityMax],style==0 ? 0 : style==2 ? 1 : 1+juce::roundToInt(legacy("density",40)*.02));
-        }
-        if (version<6) {
-            const unsigned tonic=(unsigned)juce::jlimit(0,11,legacy("root",2));
-            const int scaleType=juce::jlimit(0,1,legacy("scale",0));
-            const auto oldContext=uint64_t{1}+tonic+12u*(unsigned)scaleType;
-            if (selected>>48!=oldContext) {
-                selected=0;
-                for (int note=48;note<=83;++note)
-                    if (padv2::ScaleEngine::contains(note,(int)tonic,scaleType)) selected|=uint64_t{1}<<(note-36);
-            }
-            selected=((uint64_t{1}+tonic)<<48)|(selected & oldPitchBits);
-            drones=((uint64_t{1}+tonic)<<48)|(drones & oldPitchBits);
-        }
-        if (version<7) {
-            auto extend=[](uint64_t mask) {
-                return ((mask>>48)<<padv2::pitchCount)|(mask & oldPitchBits);
-            };
-            selected=extend(selected);
-            drones=extend(drones);
-        }
-        const int restoredRoot=juce::jlimit(0,11,legacy(ids[root],2));
-        if (version>=12) {
-            for (size_t key=0;key<keyboards.size();++key) {
-                const juce::String suffix((int)key);
-                const auto pitches=readMask("pitches"+suffix) & pitchBits;
-                keyboards[key].selected.store(pitches);
-                keyboards[key].locked.store(readMask("locked"+suffix) & pitches);
-            }
-        } else {
-            const auto origin=(unsigned)(selected>>padv2::pitchCount);
-            const int lockedOrigin=(int)(drones>>padv2::pitchCount)-1;
-            const int program=currentProgram.load();
-            for (size_t key=0;key<keyboards.size();++key) {
-                const int tonic=(int)key;
-                uint64_t pitches=origin==0 ? pentatonicPitches(tonic,48,83) : presetPitches(program,tonic);
-                uint64_t held=origin!=0 && program<3 ? pitches : 0;
-                if (origin==textureRegister) pitches=pentatonicPitches(tonic,textureLow,textureHigh);
-                else if (origin==thickRegister) pitches=pentatonicPitches(tonic,thickLow,thickHigh);
-                else if (origin==melodicRegister) pitches=pentatonicPitches(tonic,melodicLow,melodicHigh);
-                else if (origin>0 && (tonic==restoredRoot || tonic==(int)origin-1))
-                    pitches=legacyTranspose(selected,(int)origin-1,tonic);
-                if (tonic==restoredRoot || tonic==lockedOrigin)
-                    held=legacyTranspose(drones,lockedOrigin,tonic);
-                keyboards[key].selected.store(pitches);
-                keyboards[key].locked.store(held & pitches);
-            }
-        }
-        if (version<4) {
-            auto migrate=[&](int slot,int control,int value) { addParameter(lfoId(slot,control),value); };
-            if (version<3) {
-                migrate(0,0,legacy("cc11",1));
-                migrate(1,0,legacy("cc7",0));
-                migrate(1,1,7);
-            }
-            for (int slot=0;slot<4;++slot) {
-                const auto prefix="lfo"+juce::String(slot+1)+"_";
-                const int base=legacy(version<3 ? "base" : prefix+"base",80);
-                const int depth=legacy(version<3 ? "depth" : prefix+"depth",45);
-                const int swing=juce::roundToInt(depth*1.27);
-                migrate(slot,2,juce::jlimit(0,127,base-swing));
-                migrate(slot,3,juce::jlimit(0,127,base+swing));
-                const int wait=legacy(prefix+"variation",35), glide=legacy(prefix+"movement",25);
-                migrate(slot,4,wait); migrate(slot,5,wait);
-                migrate(slot,6,glide); migrate(slot,7,glide);
-                for (int i=state.getNumChildren()-1;i>=0;--i) {
-                    const auto child=state.getChild(i);
-                    const auto id=child["id"].toString();
-                    if (id==prefix+"base" || id==prefix+"depth" || id==prefix+"variation" || id==prefix+"movement")
-                        state.removeChild(child,nullptr);
-                }
-            }
-        }
-        if (!state.getChildWithProperty("id",ids[velocityMin]).isValid()) addParameter(ids[velocityMin],90);
-        if (!state.getChildWithProperty("id",ids[velocityMax]).isValid()) addParameter(ids[velocityMax],110);
-        bool hasChordMovement=false;
-        for (auto child:state) hasChordMovement|=child["id"].toString()==ids[chordMovement];
-        if (!hasChordMovement) addParameter(ids[chordMovement],1);
-        if (version<9) addParameter(ids[ccPassThrough],legacy(ids[passThrough],1));
-        if (version<10) {
-            addParameter(ids[tonicFromMidi],0);
-            addParameter(ids[tonicChannel],0);
-            addParameter(ids[tonicOctave],0);
-            addParameter(ids[consumeTonic],1);
-        }
-        for (size_t i=0;i<keyParameters.size();++i) {
-            auto child=state.getChildWithProperty("id",keyIds[i]);
-            const int value=(int)i==restoredRoot ? 1 : 0;
-            if (child.isValid()) child.setProperty("value",value,nullptr);
-            else addParameter(keyIds[i],value);
-        }
-        const juce::ScopedValueSetter<const PadPlayerV2Processor*> feedback(rootFeedback,this);
-        parameters.replaceState(state);
-        activeRoot.store(restoredRoot);
-        parameters.getParameter(ids[run])->setValue(0.f);
-        resetRequested.store(true);
+void PadPlayerV2Processor::setStateInformation(const void* data, int size) {
+    const auto xml = getXmlFromBinary(data, size);
+    if (!xml || !xml->hasTagName(parameters.state.getType().toString()) || xml->getIntAttribute("version") != 12)
+        return;
+
+    const auto saved = juce::ValueTree::fromXml(*xml);
+    // Restore only registered parameters. Some bundled patches carry unused preset metadata.
+    juce::ValueTree state(parameters.state.getType());
+    for (auto child : saved)
+        if (child.hasType("PARAM") && parameters.getParameter(child["id"].toString()) != nullptr)
+            state.appendChild(child.createCopy(), nullptr);
+
+    const auto rootValue = state.getChildWithProperty("id", ids[root]);
+    auto manualRun = state.getChildWithProperty("id", ids[run]);
+    if (!rootValue.isValid() || !manualRun.isValid())
+        return;
+    const int restoredRoot = juce::jlimit(0, 11, (int) rootValue["value"]);
+    manualRun.setProperty("value", 0, nullptr);
+    for (size_t key = 0; key < keyboards.size(); ++key) {
+        const juce::String suffix((int) key);
+        const auto pitches = (uint64_t) saved["pitches" + suffix].toString().getHexValue64() & pitchBits;
+        const auto locked = (uint64_t) saved["locked" + suffix].toString().getHexValue64();
+        keyboards[key].selected.store(pitches);
+        keyboards[key].locked.store(locked & pitches);
+        if (auto button = state.getChildWithProperty("id", keyIds[key]); button.isValid())
+            button.setProperty("value", (int) key == restoredRoot ? 1 : 0, nullptr);
     }
+
+    currentProgram.store(juce::jlimit(0, getNumPrograms() - 1, (int) saved.getProperty("program", 3)));
+    const juce::ScopedValueSetter<const PadPlayerV2Processor*> feedback(rootFeedback, this);
+    parameters.replaceState(state);
+    activeRoot.store(restoredRoot);
+    resetRequested.store(true);
 }
 juce::AudioProcessorEditor* PadPlayerV2Processor::createEditor() { return new PadPlayerV2Editor(*this); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new PadPlayerV2Processor(); }

@@ -216,16 +216,6 @@ int main(int argc, char** argv) {
             PadPlayerProcessor recalled;
             recalled.setStateInformation(oneShotState.getData(), (int) oneShotState.getSize());
             check(recalled.parameters.getParameter("loop")->getValue() == 0, "Loop setting was not restored");
-            auto legacy = juce::AudioProcessor::getXmlFromBinary(oneShotState.getData(), (int) oneShotState.getSize());
-            auto* params = legacy->getChildByName("PARAMETERS");
-            for (auto* param : params->getChildIterator())
-                if (param->getStringAttribute("id") == "loop") {
-                    params->removeChildElement(param, true);
-                    break;
-                }
-            juce::AudioProcessor::copyXmlToBinary(*legacy, oneShotState);
-            recalled.setStateInformation(oneShotState.getData(), (int) oneShotState.getSize());
-            check(recalled.parameters.getParameter("loop")->getValue() == 1, "legacy state did not default to Loop");
             std::cout << "PASS: resampled loop boundaries, one-shot EOF and restart, and Loop recall\n";
         }
         float previous = audio.getSample(0, 127);
@@ -479,23 +469,6 @@ int main(int argc, char** argv) {
                   "controller state recall started playback");
             check(recalled.getSelectedKey() == 9 && recalled.parameters.getParameter("pad_a")->getValue() == 1,
                   "selected key/controller status not restored");
-            auto legacyValues = controlled.parameters.copyState();
-            for (int i = legacyValues.getNumChildren() - 1; i >= 0; --i) {
-                const auto id = legacyValues.getChild(i).getProperty("id").toString();
-                if (id == "play" || id.startsWith("pad_")) legacyValues.removeChild(i, nullptr);
-            }
-            legacyValues.getChildWithProperty("id", "volume").setProperty("value", 0.42f, nullptr);
-            juce::XmlElement legacy("PadPlayer");
-            legacy.setAttribute("playing", true);
-            legacy.setAttribute("file0", file.getFullPathName());
-            legacy.addChildElement(legacyValues.createXml().release());
-            juce::MemoryBlock legacyState;
-            juce::AudioProcessor::copyXmlToBinary(legacy, legacyState);
-            recalled.setStateInformation(legacyState.getData(), (int) legacyState.getSize());
-            check(!recalled.isPlaying() && recalled.getSelectedKey() == 0
-                  && recalled.parameters.getParameter("pad_c")->getValue() == 1
-                  && std::abs(recalled.parameters.getRawParameterValue("volume")->load() - 0.42f) < 0.00001f,
-                  "legacy concert state not compatible");
             midi.addEvent(juce::MidiMessage::allSoundOff(1), 64);
             controlled.processBlock(audio, midi);
             check(!controlled.isPlaying(), "controller panic didn't stop immediately");

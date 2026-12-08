@@ -359,7 +359,6 @@ void PadPlayerProcessor::processBlock(juce::AudioBuffer<float>& output, juce::Mi
 juce::AudioProcessorEditor* PadPlayerProcessor::createEditor(){return new PadPlayerEditor(*this);}
 void PadPlayerProcessor::getStateInformation(juce::MemoryBlock& dest) {
     auto xml=std::make_unique<juce::XmlElement>("PadPlayer");
-    xml->setAttribute("playing",isPlaying());
     xml->setAttribute("selectedKey", selectedPad.load());
     const juce::ScopedLock lock(fileLock);
     for(int k=0;k<12;++k) xml->setAttribute("file"+juce::String(k),files[(size_t)k].getFullPathName());
@@ -369,24 +368,20 @@ void PadPlayerProcessor::getStateInformation(juce::MemoryBlock& dest) {
 void PadPlayerProcessor::setStateInformation(const void* data,int size) {
     auto xml=getXmlFromBinary(data,size);
     if(!xml||!xml->hasTagName("PadPlayer"))return;
-    for(int k=0;k<12;++k) loadFile(k, juce::File(xml->getStringAttribute("file"+juce::String(k))));
+    auto* parameterXml = xml->getChildByName("PARAMETERS");
+    if (parameterXml == nullptr) return;
+    auto state = juce::ValueTree::fromXml(*parameterXml);
+    auto play = state.getChildWithProperty("id", "play");
+    if (!play.isValid()) return;
+
+    play.setProperty("value", 0, nullptr); // Restoring a concert never starts manual playback.
     const int selected = juce::jlimit(0, 11, xml->getIntAttribute("selectedKey", 0));
-    if (auto* parameterXml = xml->getChildByName("PARAMETERS")) {
-        auto state = juce::ValueTree::fromXml(*parameterXml);
-        const auto setValue = [&state](const juce::String& id, float value) {
-            auto child = state.getChildWithProperty("id", id);
-            if (!child.isValid()) { child = juce::ValueTree("PARAM"); child.setProperty("id", id, nullptr); state.addChild(child, -1, nullptr); }
-            child.setProperty("value", value, nullptr);
-        };
-        if (!state.getChildWithProperty("id", "midiTrigger").isValid()) setValue("midiTrigger", 0);
-        if (!state.getChildWithProperty("id", "playbackMode").isValid()) setValue("playbackMode", 0);
-        if (!state.getChildWithProperty("id", "loop").isValid()) setValue("loop", 1);
-        setValue("play", 0); // A restored concert must never start sounding unexpectedly.
-        for (int k = 0; k < 12; ++k) setValue(getPadParameterID(k), k == selected ? 1.0f : 0.0f);
-        parameters.replaceState(state);
+    for (int k = 0; k < 12; ++k) {
+        if (auto key = state.getChildWithProperty("id", getPadParameterID(k)); key.isValid())
+            key.setProperty("value", k == selected ? 1 : 0, nullptr);
+        loadFile(k, juce::File(xml->getStringAttribute("file" + juce::String(k))));
     }
-    if (xml->getChildByName("PARAMETERS") == nullptr)
-        parameters.getParameter("loop")->setValueNotifyingHost(1);
+    parameters.replaceState(state);
     playback.store(Playback::stopped);
     selectedPad.store(selected);
     pendingKey.store(selected);

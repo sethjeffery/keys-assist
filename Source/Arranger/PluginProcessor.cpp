@@ -103,11 +103,10 @@ void ArrangerProcessor::update(const arranger::Song& incomingSong,bool syncContr
     for(auto& section:s.sections) {
         section.name.back()=0; section.bars=juce::jlimit(1,64,section.bars);
         section.trigger=juce::jlimit(-1,127,section.trigger); section.next=juce::jlimit(-1,s.count-1,section.next);
-        section.channel=juce::jlimit(1,16,section.channel);
         section.count=juce::jlimit(0,arranger::maxNotes,section.count);
         for(int i=0;i<section.count;++i) {
             auto& n=section.notes[(size_t)i]; n.pitch=juce::jlimit(0,127,n.pitch);
-            n.velocity=juce::jlimit(1,127,n.velocity); n.channel=juce::jlimit(1,16,n.channel);
+            n.velocity=juce::jlimit(1,127,n.velocity);
             n.start=juce::jlimit<int64_t>(0,64*32*960,n.start); n.duration=juce::jlimit<int64_t>(1,64*32*960,n.duration);
         }
         section.laneCount=juce::jlimit(0,arranger::maxLanes,section.laneCount);
@@ -318,10 +317,9 @@ void ArrangerProcessor::setStateInformation(const void* data,int size) {
         int slot=(int)t.getProperty("slot",-1); if(!t.hasType("Section") || slot<0 || slot>=8) continue;
         auto& section=s.sections[(size_t)slot]; section.enabled=(bool)t.getProperty("enabled",true);s.order[(size_t)slot]=(int)t.getProperty("order",slot); std::snprintf(section.name.data(),48,"%s",t.getProperty("name").toString().toRawUTF8());
         section.bars=(int)t.getProperty("bars",1); section.trigger=(int)t.getProperty("trigger",-1); section.next=(int)t.getProperty("next",-1);
-        section.channel=(int)t.getProperty("channel",1);
         for(auto v:t) {
             if(v.hasType("Note") && section.count<arranger::maxNotes) section.notes[(size_t)section.count++]={
-                (int)v.getProperty("pitch",60),(int)v.getProperty("velocity",100),(int)v.getProperty("channel",1),
+                (int)v.getProperty("pitch",60),(int)v.getProperty("velocity",100),
                 (juce::int64)v.getProperty("start",0),(juce::int64)v.getProperty("duration",240)};
         }
         auto readLane=[](const juce::ValueTree& tree,arranger::CCLane& lane) {
@@ -330,18 +328,10 @@ void ArrangerProcessor::setStateInformation(const void* data,int size) {
                 if(v.hasType("Node") && lane.nodeCount<arranger::maxNodes)
                     lane.nodes[(size_t)lane.nodeCount++]={(juce::int64)v.getProperty("tick",0),(int)v.getProperty("value",64)};
         };
-        auto automation=t.getChildWithName("Automation");
-        if(automation.isValid()) {
-            section.laneCount=0;
-            for(auto controller:automation)
-                if(controller.hasType("Controller") && section.laneCount<arranger::maxLanes)
-                    readLane(controller,section.lanes[(size_t)section.laneCount++]);
-        } else {
-            readLane(t,section.lanes[0]);
-            section.laneCount=t.hasProperty("cc") || section.lanes[0].nodeCount>0 ? 1 : 0;
-        }
+        for (auto controller : t.getChildWithName("Automation"))
+            if (controller.hasType("Controller") && section.laneCount < arranger::maxLanes)
+                readLane(controller, section.lanes[(size_t) section.laneCount++]);
     }
-    if(!root.hasProperty("channel"))for(int i=0;i<juce::jlimit(1,8,s.count);++i)if(s.sections[(size_t)i].enabled){s.channel=s.sections[(size_t)i].channel;break;}
     cancelMidiLearn();stopAudition();
     update(s); reset.store(true);
 }

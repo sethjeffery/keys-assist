@@ -7,8 +7,7 @@
 #include <cstdio>
 namespace arranger {
 constexpr int ppq=960, maxNotes=256, maxNodes=128, maxLanes=8, ccCount=120;
-// Per-note and per-section channel fields are retained only to read legacy state.
-struct Note { int pitch=60,velocity=100,channel=1; int64_t start=0,duration=240; };
+struct Note { int pitch=60,velocity=100; int64_t start=0,duration=240; };
 struct Node { int64_t tick=0; int value=64; };
 struct CCLane {
     int cc=11,nodeCount=0;
@@ -17,7 +16,7 @@ struct CCLane {
 struct Section {
     bool enabled=true;
     std::array<char,48> name{};
-    int bars=1,trigger=-1,next=-1,count=0,channel=1,laneCount=0;
+    int bars=1,trigger=-1,next=-1,count=0,laneCount=0;
     std::array<Note,maxNotes> notes{};
     std::array<CCLane,maxLanes> lanes{};
 };

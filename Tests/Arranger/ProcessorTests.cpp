@@ -11,7 +11,7 @@ struct Head:juce::AudioPlayHead {
 };
 struct Fixture {
     ArrangerProcessor p;Head h;juce::MidiBuffer midi;int sample=0;
-    Fixture(){p.setPlayHead(&h);p.prepareToPlay(48000,512);midi.ensureSize(65536);auto s=p.song();s.count=3;for(int i=0;i<3;++i){s.sections[(size_t)i].trigger=36+i;s.sections[(size_t)i].count=1;s.sections[(size_t)i].notes[0]={60+i,100,1,0,4800};}p.update(s);}
+    Fixture(){p.setPlayHead(&h);p.prepareToPlay(48000,512);midi.ensureSize(65536);auto s=p.song();s.count=3;for(int i=0;i<3;++i){s.sections[(size_t)i].trigger=36+i;s.sections[(size_t)i].count=1;s.sections[(size_t)i].notes[0]={60+i,100,0,4800};}p.update(s);}
     void block(int size=128){juce::AudioBuffer<float>a(0,size);p.processBlock(a,midi);h.beat+=size*h.tempo/(60*48000);sample+=size;}
 };
 static void testAudition(){
@@ -115,19 +115,11 @@ int main(){
     ccSong.sections[0].lanes[0].cc=74;
     ccEdit.p.update(ccSong);ccEdit.midi.clear();ccEdit.block(512);CHECK(countCC(74)==1 && countCC(1)==0);
     ccEdit.midi.clear();ccEdit.block(512);CHECK(countCC(74)==0);
-    const auto legacyCC=juce::parseXML("<Arranger version=\"1\"><Section slot=\"0\" cc=\"74\"><Node tick=\"240\" value=\"88\"/></Section></Arranger>");
-    CHECK(legacyCC);
-    juce::MemoryBlock legacyState;
-    juce::AudioProcessor::copyXmlToBinary(*legacyCC,legacyState);
-    ccEdit.p.setStateInformation(legacyState.getData(),(int)legacyState.getSize());
-    const auto legacySong=ccEdit.p.song();
-    CHECK(legacySong.sections[0].laneCount==1 && legacySong.sections[0].lanes[0].cc==74);
-    CHECK(legacySong.sections[0].lanes[0].nodeCount==1 && legacySong.sections[0].lanes[0].nodes[0].value==88);
     juce::MemoryBlock state;stop.p.getStateInformation(state);ArrangerProcessor restored;restored.setStateInformation(state.getData(),(int)state.getSize());auto r=restored.song();CHECK(r.count==3 && r.offsetMs==-250 && r.grid==160 && !r.run);CHECK(r.sections[1].lanes[0].nodes[1].value==127 && r.sections[1].notes[0].duration==4800);
     // Invalid state values are constrained before publication.
     r.count=100;r.sections[0].count=999;r.sections[0].notes[0].pitch=200;r.offsetMs=999;restored.update(r);r=restored.song();CHECK(r.count==8 && r.sections[0].count==256 && r.sections[0].notes[0].pitch==127 && r.offsetMs==300);
     // Notes crossing loop boundaries and repeated pitches never leave orphaned voices.
-    song={};song.sections[0].count=1;song.sections[0].notes[0]={60,100,1,3600,960};e={};e.running=true;int ons=0,offs=0;
+    song={};song.sections[0].count=1;song.sections[0].notes[0]={60,100,3600,960};e={};e.running=true;int ons=0,offs=0;
     auto count=[&](int,bool on,int,int,int){if(on)++ons;else ++offs;};
     for(int t=0;t<9000;++t)e.step(t/960.0,4,song,t,count);e.flush(9000,count);CHECK(ons==2 && offs==2);
     // Positive offset delays initial notes; negative offset begins at the advanced pattern phase.
@@ -166,12 +158,11 @@ int main(){
     Fixture learning;learning.h.play=false;auto learnSettings=learning.p.song();learnSettings.passNotes=false;learning.p.update(learnSettings);learning.p.learnSlot.store(2);learning.midi.addEvent(juce::MidiMessage::noteOn(16,75,(juce::uint8)100),3);learning.midi.addEvent(juce::MidiMessage::noteOff(16,75),4);learning.block();for(auto event:learning.midi)CHECK(event.getMessage().getChannel()!=16);CHECK(learning.p.playing.load()==0 && learning.p.learnSlot.load()==-1);learning.p.applyMidiLearn();CHECK(learning.p.song().sections[2].trigger==75);learning.p.getStateInformation(state);ArrangerProcessor learned;learned.setStateInformation(state.getData(),(int)state.getSize());CHECK(learned.song().sections[2].trigger==75);
     // Transpose affects generated notes only and releases the old pitch when changed while held.
     Fixture transposed;auto ts=transposed.p.song();ts.transpose=12;transposed.p.update(ts);transposed.midi.addEvent(juce::MidiMessage::noteOn(2,55,(juce::uint8)100),10);transposed.block();bool generated=false,liveNote=false;for(auto event:transposed.midi){generated|=event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==72;liveNote|=event.getMessage().isNoteOn() && event.getMessage().getChannel()==2 && event.getMessage().getNoteNumber()==55;}CHECK(generated && liveNote);ts.transpose=-12;transposed.p.update(ts);transposed.midi.clear();transposed.block();bool oldOff=false,newOn=false;for(auto event:transposed.midi){oldOff|=event.getMessage().isNoteOff() && event.getMessage().getNoteNumber()==72;newOn|=event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==48;}CHECK(oldOff && newOn);transposed.p.getStateInformation(state);learned.setStateInformation(state.getData(),(int)state.getSize());CHECK(learned.song().transpose==-12);
-    // One global channel overrides legacy note and section channels for every generated event.
-    Fixture channels;auto cs=channels.p.song();cs.channel=6;cs.sections[0].channel=3;cs.sections[0].notes[0].channel=4;cs.sections[0].laneCount=1;cs.sections[0].lanes[0].nodeCount=1;cs.sections[0].lanes[0].nodes[0]={0,70};channels.p.update(cs);channels.block();bool noteOn=false,ccOn=false;for(auto event:channels.midi){CHECK(event.getMessage().getChannel()==6);noteOn|=event.getMessage().isNoteOn();ccOn|=event.getMessage().isController();}CHECK(noteOn && ccOn);
+    // Notes and controllers share the global channel.
+    Fixture channels;auto cs=channels.p.song();cs.channel=6;cs.sections[0].laneCount=1;cs.sections[0].lanes[0].nodeCount=1;cs.sections[0].lanes[0].nodes[0]={0,70};channels.p.update(cs);channels.block();bool noteOn=false,ccOn=false;for(auto event:channels.midi){CHECK(event.getMessage().getChannel()==6);noteOn|=event.getMessage().isNoteOn();ccOn|=event.getMessage().isController();}CHECK(noteOn && ccOn);
     cs.channel=9;channels.p.update(cs);channels.midi.clear();channels.block();bool releaseOld=false,startNew=false;for(auto event:channels.midi){releaseOld|=event.getMessage().isNoteOff() && event.getMessage().getChannel()==6;startNew|=event.getMessage().isNoteOn() && event.getMessage().getChannel()==9;}CHECK(releaseOld && startNew);channels.p.getStateInformation(state);learned.setStateInformation(state.getData(),(int)state.getSize());CHECK(learned.song().channel==9);
-    auto legacyXml=juce::AudioProcessor::getXmlFromBinary(state.getData(),(int)state.getSize());auto legacy=juce::ValueTree::fromXml(*legacyXml);legacy.removeProperty("channel",nullptr);legacy.getChild(0).setProperty("channel",7,nullptr);juce::AudioProcessor::copyXmlToBinary(*legacy.createXml(),state);learned.setStateInformation(state.getData(),(int)state.getSize());CHECK(learned.song().channel==7);
     // Editor lifecycle and visual snapshot.
-    auto previewSong=early.p.song();std::snprintf(previewSong.sections[1].name.data(),48,"Verse");std::snprintf(previewSong.sections[2].name.data(),48,"Chorus");previewSong.sections[0].count=3;previewSong.sections[0].notes[0]={60,1,1,0,480};previewSong.sections[0].notes[1]={60,127,1,960,720};previewSong.sections[0].notes[2]={67,64,1,1920,1440};previewSong.sections[0].laneCount=1;previewSong.sections[0].lanes[0].nodeCount=3;previewSong.sections[0].lanes[0].nodes[0]={0,24};previewSong.sections[0].lanes[0].nodes[1]={1920,110};previewSong.sections[0].lanes[0].nodes[2]={3600,48};restored.update(previewSong);
+    auto previewSong=early.p.song();std::snprintf(previewSong.sections[1].name.data(),48,"Verse");std::snprintf(previewSong.sections[2].name.data(),48,"Chorus");previewSong.sections[0].count=3;previewSong.sections[0].notes[0]={60,1,0,480};previewSong.sections[0].notes[1]={60,127,960,720};previewSong.sections[0].notes[2]={67,64,1920,1440};previewSong.sections[0].laneCount=1;previewSong.sections[0].lanes[0].nodeCount=3;previewSong.sections[0].lanes[0].nodes[0]={0,24};previewSong.sections[0].lanes[0].nodes[1]={1920,110};previewSong.sections[0].lanes[0].nodes[2]={3600,48};restored.update(previewSong);
     auto editor=std::unique_ptr<juce::AudioProcessorEditor>(restored.createEditor());CHECK(editor->getWidth()==980);
     juce::Component *piano=nullptr,*curve=nullptr;
     std::vector<juce::Component*> components;
@@ -324,6 +315,6 @@ int main(){
     auto globalImage=editor->createComponentSnapshot(editor->getLocalBounds());auto globalOutput=juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerGlobalUI.png").createOutputStream();CHECK(globalOutput && globalOutput->setPosition(0) && globalOutput->truncate().wasOk());CHECK(juce::PNGImageFormat().writeImageToStream(globalImage,*globalOutput));
     // Bypass releases generated notes and passes new trigger notes unchanged.
     Fixture bypass;bypass.block();bypass.midi.clear();bypass.midi.addEvent(juce::MidiMessage::noteOn(16,37,(juce::uint8)100),20);juce::AudioBuffer<float> bypassAudio(0,128);bypass.p.processBlockBypassed(bypassAudio,bypass.midi);bool forwardedTrigger=false;for(auto event:bypass.midi)forwardedTrigger|=event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==37;CHECK(forwardedTrigger && !bypass.p.running.load());
-    ArrangerProcessor probe;auto probeSong=probe.song();probeSong.count=2;probeSong.sections[0].count=1;probeSong.sections[0].notes[0]={60,100,1,0,480};probeSong.sections[0].laneCount=1;probeSong.sections[0].lanes[0].nodeCount=2;probeSong.sections[0].lanes[0].nodes[0]={0,20};probeSong.sections[0].lanes[0].nodes[1]={1920,100};probe.update(probeSong);juce::MemoryBlock probeState;probe.getStateInformation(probeState);CHECK(juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerProbeState.bin").replaceWithData(probeState.getData(),probeState.getSize()));
+    ArrangerProcessor probe;auto probeSong=probe.song();probeSong.count=2;probeSong.sections[0].count=1;probeSong.sections[0].notes[0]={60,100,0,480};probeSong.sections[0].laneCount=1;probeSong.sections[0].lanes[0].nodeCount=2;probeSong.sections[0].lanes[0].nodes[0]={0,20};probeSong.sections[0].lanes[0].nodes[1]={1920,100};probe.update(probeSong);juce::MemoryBlock probeState;probe.getStateInformation(probeState);CHECK(juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerProbeState.bin").replaceWithData(probeState.getData(),probeState.getSize()));
     std::puts("Arranger tests passed: global boundaries, 128/512 alignment, early jumps, queue replacement, stop, filtering, CC, state, validation, loops, offset, tempo, UI");
 }

@@ -86,4 +86,4 @@ Use this workflow for every public installer release.
 
 For extra Arranger diagnostics, configure with `-DARRANGER_SANITIZERS=ON`, rebuild `ArrangerTests` and `ArrangerEditingTests`, and run `ctest --test-dir build -R '^Arranger' --output-on-failure`. Disable the setting and rebuild before packaging.
 
-The plug-ins retain their AU identifiers. Test migrations with existing concerts before changing state or host parameters. In particular, older Generative Pad mappings for replaced style and modulator controls may need to be remapped. Arranger restores older single-CC state as one automation lane.
+Keep the Generative Pad AU identity and its version 12 state format in sync with the bundled MainStage concert.

@@ -19,7 +19,7 @@ fi
 
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/plugins" "$stage/scripts" "$stage/plugin-scripts" "$stage/packages" "$(dirname "$output")"
+mkdir -p "$stage/plugins" "$stage/scripts" "$stage/packages" "$(dirname "$output")"
 
 for plugin in 'PadPlayer:Multitrack Playback' 'PadPlayerV2:Generative Pad' 'Arranger:Arranger'; do
     target=${plugin%%:*}
@@ -44,8 +44,7 @@ for index in 0 1 2; do
     /usr/libexec/PlistBuddy -c "Set :$index:BundleOverwriteAction upgrade" "$stage/components.plist"
 done
 
-install -m 755 "$project_dir/packaging/retire-old-playback" "$stage/plugin-scripts/postinstall"
-pkgbuild --root "$stage/plugins" --scripts "$stage/plugin-scripts" --component-plist "$stage/components.plist" \
+pkgbuild --root "$stage/plugins" --component-plist "$stage/components.plist" \
     --install-location /Library/Audio/Plug-Ins/Components --ownership preserve \
     --identifier com.keysassist.pkg.audiounits --version "$version" "$stage/packages/AudioUnits.pkg"
 
