@@ -214,3 +214,5 @@ footer { padding-block: 25px; color: var(--muted); font-size: .875rem; }
   .knobs { font-size: .625rem; }
   .knobs span { font-size: .5625rem; }
 }
+
+.device.product-screenshot { display: block; width: 100%; height: auto; padding: 0; }
