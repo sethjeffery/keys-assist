@@ -21,7 +21,9 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/plugins" "$stage/scripts" "$stage/packages" "$(dirname "$output")"
 
-for plugin in 'MultitrackPlayback:Multitrack Playback' 'GenerativePad:Generative Pad' 'Arranger:Arranger'; do
+plugins=('MultitrackPlayback:Multitrack Playback' 'GenerativePad:Generative Pad'
+         'Arranger:Arranger' 'GenerativeModulation:Generative Modulation')
+for plugin in "${plugins[@]}"; do
     target=${plugin%%:*}
     name=${plugin#*:}
     bundle="$stage/plugins/$name.component"
@@ -39,7 +41,7 @@ done
 
 # Install to the home domain's Components folder even if a plug-in was moved.
 pkgbuild --analyze --root "$stage/plugins" "$stage/components.plist"
-for index in 0 1 2; do
+for index in "${!plugins[@]}"; do
     /usr/libexec/PlistBuddy -c "Add :$index:BundleIsRelocatable bool false" "$stage/components.plist"
     /usr/libexec/PlistBuddy -c "Set :$index:BundleOverwriteAction upgrade" "$stage/components.plist"
 done

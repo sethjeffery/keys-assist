@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include <JuceHeader.h>
-#include "GenerativeEngine.h"
+#include "../Shared/HostControls.h"
+#include "../Shared/ModulationParameters.h"
 class GenerativePadProcessor : public juce::AudioProcessor, private juce::Timer,
                              private juce::AudioProcessorValueTreeState::Listener {
 public:
@@ -34,8 +35,7 @@ public:
     void setStateInformation(const void*,int) override;
     juce::AudioProcessorValueTreeState parameters;
     std::atomic<bool> running{false},hostPositionAvailable{false};
-    std::array<std::atomic<int>,4> lfoValues{{-1,-1,-1,-1}};
-    static juce::String lfoId(int slot,int control);
+    keys_assist::ModulationParameters modulation{parameters};
     std::array<std::atomic<int>,generative::pitchCount> noteVelocities{};
     static constexpr uint64_t pitchBits=(uint64_t{1}<<generative::pitchCount)-1;
     uint64_t selectedPitches() const;
@@ -51,22 +51,20 @@ private:
     void parameterChanged(const juce::String&,float) override;
     void timerCallback() override { syncRootButtons(); }
     void syncRootButtons();
-    static constexpr const char* presetNames[]={"Drone","Drone Low","Drone 1+5","Texture","Texture Thick","Melody","Sprinkle",
+    static constexpr const char* presetNames[]={"Silent","Drone","Drone Low","Drone 1+5","Texture","Texture Thick","Melody","Sprinkle",
         "Texture (minor)","Texture Thick (minor)","Melody (minor)","Sprinkle (minor)"};
-    std::atomic<int> currentProgram{3};
+    std::atomic<int> currentProgram{4};
     struct RootKeyboard {
         std::atomic<uint64_t> selected{0}, locked{0};
     };
     std::array<RootKeyboard,12> keyboards{};
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
     std::array<std::atomic<float>*,parameterCount> values{};
-    std::array<std::array<std::atomic<float>*,8>,4> lfoParameters{};
     generative::GenerativeEngine engine;
     juce::MidiBuffer incoming;
     std::array<std::array<uint16_t,128>,16> consumedTonicNotes{};
     std::atomic<bool> resetRequested{false};
-    double sampleRateHz=44100;
-    std::optional<int64_t> expectedHostSample;
+    keys_assist::PlaybackClock playback;
     generative::Settings settings() const;
     void process(juce::AudioBuffer<float>&,juce::MidiBuffer&,bool bypassed);
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GenerativePadProcessor)

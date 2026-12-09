@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
-#include "../Shared/EditorComponents.h"
+#include "../Shared/ModulationPanel.h"
 #include "GenerativePadProcessor.h"
 class GenerativePadEditor : public juce::AudioProcessorEditor,private juce::Timer {
 public:
@@ -11,38 +11,20 @@ public:
 private:
     GenerativePadProcessor& padProcessor;
     struct FlatLook : PluginTabLook {
-        juce::Label* createSliderTextBox(juce::Slider&) override;
-        void drawLinearSlider(juce::Graphics&,int,int,int,int,float,float,float,juce::Slider::SliderStyle,juce::Slider&) override;
         void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
         void drawButtonBackground(juce::Graphics&,juce::Button&,const juce::Colour&,bool,bool) override;
     } look;
-    struct RangeDial : juce::Component {
-        RangeDial();
-        juce::Slider minimum, maximum;
-        juce::String unit;
-        bool expandLowValues=false, singleValue=false;
-        std::function<juce::String(double)> format;
-        void paint(juce::Graphics&) override;
-        void mouseDown(const juce::MouseEvent&) override;
-        void mouseDrag(const juce::MouseEvent&) override;
-    private:
-        juce::Slider* dragged=nullptr;
-        double valueAt(juce::Point<float>);
-    };
+    using RangeDial = keys_assist::RangeDial;
     struct LockButton : juce::Button {
         LockButton() : Button("Lock note") {}
         void paintButton(juce::Graphics&,bool,bool) override;
     };
     PlaybackButton play;
-    juce::Component playbackPanel,lfoPanel;
+    juce::Component playbackPanel;
+    keys_assist::ModulationPanel lfoPanel{padProcessor.parameters,padProcessor.modulation};
     GlobalPanel globalPanel;
+    keys_assist::FadeInControl fadeIn{globalPanel,padProcessor.parameters};
     PluginTabs tabs;
-    std::array<juce::ToggleButton,4> lfoEnabled;
-    std::array<juce::Slider,4> lfoReadout;
-    std::array<juce::Label,5> lfoLabels;
-    std::array<juce::Label,4> lfoCC;
-    std::array<std::unique_ptr<juce::ParameterAttachment>,4> ccAttachments;
-    std::array<std::array<RangeDial,3>,4> lfoRanges;
     std::array<juce::Label,6> labels;
     std::array<juce::ComboBox,3> choices;
     std::array<juce::Label,2> tonicLabels;
@@ -53,9 +35,9 @@ private:
     std::array<juce::TextButton,12> rootKeys;
     juce::TextButton copyRootMap;
     juce::TooltipWindow tooltips{this};
-    juce::Slider midiChannel, fadeIn;
+    juce::Slider midiChannel;
     RangeDial jumpBias, velocity;
-    juce::Label jumpBiasLabel, velocityLabel, fadeInLabel;
+    juce::Label jumpBiasLabel, velocityLabel;
     std::array<RangeDial,3> playbackRanges;
     std::array<juce::ToggleButton,5> toggles;
     struct Keyboard : juce::Component {

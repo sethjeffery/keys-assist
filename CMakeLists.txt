@@ -35,8 +35,19 @@ juce_add_plugin(GenerativePad
   PRODUCT_NAME "Generative Pad" AU_EXPORT_PREFIX Pad_Player_v2AU
   IS_SYNTH FALSE IS_MIDI_EFFECT TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT TRUE
   AU_MAIN_TYPE kAudioUnitType_MIDIProcessor COPY_PLUGIN_AFTER_BUILD FALSE)
-configure_keys_assist_plugin(GenerativePad
+set(modulation_editor Source/Shared/ModulationPanel.cpp)
+configure_keys_assist_plugin(GenerativePad ${modulation_editor}
   Source/GenerativePad/GenerativePadProcessor.cpp Source/GenerativePad/GenerativePadEditor.cpp)
+
+juce_add_plugin(GenerativeModulation
+  VERSION 1.0.0 COMPANY_NAME "Keys Assist" BUNDLE_ID "com.padplayer.generativemodulation"
+  PLUGIN_MANUFACTURER_CODE PdPl PLUGIN_CODE GnMd FORMATS AU
+  PRODUCT_NAME "Generative Modulation" AU_EXPORT_PREFIX GenerativeModulationAU
+  IS_SYNTH FALSE IS_MIDI_EFFECT TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT TRUE
+  AU_MAIN_TYPE kAudioUnitType_MIDIProcessor COPY_PLUGIN_AFTER_BUILD FALSE)
+configure_keys_assist_plugin(GenerativeModulation ${modulation_editor}
+  Source/GenerativeModulation/GenerativeModulationProcessor.cpp
+  Source/GenerativeModulation/GenerativeModulationEditor.cpp)
 
 juce_add_plugin(Arranger
   VERSION 1.0.1 COMPANY_NAME "Keys Assist" BUNDLE_ID "com.padplayer.arranger"
@@ -72,6 +83,7 @@ if(BUILD_TESTING)
     add_test(NAME ${test} COMMAND ${test})
   endfunction()
   add_plugin_test(GenerativePadProcessorTests GenerativePad Tests/GenerativePad/ProcessorTests.cpp)
+  add_plugin_test(GenerativeModulationTests GenerativeModulation Tests/GenerativeModulation/ProcessorTests.cpp)
   add_plugin_test(ArrangerTests Arranger Tests/Arranger/ProcessorTests.cpp)
   add_plugin_test(ArrangerEditingTests Arranger Tests/Arranger/EditingTests.cpp)
   set_tests_properties(ArrangerEditingTests PROPERTIES TIMEOUT 30)
@@ -86,8 +98,13 @@ if(BUILD_TESTING)
     endforeach()
   endif()
   if(APPLE)
+    add_executable(GenerativeModulationAUProbe Tests/GenerativePad/AUProbe.cpp)
+    target_compile_definitions(GenerativeModulationAUProbe PRIVATE MODULATION_ONLY=1)
     foreach(plugin GenerativePad Arranger)
       add_executable(${plugin}AUProbe Tests/${plugin}/AUProbe.cpp)
+    endforeach()
+    target_compile_definitions(GenerativePadAUProbe PRIVATE MODULATION_ONLY=0)
+    foreach(plugin GenerativePad GenerativeModulation Arranger)
       target_link_libraries(${plugin}AUProbe PRIVATE
         "-framework AudioToolbox" "-framework CoreMIDI" "-framework CoreFoundation")
     endforeach()

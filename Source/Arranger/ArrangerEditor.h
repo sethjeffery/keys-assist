@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
-#include "../Shared/EditorComponents.h"
+#include "../Shared/MidiControls.h"
 #include "ArrangerProcessor.h"
 class ArrangerEditor : public juce::AudioProcessorEditor,private juce::Timer {
 public:
@@ -97,8 +97,10 @@ private:
     bool movingViewport=false;
     juce::Component performancePanel;
     GlobalPanel globalPanel;
+    keys_assist::FadeInControl fadeIn{globalPanel,arrangerProcessor.parameters};
     PluginTabs tabs;
     PlaybackButton play;
+    juce::Label currentSection;
     juce::Label listHeading{"","ARRANGEMENTS"},name;
     juce::Label actionSeparator,velocitySeparator;
     std::array<SectionButton,8> sections;

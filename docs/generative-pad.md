@@ -38,7 +38,7 @@ Choose **Host Transport** in **Global** to follow MainStage’s transport. Use *
 2. Set the **Value** range, how long to **Wait** between changes, and how long to **Glide** to a new value.
 3. Choose an instrument patch that responds to that controller, or map the controller inside the receiving instrument. Check it by ear with the strip soloed.
 
-For a gradual entrance, set **Global → Fade In**. It sends a CC11 expression ramp, so the receiving sound must respond to CC11. Set the value to **0 s** to turn off the ramp. If multiple enabled modulators use the same CC, the first slot takes precedence.
+For a gradual entrance, set **Global → Fade In**. It sends a CC11 expression ramp, so the receiving sound must respond to CC11. The ramp starts from zero whenever playback starts. Set the value to **Off** to disable it. If multiple enabled modulators use the same CC, the first slot takes precedence.
 
 ## Change roots live
 

@@ -1,6 +1,6 @@
 # Keys Assist Developer Guide
 
-Build, test, install, and publish the three Keys Assist Audio Units. For MainStage setup and workflows, see the [plug-in guides](../README.md#plug-in-guides).
+Build, test, install, and publish the four Keys Assist Audio Units. For MainStage setup and workflows, see the [plug-in guides](../README.md#plug-in-guides).
 
 [Build and test](#build-and-test) · [Install and validate](#install-and-validate) · [Publishing](#publishing-keys-assist) · [Implementation notes](#implementation-notes)
 
@@ -14,8 +14,8 @@ cd keys-assist
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-cmake --build build --target MultitrackPlayback_AU GenerativePad_AU Arranger_AU \
-  MultitrackPlaybackTests GenerativePadEngineTests GenerativePadProcessorTests ArrangerTests ArrangerEditingTests -j 8
+cmake --build build --target MultitrackPlayback_AU GenerativePad_AU Arranger_AU GenerativeModulation_AU \
+  MultitrackPlaybackTests GenerativePadEngineTests GenerativePadProcessorTests GenerativeModulationTests ArrangerTests ArrangerEditingTests -j 8
 ctest --test-dir build --output-on-failure
 ```
 
@@ -29,20 +29,21 @@ Quit MainStage before replacing a bundle. Find each component in `build/<target>
 | --- | --- | --- |
 | Multitrack Playback | `MultitrackPlayback_AU` | `auval -v aumu Pd12 Cstm` |
 | Generative Pad | `GenerativePad_AU` | `auval -v aumi PdV2 PdPl` |
+| Generative Modulation | `GenerativeModulation_AU` | `auval -v aumi GnMd PdPl` |
 | Arranger | `Arranger_AU` | `auval -v aumi Arng PdPl` |
 
-For native MIDI FX integration checks, build the `GenerativePadAUProbe` and `ArrangerAUProbe` targets. Pass each probe its corresponding built component. Also pass `build/ArrangerProbeState.bin` to the Arranger probe. CTest’s `ArrangerTests` writes that fixture. These probes exercise the AU wrapper’s MIDI output and transport callbacks. Test routing, patch changes, hardware mappings, and concert reopen separately in MainStage.
+For native MIDI FX integration checks, build the `GenerativePadAUProbe`, `GenerativeModulationAUProbe`, and `ArrangerAUProbe` targets. Pass each probe its corresponding built component. Also pass `build/ArrangerProbeState.bin` to the Arranger probe. CTest’s `ArrangerTests` writes that fixture. These probes exercise the AU wrapper’s MIDI output and transport callbacks. Test routing, patch changes, hardware mappings, and concert reopen separately in MainStage.
 
 ## Keys Assist installer
 
-Set `version` to the suite version you are packaging, then build all three universal Audio Units with the SDK from the selected Xcode:
+Set `version` to the suite version you are packaging, then build all four universal Audio Units with the SDK from the selected Xcode:
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
 cmake -S . -B build/universal -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_SYSROOT="$SDKROOT" \
   '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
-cmake --build build/universal --target MultitrackPlayback_AU GenerativePad_AU Arranger_AU -j 8
+cmake --build build/universal --target MultitrackPlayback_AU GenerativePad_AU Arranger_AU GenerativeModulation_AU -j 8
 packaging/build-installer.sh build/universal "$version" "dist/Keys-Assist-$version-unsigned.pkg"
 ```
 
@@ -70,7 +71,7 @@ Before publishing, test the stapled package from a clean account with the checkb
 Use this workflow for every public installer release.
 
 1. Check `gh release list --repo sethjeffery/keys-assist`, remote tags, and any installer versions already distributed. Set `version` to the requested version or the next unused patch version. Build from a committed revision of `main` with its pinned JUCE submodule. Use an isolated checkout or archived source when the working tree has unrelated edits.
-2. Follow [Keys Assist installer](#keys-assist-installer) to build all three universal Audio Units, run all CTest suites, and sign, notarize, staple, and verify the package. Use the existing `keys-assist` notarization keychain profile. If it needs setup, run `xcrun notarytool store-credentials keys-assist`. Record the installer and MainStage checks performed.
+2. Follow [Keys Assist installer](#keys-assist-installer) to build all four universal Audio Units, run all CTest suites, and sign, notarize, staple, and verify the package. Use the existing `keys-assist` notarization keychain profile. If it needs setup, run `xcrun notarytool store-credentials keys-assist`. Record the installer and MainStage checks performed.
 3. Archive complete corresponding source from that same revision, including the pinned JUCE tree, examples, build instructions, licences, and notices. Name the assets `Keys-Assist-$version.pkg`, `Keys-Assist-$version-source.zip`, and `Keys-Assist-$version-SHA256SUMS.txt`. Generate SHA-256 checksums after stapling.
 4. Tag the built commit `v$version`, push it and the source to GitHub, and use `gh release create` with `--verify-tag --draft` to upload all three assets and release notes. Download the draft assets and check them against the local files. Publish with `gh release edit "v$version" --draft=false --latest` and verify the release and installer are public.
 5. Update the download button in `website/index.html` and the version label and download link in `README.md` to `https://github.com/sethjeffery/keys-assist/releases/download/v$version/Keys-Assist-$version.pkg`. Update any stale release information in the README. Commit these updates and push `main` to deploy the production website through Vercel. GitHub Releases hosts the installer.
@@ -82,6 +83,7 @@ Use this workflow for every public installer release.
 | --- | --- | --- |
 | Multitrack Playback | `Source/MultitrackPlayback/MultitrackPlaybackProcessor.cpp` manages selection, fades, and rendering. `Source/MultitrackPlayback/TrackStream.cpp` preloads up to 131,072 source frames and reads ahead on a worker. A late page holds that voice’s position and ramps it briefly to silence until data arrives. Loop phase uses the source and host sample rates, with interpolation across the wrap. | `MultitrackPlaybackTests` covers resampling, loop and one-shot boundaries, fades, streaming stalls, and state. Pass an absolute recording path to the test executable to exercise a real file across 12 voices. |
 | Generative Pad | `Source/GenerativePad/GenerativeEngine.h` owns scheduling, note ownership, and controller interpolation. The processor merges generated and incoming MIDI in event order. Held voice identity is limited by MIDI 1.0 pitch and channel. The engine is bounded, while JUCE buffer growth is possible with unusually dense traffic. Lifecycle events without a MIDI output callback rely on the host to release downstream voices when an instance is removed. | `GenerativePadEngineTests`, `GenerativePadProcessorTests`, and `GenerativePadAUProbe` cover scheduling, scales, pass-through, state, and native MIDI output. |
+| Generative Modulation | Uses the Generative Pad modulation engine and editor controls. It generates MIDI CC and forwards performance notes. | `GenerativeModulationTests` and `GenerativeModulationAUProbe` cover state, MIDI routing, fade-in, and native MIDI output. |
 | Arranger | `Source/Arranger/Engine.h` schedules notes, sections, and CC on a 960 PPQ grid. `Source/Arranger/SongState.cpp` validates edits and handles saved state. The processor publishes edits through three fixed snapshots. Section transitions use the host meter and global bar or beat boundaries. Each section can store up to 256 notes and eight automation lanes of 128 nodes. | `ArrangerTests`, `ArrangerEditingTests`, and `ArrangerAUProbe` cover scheduling, state, concurrent edits, editor controls, and native MIDI output. |
 
 For extra Arranger diagnostics, configure with `-DARRANGER_SANITIZERS=ON`, rebuild `ArrangerTests` and `ArrangerEditingTests`, and run `ctest --test-dir build -R '^Arranger' --output-on-failure`. Disable the setting and rebuild before packaging.

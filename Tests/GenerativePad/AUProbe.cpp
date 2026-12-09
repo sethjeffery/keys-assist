@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 static double hostSample=0;
 static bool hostPlaying=true;
 static int ons=0, offs=0, cc=0, transportCalls=0;
@@ -31,26 +32,55 @@ int main(int argc,char** argv) {
     auto url=CFURLCreateFromFileSystemRepresentation(nullptr,(const UInt8*)argv[1],(CFIndex)std::strlen(argv[1]),true);
     auto bundle=CFBundleCreate(nullptr,url); CFRelease(url);
     if (!bundle || !CFBundleLoadExecutable(bundle)) return 3;
-    auto factory=(AudioComponentFactoryFunction)CFBundleGetFunctionPointerForName(bundle,CFSTR("Pad_Player_v2AUFactory"));
-    if (!factory) { std::puts("Missing factory"); return 4; }
+#if MODULATION_ONLY
+    const auto factoryName=CFSTR("GenerativeModulationAUFactory");
+    const auto pluginName=CFSTR("Keys Assist: Generative Modulation");
+    AudioComponentDescription desc{'aumi','GnMd','PdPl',0,0};
+#else
+    const auto factoryName=CFSTR("Pad_Player_v2AUFactory");
+    const auto pluginName=CFSTR("Keys Assist: Generative Pad");
     AudioComponentDescription desc{'aumi','PdV2','PdPl',0,0};
-    auto component=AudioComponentRegister(&desc,CFSTR("Keys Assist: Generative Pad"),0x20000,factory);
+#endif
+    auto factory=(AudioComponentFactoryFunction)CFBundleGetFunctionPointerForName(bundle,factoryName);
+    if (!factory) { std::puts("Missing factory"); return 4; }
+    auto component=AudioComponentRegister(&desc,pluginName,0x20000,factory);
     AudioUnit unit{}; check(AudioComponentInstanceNew(component,&unit));
+    #if !MODULATION_ONLY
     CFArrayRef presets=nullptr;
     UInt32 size=sizeof(presets);
     check(AudioUnitGetProperty(unit,kAudioUnitProperty_FactoryPresets,kAudioUnitScope_Global,0,&presets,&size));
-    constexpr const char* names[]={"Drone","Drone Low","Drone 1+5","Texture","Texture Thick","Melody","Sprinkle",
+    constexpr const char* names[]={"Silent","Drone","Drone Low","Drone 1+5","Texture","Texture Thick","Melody","Sprinkle",
         "Texture (minor)","Texture Thick (minor)","Melody (minor)","Sprinkle (minor)"};
     if (!presets || CFArrayGetCount(presets)!=sizeof(names)/sizeof(names[0])) return 5;
-    for (CFIndex i=0;i<7;++i) {
+    for (CFIndex i=0;i<CFArrayGetCount(presets);++i) {
         auto* preset=static_cast<const AUPreset*>(CFArrayGetValueAtIndex(presets,i));
         char name[64]{};
         if (preset->presetNumber!=i || !CFStringGetCString(preset->presetName,name,sizeof(name),kCFStringEncodingUTF8)
             || std::strcmp(name,names[i])!=0) return 6;
     }
-    const auto drone=*static_cast<const AUPreset*>(CFArrayGetValueAtIndex(presets,0));
+    const auto drone=*static_cast<const AUPreset*>(CFArrayGetValueAtIndex(presets,1));
     check(AudioUnitSetProperty(unit,kAudioUnitProperty_PresentPreset,kAudioUnitScope_Global,0,&drone,sizeof(drone)));
     CFRelease(presets);
+    #endif
+    UInt32 parameterBytes=0;
+    check(AudioUnitGetPropertyInfo(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,&parameterBytes,nullptr));
+    std::vector<AudioUnitParameterID> parameters(parameterBytes/sizeof(AudioUnitParameterID));
+    check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,parameters.data(),&parameterBytes));
+    int configured=0;
+    for (auto id:parameters) {
+        AudioUnitParameterInfo info{}; UInt32 infoSize=sizeof(info);
+        check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterInfo,kAudioUnitScope_Global,id,&info,&infoSize));
+        if (info.cfNameString && CFEqual(info.cfNameString,CFSTR("Modulator 2 Enabled"))) {
+            check(AudioUnitSetParameter(unit,id,kAudioUnitScope_Global,0,1,0));
+            ++configured;
+        }
+        if (info.cfNameString && CFEqual(info.cfNameString,CFSTR("Fade In"))) {
+            check(AudioUnitSetParameter(unit,id,kAudioUnitScope_Global,0,.4f/60.f,0));
+            ++configured;
+        }
+        if (info.flags&kAudioUnitParameterFlag_CFNameRelease) CFRelease(info.cfNameString);
+    }
+    if (configured!=2) return 7;
     AUMIDIOutputCallbackStruct cb{output,nullptr};
     check(AudioUnitSetProperty(unit,kAudioUnitProperty_MIDIOutputCallback,kAudioUnitScope_Global,0,&cb,sizeof(cb)));
     HostCallbackInfo host{}; host.transportStateProc=transport;
@@ -67,6 +97,6 @@ int main(int argc,char** argv) {
         check(AudioUnitRender(unit,&flags,&ts,0,512,(AudioBufferList*)&storage));
     }
     check(AudioUnitUninitialize(unit)); check(AudioComponentInstanceDispose(unit));
-    std::printf("AU probe: eleven factory presets, Drone note-ons=%d note-offs=%d CC11=%d transport queries=%d\n",ons,offs,cc,transportCalls);
-    return ons==1 && ons==offs && cc>0 && transportCalls>0 ? 0:1;
+    std::printf("AU probe: generated note-ons=%d note-offs=%d CC11=%d transport queries=%d\n",ons,offs,cc,transportCalls);
+    return ons==(MODULATION_ONLY ? 0 : 1) && ons==offs && cc>1 && transportCalls>0 ? 0:1;
 }

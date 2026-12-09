@@ -26,6 +26,12 @@ int main() {
     GenerativePadProcessor p; p.prepareToPlay(1000,128);
     juce::AudioBuffer<float> audio(0,128); juce::MidiBuffer midi; midi.ensureSize(65536);
     p.processBlock(audio,midi); CHECK(midi.isEmpty()); CHECK(!p.running.load());
+    const int defaultCCs[]={1,11,2,3};
+    for (int i=0;i<4;++i) {
+        using Slots=keys_assist::ModulationParameters;
+        CHECK(p.parameters.getRawParameterValue(Slots::id(i,0))->load()==0);
+        CHECK(p.parameters.getRawParameterValue(Slots::id(i,1))->load()==defaultCCs[i]);
+    }
     set(p,"mode",1); set(p,"run",1); p.processBlock(audio,midi); CHECK(p.running.load());
     CHECK(p.parameters.getRawParameterValue("velocityMin")->load()==90);
     CHECK(p.parameters.getRawParameterValue("velocityMax")->load()==110);
@@ -64,6 +70,12 @@ int main() {
     CHECK(restored.parameters.getRawParameterValue("run")->load()==0);
     midi.clear(); restored.processBlock(audio,midi); CHECK(!restored.running.load());
     auto unsupported = juce::AudioProcessor::getXmlFromBinary(state.getData(), (int) state.getSize());
+    unsupported->setAttribute("version", 12);
+    unsupported->setAttribute("program", 3);
+    juce::AudioProcessor::copyXmlToBinary(*unsupported, state);
+    restored.setStateInformation(state.getData(), (int) state.getSize());
+    CHECK(restored.getProgramName(restored.getCurrentProgram())=="Texture");
+    CHECK(restored.parameters.getRawParameterValue("lfo2_enabled")->load()==1);
     unsupported->setAttribute("version", 11);
     juce::AudioProcessor::copyXmlToBinary(*unsupported, state);
     set(restored, "root", 5);
@@ -102,7 +114,6 @@ int main() {
         fading.setPlayHead(&transport);
         fading.prepareToPlay(1000,128);
         set(fading,"fadeIn",.4f);
-        set(fading,GenerativePadProcessor::lfoId(0,0).toRawUTF8(),0);
         auto expression=[&] {
             midi.clear();
             fading.processBlock(audio,midi);
@@ -117,7 +128,7 @@ int main() {
         CHECK(beforeStop>0 && beforeStop<127);
         transport.playing=false;
         if (renderWhileStopped) {
-            CHECK(expression()==-1 && !fading.running.load());
+            CHECK(expression()==127 && !fading.running.load());
             CHECK(expression()==-1);
         }
         fading.releaseResources();
@@ -125,14 +136,14 @@ int main() {
         transport.playing=true;
         transport.sample=128;
         const int afterResume=expression();
-        CHECK(afterResume>beforeStop && afterResume<127 && fading.running.load());
+        CHECK(afterResume==beforeStop && fading.running.load());
         bool restoredExpression=false, heardNote=false;
         for (const auto event:midi) {
             auto message=event.getMessage();
             if (message.isControllerOfType(11)) {
-                CHECK(message.getControllerValue()>=beforeStop && message.getControllerValue()<127);
+                CHECK(message.getControllerValue()>=0 && message.getControllerValue()<=beforeStop);
                 if (!restoredExpression) {
-                    CHECK(event.samplePosition==0 && message.getControllerValue()==beforeStop);
+                    CHECK(event.samplePosition==0 && message.getControllerValue()==0);
                     restoredExpression=true;
                 }
             }
@@ -170,30 +181,42 @@ int main() {
     midi.clear(); restored.processBlock(audio,midi);
     for (auto event:midi) CHECK(!event.getMessage().isNoteOn());
     GenerativePadProcessor presets;
-    presets.setCurrentProgram(2);
+    CHECK(presets.getProgramName(0)=="Silent");
+    presets.setCurrentProgram(0);
+    presets.prepareToPlay(1000,128);
+    set(presets,"mode",1);
+    set(presets,"run",1);
+    midi.clear(); presets.processBlock(audio,midi);
+    CHECK(midi.isEmpty());
+    for (int root=0;root<12;++root) {
+        set(presets,"root",(float)root);
+        CHECK(presets.selectedPitches()==0 && presets.lockedPitches()==0);
+    }
+    set(presets,"root",2);
+    presets.setCurrentProgram(3);
     CHECK(presets.selectedPitches()==((uint64_t{1}<<14)|(uint64_t{1}<<21)));
     CHECK(presets.lockedPitches()==presets.selectedPitches());
     set(presets,"root",4);
     CHECK(presets.lockedPitches()==((uint64_t{1}<<16)|(uint64_t{1}<<23)));
-    presets.setCurrentProgram(3);
+    presets.setCurrentProgram(4);
     CHECK(presets.lockedPitches()==0);
     CHECK((int)presets.parameters.getRawParameterValue("densityMin")->load()==2);
     CHECK((int)presets.parameters.getRawParameterValue("densityMax")->load()==4);
-    for (int program=3;program<presets.getNumPrograms();++program) {
+    for (int program=4;program<presets.getNumPrograms();++program) {
         presets.setCurrentProgram(program);
-        const bool minor=program>=7;
+        const bool minor=program>=8;
         const int major=minor ? program-4 : program;
         for (int root=0;root<12;++root) {
             set(presets,"root",(float)root);
             const auto selected=presets.selectedPitches();
             for (int note=generative::firstPitch;note<generative::endPitch;++note) {
-                const bool inWindow=major==3 ? note>=60 && note<=71 : major==4 ? note>=54 && note<=77 : note>=67 && note<=83;
+                const bool inWindow=major==4 ? note>=60 && note<=71 : major==5 ? note>=54 && note<=77 : note>=67 && note<=83;
                 const bool expected=inWindow && generative::ScaleEngine::contains(note,root,minor ? 1 : 0);
                 CHECK(((selected>>(note-generative::firstPitch))&1u)==(uint64_t)expected);
             }
         }
     }
-    CHECK(presets.getNumPrograms()==11);
+    CHECK(presets.getNumPrograms()==12);
     GenerativePadProcessor copied;
     set(copied,"root",5);
     for (int note=generative::firstPitch;note<generative::endPitch;++note)
@@ -220,7 +243,7 @@ int main() {
     upper.setStateInformation(state.getData(),(int)state.getSize());
     CHECK(upper.selectedPitches()==presets.selectedPitches());
     CHECK(upper.lockedPitches()==(uint64_t{1}<<59));
-    presets.setCurrentProgram(3);
+    presets.setCurrentProgram(4);
     set(presets,"root",2);
     const auto dDefault=presets.selectedPitches();
     presets.togglePitch(95);
@@ -241,14 +264,14 @@ int main() {
     CHECK(upper.selectedPitches()==editedD && upper.lockedPitches()==(uint64_t{1}<<59));
     set(upper,"root",7);
     CHECK(upper.selectedPitches()==0 && upper.lockedPitches()==0);
-    upper.setCurrentProgram(3);
+    upper.setCurrentProgram(4);
     CHECK(upper.selectedPitches()==gDefault);
     set(upper,"root",2);
     CHECK(upper.selectedPitches()==dDefault && upper.lockedPitches()==0);
     // MainStage-style On/Off button input latches the new tonic on the next block.
     GenerativePadProcessor mapped;
     mapped.prepareToPlay(1000,128);
-    mapped.setCurrentProgram(0);
+    mapped.setCurrentProgram(1);
     set(mapped,"mode",1);
     set(mapped,"run",1);
     midi.clear(); mapped.processBlock(audio,midi);
@@ -275,7 +298,7 @@ int main() {
     CHECK(mappingRestored.parameters.getParameter("key_g")->getValue()<.5f);
     GenerativePadProcessor tonic;
     tonic.prepareToPlay(1000,128);
-    tonic.setCurrentProgram(0);
+    tonic.setCurrentProgram(1);
     set(tonic,"mode",1);
     set(tonic,"run",1);
     set(tonic,"tonicFromMidi",1);

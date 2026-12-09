@@ -43,8 +43,8 @@ int main(int argc,char** argv) {
     check(AudioUnitGetPropertyInfo(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,&parameterBytes,&writable));
     std::vector<AudioUnitParameterID> parameters(parameterBytes/sizeof(AudioUnitParameterID));
     check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,parameters.data(),&parameterBytes));
-    if(parameters.size()!=25)return 7;
-    AudioUnitParameterID selectSecond=0,activeSecond=0,activeFirst=0;int selects=0,actives=0;
+    if(parameters.size()!=27)return 7;
+    AudioUnitParameterID selectSecond=0,activeSecond=0,activeFirst=0,currentSection=0;int selects=0,actives=0;
     for(auto id:parameters){
         AudioUnitParameterInfo info{};UInt32 infoSize=sizeof(info);
         check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterInfo,kAudioUnitScope_Global,id,&info,&infoSize));
@@ -54,6 +54,10 @@ int main(int argc,char** argv) {
         if(std::strcmp(name,"Section 2 Select")==0)selectSecond=id;
         if(std::strcmp(name,"Section 2 Active")==0)activeSecond=id;
         if(std::strcmp(name,"Section 1 Active")==0)activeFirst=id;
+        if(std::strcmp(name,"Current Section")==0) {
+            if((info.flags&kAudioUnitParameterFlag_IsWritable) || !(info.flags&kAudioUnitParameterFlag_IsReadable))return 13;
+            currentSection=id;
+        }
         if(info.flags&kAudioUnitParameterFlag_CFNameRelease)CFRelease(info.cfNameString);
     }
     if(selects!=8 || actives!=8)return 10;
@@ -96,6 +100,13 @@ int main(int argc,char** argv) {
     check(AudioUnitGetParameter(unit,activeSecond,kAudioUnitScope_Global,0,&active));
     check(AudioUnitGetParameter(unit,activeFirst,kAudioUnitScope_Global,0,&previous));
     if(active!=1 || previous!=0)return 12;
+    AudioUnitParameterValue current=0;
+    check(AudioUnitGetParameter(unit,currentSection,kAudioUnitScope_Global,0,&current));
+    AudioUnitParameterStringFromValue sectionText{currentSection,&current,nullptr};
+    UInt32 textSize=sizeof(sectionText);
+    check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterStringFromValue,kAudioUnitScope_Global,0,&sectionText,&textSize));
+    if(!sectionText.outString || !CFEqual(sectionText.outString,CFSTR("Bridge")))return 14;
+    CFRelease(sectionText.outString);
     std::printf("AU mapping: %zu parameters, %d selection controls, %d read-only active indicators; host selection/feedback passed\n",parameters.size(),selects,actives);
     check(AudioUnitUninitialize(unit)); check(AudioComponentInstanceDispose(unit));
     std::printf("Arranger AU probe: generated note-ons=%d note-offs=%d CC11=%d transport queries=%d stopped MIDI input=%d/%d\n",ons,offs,cc,transportCalls,inputOns,inputOffs);

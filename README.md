@@ -20,4 +20,6 @@ If a plug-in is missing, select it in MainStage’s **Plug-In Manager** and choo
 
 ## Source
 
+Generative Modulation is also available in source builds. Add it as a MIDI FX to generate up to four MIDI CC curves for an instrument. Enable the slots you need and choose their CC, value, wait, and glide ranges. Its Global tab controls playback mode, tempo sync, fade-in, output channel, and CC pass-through.
+
 The code is licensed under [AGPLv3](LICENSE). The [latest release](https://github.com/sethjeffery/keys-assist/releases/latest) includes the complete source with JUCE. [Keys Assist Developer Guide](docs/keys-assist-developer-guide.md) · [Third-party notices](LICENSES)

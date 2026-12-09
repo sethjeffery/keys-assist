@@ -109,6 +109,9 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
     look.setColour(juce::TextButton::buttonColourId,buttonSurface);look.setColour(juce::TextButton::textColourOffId,ink);
     look.setColour(juce::ToggleButton::tickColourId,accent);
     look.setColour(juce::Slider::thumbColourId,accent);look.setColour(juce::Slider::textBoxOutlineColourId,line);
+    currentSection.setTitle("Current Section");
+    currentSection.setJustificationType(juce::Justification::centredRight);
+    addAndMakeVisible(currentSection);
     addAndMakeVisible(play);addAndMakeVisible(tabs);
     tabs.addTab("Arrangements",tabContentColour,&performancePanel,false);tabs.addTab("Global",tabContentColour,&globalPanel,false);
     setWantsKeyboardFocus(true);
@@ -274,13 +277,9 @@ void ArrangerEditor::refreshVelocity(){
 void ArrangerEditor::showCCMenu(){
     const auto& section=data.sections[(size_t)selected];
     if(section.laneCount>=arranger::maxLanes)return;
-    std::array<bool,arranger::ccCount> used{};
+    keys_assist::UsedControllers used{};
     for(int i=0;i<section.laneCount;++i)used[(size_t)section.lanes[(size_t)i].cc]=true;
-    juce::PopupMenu menu;
-    for(int number=0;number<arranger::ccCount;++number)
-        menu.addItem(number+1,"CC "+juce::String(number),!used[(size_t)number]);
-
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&addCC).withMinimumNumColumns(4),
+    keys_assist::controllerMenu(used).showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&addCC).withMinimumNumColumns(4),
         [editor=juce::Component::SafePointer<ArrangerEditor>(this),slot=selected,revision=displayedRevision](int result){
             if(!editor || result==0 || editor->selected!=slot || editor->arrangerProcessor.revision()!=revision)return;
             auto& current=editor->data.sections[(size_t)slot];
@@ -298,7 +297,7 @@ void ArrangerEditor::refreshControllers(){
     ccSelector.clear(juce::dontSendNotification);
     for(int i=0;i<section.laneCount;++i) {
         const int number=section.lanes[(size_t)i].cc;
-        ccSelector.addItem("CC "+juce::String(number),i+1);
+        ccSelector.addItem(keys_assist::controllerLabel(number),i+1);
     }
     ccSelector.setSelectedId(section.laneCount>0 ? lane+1 : 0,juce::dontSendNotification);
     ccSelector.setEnabled(section.laneCount>0);
@@ -331,6 +330,7 @@ void ArrangerEditor::paint(juce::Graphics& g){g.fillAll(pluginBackground);drawPl
 void ArrangerEditor::resized(){
     const juce::ScopedValueSetter<bool> resizing(movingViewport,true);
     play.layout(getWidth());tabs.setBounds(12,72,getWidth()-24,getHeight()-84);
+    currentSection.setBounds(play.getX()-328,19,310,36);
     const int widthChange=getWidth()-980;
     const int controlReduction=std::max(0,-widthChange)/3;
     listHeading.setBounds(sectionLeft,62,sectionWidth-34,26);add.setBounds(sectionLeft+sectionWidth-26,62,26,26);
@@ -354,7 +354,7 @@ void ArrangerEditor::resized(){
     viewport.setBounds(pianoLeft,noteY,rightEdge-pianoLeft,noteHeight);
     const int splitY=noteY+noteHeight+6,headerY=splitY+(hasCC ? 12 : 6),ccY=headerY+32;
     divider.setBounds(editorLeft,splitY,rightEdge-editorLeft,12);
-    ccSelector.setBounds(editorLeft,headerY,120,26);
+    ccSelector.setBounds(editorLeft,headerY,252,26);
     addCC.setBounds(hasCC ? rightEdge-128 : editorLeft,headerY,hasCC ? 94 : 152,26);
     removeCC.setBounds(rightEdge-28,headerY,28,26);
     roll.setSize((int)(data.sections[(size_t)selected].bars*barWidth*zoom),128*row);
@@ -380,12 +380,16 @@ void ArrangerEditor::resized(){
     notesPass.setBounds(right,top+124,320,30);
     ccPass.setBounds(right,top+158,320,30);
     GlobalPanel::stepper(labels[10],transpose,right,top+212);
+    fadeIn.layout(left,transitionY+152);
 }
 void ArrangerEditor::timerCallback(){
     arrangerProcessor.applyMidiLearn();
     if(arrangerProcessor.revision()!=displayedRevision){arrangerProcessor.copySong(data,&displayedRevision);selected=std::min(selected,data.count-1);if(!data.sections[(size_t)selected].enabled){selected=0;while(!data.sections[(size_t)selected].enabled)++selected;}note=node=-1;lane=0;refresh();}
     const bool playing=arrangerProcessor.running.load();
     const int active=arrangerProcessor.playing.load(),queued=arrangerProcessor.queued.load();
+    const auto sectionName=playing && active>=0 && active<data.count && data.sections[(size_t)active].enabled
+        ? juce::String(data.sections[(size_t)active].name.data()) : juce::String("Stopped");
+    currentSection.setText(sectionName,juce::dontSendNotification);
     if(playing && follow.getToggleState() && active>=0 && active<data.count && data.sections[(size_t)active].enabled) {
         const juce::ScopedValueSetter<bool> tracking(movingViewport,true);
         if(active!=selected)editSection(active);

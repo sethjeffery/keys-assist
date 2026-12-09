@@ -42,21 +42,19 @@ int main() {
             engine.process(0,start+201,fade,false,sink);
         }
         events.clear();
-        engine.process(100,0,fade,true,sink,true);
+        engine.process(100,0,fade,true,sink);
         events.clear();
-        engine.process(500,0,fade,false,sink,true);
-        CHECK(!engine.isRunning() && engine.activeCount()==0 && engine.time()==100);
-        CHECK(events.size()==1 && std::get<1>(events.front())==0x80);
-        events.clear();
-        engine.process(500,0,fade,false,sink,true);
-        CHECK(events.empty());
-        engine.process(101,0,fade,true,sink,true);
+        engine.process(500,0,fade,false,sink);
+        CHECK(!engine.isRunning() && engine.activeCount()==0);
         const int full=modulated ? 80 : 127;
-        CHECK(std::none_of(events.begin(),events.end(),[](const Timed& event) {
-            return std::get<1>(event)==0xb0 && std::get<3>(event)==0;
-        }));
-        CHECK((events.front()==Timed{0,0xb0,11,(int)std::lround(full*.375)}));
-        CHECK((events.back()==Timed{100,0xb0,11,full}));
+        CHECK(events.size()==2 && std::get<1>(events.front())==0x80);
+        CHECK((events.back()==Timed{0,0xb0,11,full}));
+        events.clear();
+        engine.process(500,0,fade,false,sink);
+        CHECK(events.empty());
+        engine.process(201,0,fade,true,sink);
+        CHECK((events.front()==Timed{0,0xb0,11,0}));
+        CHECK((events.back()==Timed{200,0xb0,11,full}));
     }
     constexpr int intervals[2][5]={{0,2,4,7,9},{0,3,5,7,10}};
     for (int scale=0;scale<2;++scale) for (int root=0;root<12;++root) {

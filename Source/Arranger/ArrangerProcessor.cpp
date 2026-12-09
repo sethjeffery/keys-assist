@@ -3,8 +3,30 @@
 #include "ArrangerEditor.h"
 #include "SongState.h"
 #include "../Shared/HostControls.h"
+#include "../Shared/ExpressionFade.h"
+#include "../Shared/MidiControls.h"
 namespace {
-const char* controlIds[]={"channel","transpose","offset","transition","clock","tempo","run","passNotes","passCC"};
+const char* controlIds[]={"channel","transpose","offset","transition","clock","tempo","run","passNotes","passCC","fadeIn"};
+class CurrentSectionParameter final : public juce::AudioProcessorParameterWithID {
+public:
+    explicit CurrentSectionParameter(ArrangerProcessor& p)
+        : AudioProcessorParameterWithID({"currentSection",2},"Current Section",
+              juce::AudioProcessorParameterWithIDAttributes{}.withCategory(otherMeter)), processor(p) {}
+
+    float getValue() const override { return (processor.currentSectionIndex()+1)/8.f; }
+    void setValue(float) override {}
+    float getDefaultValue() const override { return 0; }
+    bool isAutomatable() const override { return false; }
+    // AU caches strings for discrete parameters, whereas section names can change.
+    juce::String getText(float value,int maxLength) const override {
+        const auto name=processor.sectionName(juce::roundToInt(value*8)-1);
+        return maxLength>0 ? name.substring(0,maxLength) : name;
+    }
+    float getValueForText(const juce::String&) const override { return getValue(); }
+
+private:
+    ArrangerProcessor& processor;
+};
 class SectionParameter final : public juce::AudioProcessorParameterWithID {
 public:
     SectionParameter(ArrangerProcessor& p,int slot,bool feedback)
@@ -41,6 +63,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ArrangerProcessor::createPar
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"run",1},"Manual Run",false));
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"passNotes",1},"Pass Notes",true));
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"passCC",1},"Pass CC",true));
+    layout.add(keys_assist::fadeInParameter(2));
     return layout;
 }
 void ArrangerProcessor::readParameters(arranger::Song& s) const {
@@ -48,13 +71,21 @@ void ArrangerProcessor::readParameters(arranger::Song& s) const {
     s.offsetMs=controlValues[2]->load();s.transition=(int)controlValues[3]->load();
     s.manual=controlValues[4]->load()>=.5f;s.tempo=controlValues[5]->load();
     s.run=controlValues[6]->load()>=.5f;s.passNotes=controlValues[7]->load()>=.5f;s.passCC=controlValues[8]->load()>=.5f;
+    s.fadeIn=controlValues[9]->load();
 }
 void ArrangerProcessor::writeParameters(const arranger::Song& s) {
-    const float values[]={(float)s.channel,(float)s.transpose,(float)s.offsetMs,(float)s.transition,s.manual?1.f:0.f,(float)s.tempo,s.run?1.f:0.f,s.passNotes?1.f:0.f,s.passCC?1.f:0.f};
+    const float values[]={(float)s.channel,(float)s.transpose,(float)s.offsetMs,(float)s.transition,s.manual?1.f:0.f,(float)s.tempo,s.run?1.f:0.f,s.passNotes?1.f:0.f,s.passCC?1.f:0.f,(float)s.fadeIn};
     for(size_t i=0;i<std::size(controlIds);++i){auto* p=parameters.getParameter(controlIds[i]);float value=p->convertTo0to1(values[i]);if(!juce::approximatelyEqual(p->getValue(),value))p->setValueNotifyingHost(value);}
 }
 void ArrangerProcessor::timerCallback() {
     applyMidiLearn();
+    const float current=currentSection->getValue();
+    const auto name=currentSection->getText(current,0);
+    if(!juce::approximatelyEqual(current,reportedCurrentSection) || name!=reportedSectionName) {
+        reportedCurrentSection=current;
+        reportedSectionName=name;
+        currentSection->sendValueChangedMessageToListeners(current);
+    }
     for(size_t i=0;i<sectionParameters.size();++i){auto* p=sectionParameters[i];float value=p->getValue();if(!juce::approximatelyEqual(value,reportedSections[i])){reportedSections[i]=value;p->sendValueChangedMessageToListeners(value);}}
 }
 ArrangerProcessor::~ArrangerProcessor() {
@@ -69,6 +100,7 @@ ArrangerProcessor::ArrangerProcessor():AudioProcessor(BusesProperties()),paramet
     snapshots->fill(initial);
     for(size_t i=0;i<std::size(controlIds);++i){controlValues[i]=parameters.getRawParameterValue(controlIds[i]);parameters.addParameterListener(controlIds[i],this);}
     for(int i=0;i<8;++i)for(int feedback=0;feedback<2;++feedback){auto* p=new SectionParameter(*this,i,feedback!=0);addParameter(p);sectionParameters[(size_t)(i*2+feedback)]=p;}
+    addParameter(currentSection=new CurrentSectionParameter(*this));
     reportedSections.fill(-1);
     startTimerHz(30);
 }
@@ -80,6 +112,16 @@ void ArrangerProcessor::applyMidiLearn() {
     if(section>=s.count || !s.sections[(size_t)section].enabled)return;
     for(auto& item:s.sections)if(item.trigger==learned%128)item.trigger=-1;
     s.sections[(size_t)section].trigger=learned%128;update(s);
+}
+int ArrangerProcessor::currentSectionIndex() const {
+    const int slot=playing.load();
+    return running.load() && (enabledSections.load() & (1u<<slot)) ? slot : -1;
+}
+juce::String ArrangerProcessor::sectionName(int slot) const {
+    const juce::ScopedLock lock(producerLock);
+    const auto& current=(*snapshots)[(size_t)published.load()];
+    if(slot<0 || slot>=current.count || !current.sections[(size_t)slot].enabled) return "Stopped";
+    return current.sections[(size_t)slot].name.data();
 }
 arranger::Song ArrangerProcessor::song() const {
     arranger::Song result;copySong(result);return result;
@@ -130,12 +172,32 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
     auto emit=[&](int at,bool on,int ch,int pitch,int velocity){if(pitch!=auditionPitch || ch!=auditionChannel)rawEmit(at,on,ch,pitch,velocity);};
     input.swapWith(midi); midi.clear();
     const bool resetting=reset.exchange(false),retarget=lastTranspose!=s.transpose || lastChannel!=s.channel;
+    const bool channelChanged=lastChannel!=s.channel;
+    auto expression=[&](int channel,int value,int sample) {
+        midi.addEvent(juce::MidiMessage::controllerEvent(channel,keys_assist::expressionCC,value),sample);
+    };
     if(resetting || discontinuity || bypass || !play) {
         engine.flush(0,emit); engine.queued=-1; engine.running=false;
     }
-    if(play && !bypass && !engine.running) {
+    const bool starting=play && !bypass && !engine.running;
+    if(!engine.running || starting || channelChanged) {
+        const bool replace=play && !bypass && s.fadeIn>0 && !channelChanged;
+        if(fadeDuration>0 && !replace && lastExpression>=0 && lastExpression!=fadeLevel)
+            expression(lastChannel,fadeLevel,0);
+        fadeDuration=0;
+    }
+    if(starting) {
         // Hosts may start their timeline at a nonzero PPQ or just before a bar boundary.
         engine.origin=beat; engine.lastTick=-1; engine.running=true;
+    }
+    if(engine.running && (starting || channelChanged)) {
+        fadeElapsed=fadeNextUpdate=0;
+        fadeDuration=keys_assist::fadeSamples(s.fadeIn,rate);
+        fadeLevel=127;lastExpression=-1;
+        if(fadeDuration>0) {
+            expression(s.channel,0,0);
+            lastExpression=0;
+        }
     }
     if(retarget)engine.flush(0,emit);
     if(resetting || retarget || bypass)releaseAudition(midi,0,beat-shift,false);
@@ -198,7 +260,8 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
                 const auto& section=s.sections[(size_t)engine.active];
                 for(int i=0;i<section.laneCount;++i) {
                     const auto& lane=section.lanes[(size_t)i];
-                    int value=engine.controller(now-shift,bar,section.bars,lane);
+                    if(lane.cc==keys_assist::expressionCC && fadeDuration>0) continue;
+                    const int value=engine.controller(now-shift,bar,section.bars,lane);
                     auto& lastNumber=engine.lastController[(size_t)i];
                     auto& lastValue=engine.lastCCValue[(size_t)i];
                     if(value>=0 && (lane.cc!=lastNumber || value!=lastValue))
@@ -207,6 +270,27 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
                     lastValue=value;
                 }
                 std::fill(engine.lastCCValue.begin()+section.laneCount,engine.lastCCValue.end(),-1);
+            }
+            if(fadeDuration>0) {
+                if(fadeElapsed==fadeNextUpdate) {
+                    const auto& section=s.sections[(size_t)engine.active];
+                    fadeLevel=127;
+                    for(int i=0;i<section.laneCount;++i) {
+                        const auto& lane=section.lanes[(size_t)i];
+                        if(lane.cc==keys_assist::expressionCC) {
+                            const int value=engine.controller(std::max(now-shift,engine.origin),bar,section.bars,lane);
+                            if(value>=0) fadeLevel=value;
+                            break;
+                        }
+                    }
+                    const int value=keys_assist::fadedExpression(fadeLevel,fadeElapsed,fadeDuration);
+                    if(value!=lastExpression) expression(s.channel,value,sample);
+                    lastExpression=value;
+                    const auto interval=keys_assist::fadeSamples(keys_assist::fadeUpdateSeconds,rate);
+                    fadeNextUpdate=std::min(fadeDuration,fadeElapsed+interval);
+                    if(fadeElapsed==fadeDuration) fadeDuration=0;
+                }
+                ++fadeElapsed;
             }
         }
     }

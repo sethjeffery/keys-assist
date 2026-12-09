@@ -12,6 +12,8 @@ public:
     void applyMidiLearn();
     void cancelMidiLearn() { learnSlot.store(-1);learnedTrigger.store(-1); }
     arranger::Song song() const;
+    int currentSectionIndex() const;
+    juce::String sectionName(int slot) const;
     void copySong(arranger::Song&,uint64_t* revision=nullptr) const;
     uint64_t revision() const { return stateRevision.load(); }
     void update(const arranger::Song&,bool syncControls=true);
@@ -24,7 +26,7 @@ public:
     std::atomic<int> numerator{4},denominator{4};
     std::atomic<bool> running{false},hostMeter{false};
     void prepareToPlay(double,int) override;
-    void releaseResources() override { stopAudition();reset.store(true); }
+    void releaseResources() override { stopAudition();reset.store(true);running.store(false); }
     void processBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&) override;
     void processBlockBypassed(juce::AudioBuffer<float>&,juce::MidiBuffer&) override;
     juce::AudioProcessorEditor* createEditor() override;
@@ -49,13 +51,16 @@ private:
     mutable juce::CriticalSection producerLock;
     arranger::Engine engine;
     arranger::Song renderSong;
-    std::array<std::atomic<float>*,9> controlValues{};
+    std::array<std::atomic<float>*,10> controlValues{};
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
     void readParameters(arranger::Song&) const;
     void writeParameters(const arranger::Song&);
     void parameterChanged(const juce::String&,float) override { stateRevision.fetch_add(1); }
     std::array<juce::AudioProcessorParameter*,16> sectionParameters{};
     std::array<float,16> reportedSections{};
+    juce::AudioProcessorParameter* currentSection=nullptr;
+    juce::String reportedSectionName;
+    float reportedCurrentSection=-1;
     juce::MidiBuffer input;
     std::array<std::array<bool,128>,16> forwarded{};
     std::array<std::array<uint16_t,128>,16> consumed{};
@@ -64,6 +69,8 @@ private:
     void setAuditionCommand(uint16_t);
     void releaseAudition(juce::MidiBuffer&,int sample,double beat,bool restorePattern);
     double rate=44100,manualBeat=0,expectedBeat=0;
+    int64_t fadeElapsed=0,fadeDuration=0,fadeNextUpdate=0;
+    int fadeLevel=127,lastExpression=-1;
     int ccClock=0,lastTranspose=0,lastChannel=1;
     std::atomic<int> learnedTrigger{-1};
     void timerCallback() override;

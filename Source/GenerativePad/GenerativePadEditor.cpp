@@ -1,28 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "GenerativePadEditor.h"
-namespace {
-constexpr float dialStart=juce::MathConstants<float>::pi*1.25f;
-constexpr float dialEnd=juce::MathConstants<float>::pi*2.75f;
-}
-juce::Label* GenerativePadEditor::FlatLook::createSliderTextBox(juce::Slider& slider) {
-    auto* label=juce::LookAndFeel_V4::createSliderTextBox(slider);
-    if (slider.getProperties().contains("ccReadout")) label->setFont(juce::FontOptions(12.f));
-    return label;
-}
-void GenerativePadEditor::FlatLook::drawLinearSlider(juce::Graphics& g,int x,int y,int width,int height,
-        float position,float minimum,float maximum,juce::Slider::SliderStyle style,juce::Slider& slider) {
-    if (!slider.getProperties().contains("ccReadout")) {
-        juce::LookAndFeel_V4::drawLinearSlider(g,x,y,width,height,position,minimum,maximum,style,slider);
-        return;
-    }
-    const float centre=(float)x+(float)width*.5f;
-    g.setColour(juce::Colour(0xff43525c));
-    g.fillRoundedRectangle(centre-2,(float)y,4,(float)height,2);
-    const auto colour=slider.findColour(juce::Slider::thumbColourId);
-    g.setColour(colour);
-    g.fillRoundedRectangle(centre-2,position,4,std::max(4.f,(float)(y+height)-position),2);
-    g.fillEllipse(centre-3,position-3,6,6);
-}
 void GenerativePadEditor::FlatLook::drawButtonText(juce::Graphics& g,juce::TextButton& button,bool hover,bool down) {
     if (button.getProperties().contains("copyRootMap")) {
         const auto centre=button.getLocalBounds().toFloat().getCentre();
@@ -55,56 +32,6 @@ void GenerativePadEditor::FlatLook::drawButtonBackground(juce::Graphics& g,juce:
         g.drawRoundedRectangle(bounds,4,1.5f);
     }
 }
-GenerativePadEditor::RangeDial::RangeDial() {
-    for (auto* endpoint:{&minimum,&maximum}) {
-        endpoint->onValueChange=[this] { repaint(); };
-    }
-}
-void GenerativePadEditor::RangeDial::paint(juce::Graphics& g) {
-    auto arc=[&](float start,float end,juce::Colour colour) {
-        if (end<=start) return;
-        juce::Path path;
-        path.addCentredArc((float)getWidth()*.5f,28,23,23,0,start,end,true);
-        g.setColour(colour);
-        g.strokePath(path,juce::PathStrokeType(4,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
-    };
-    const auto position=[&](juce::Slider& slider) {
-        const auto proportion=(float)slider.valueToProportionOfLength(slider.getValue());
-        return dialStart+(dialEnd-dialStart)*(expandLowValues ? std::cbrt(proportion) : proportion);
-    };
-    const auto [low,high]=std::minmax({position(minimum),position(maximum)});
-    arc(dialStart,dialEnd,juce::Colour(0xff43525c));
-    const juce::Colour yellow(0xfff3cc57);
-    arc(singleValue ? dialStart : low,singleValue ? position(minimum) : high,yellow);
-    g.setColour(yellow);
-    g.setFont(juce::FontOptions(12.f));
-    auto text=[&](double value) { return format ? format(value) : juce::String((int)value); };
-    g.drawText(singleValue ? text(minimum.getValue())+unit :
-               text(std::min(minimum.getValue(),maximum.getValue()))+" - "+
-               text(std::max(minimum.getValue(),maximum.getValue()))+unit,
-               getLocalBounds().withTop(56).withHeight(21),juce::Justification::centred);
-    for (float angle: singleValue ? std::initializer_list<float>{position(minimum)} : std::initializer_list<float>{low,high})
-        g.fillEllipse((float)getWidth()*.5f+23*std::sin(angle)-3,28-23*std::cos(angle)-3,6,6);
-}
-double GenerativePadEditor::RangeDial::valueAt(juce::Point<float> point) {
-    float angle=std::atan2(point.x-(float)getWidth()*.5f,28-point.y);
-    const float cycle=juce::MathConstants<float>::twoPi;
-    if (angle<juce::MathConstants<float>::pi) angle+=cycle;
-    const auto proportion=juce::jlimit(0.f,1.f,(angle-dialStart)/(dialEnd-dialStart));
-    return minimum.proportionOfLengthToValue(expandLowValues ? proportion*proportion*proportion : proportion);
-}
-void GenerativePadEditor::RangeDial::mouseDown(const juce::MouseEvent& e) {
-    const auto value=valueAt(e.position);
-    const double low=minimum.getValue(), high=maximum.getValue();
-    dragged=singleValue ? &minimum : (std::abs(low-high)<.5 ? value<low : std::abs(value-low)<std::abs(value-high)) ? &minimum : &maximum;
-    mouseDrag(e);
-}
-void GenerativePadEditor::RangeDial::mouseDrag(const juce::MouseEvent& e) {
-    if (dragged==nullptr) return;
-    const double value=valueAt(e.position);
-    dragged->setValue(singleValue ? value : dragged==&minimum ? std::min(value,maximum.getValue())
-                                        : std::max(value,minimum.getValue()),juce::sendNotificationSync);
-}
 void GenerativePadEditor::LockButton::paintButton(juce::Graphics& g,bool hover,bool down) {
     const bool locked=getToggleState();
     const auto centre=getLocalBounds().toFloat().getCentre();
@@ -131,70 +58,6 @@ GenerativePadEditor::GenerativePadEditor(GenerativePadProcessor& p):AudioProcess
     tabs.addTab("Modulation",tabContentColour,&lfoPanel,false);
     tabs.addTab("Global",tabContentColour,&globalPanel,false);
     addAndMakeVisible(tabs);
-    const char* headings[]={"MIDI CC","Value","Wait","Glide","Current"};
-    for (size_t i=0;i<lfoLabels.size();++i) {
-        lfoLabels[i].setText(headings[i],juce::dontSendNotification);
-        lfoPanel.addAndMakeVisible(lfoLabels[i]);
-    }
-    for (size_t slot=0;slot<lfoRanges.size();++slot) {
-        auto& enabled=lfoEnabled[slot];
-        enabled.setButtonText("Modulator "+juce::String((int)slot+1));
-        lfoPanel.addAndMakeVisible(enabled);
-        auto& readout=lfoReadout[slot];
-        readout.getProperties().set("ccReadout",true);
-        readout.setTitle("Modulator "+juce::String((int)slot+1)+" current CC value (read only)");
-        readout.setSliderStyle(juce::Slider::LinearVertical);
-        readout.setRange(0,127,1);
-        readout.setTextBoxStyle(juce::Slider::TextBoxBelow,true,48,20);
-        readout.setColour(juce::Slider::thumbColourId,juce::Colours::white);
-        readout.setColour(juce::Slider::trackColourId,juce::Colours::white);
-        readout.setColour(juce::Slider::textBoxTextColourId,juce::Colours::white);
-        readout.setColour(juce::Slider::textBoxOutlineColourId,juce::Colours::transparentBlack);
-        readout.setInterceptsMouseClicks(false,false);
-        readout.setWantsKeyboardFocus(false);
-        readout.setScrollWheelEnabled(false);
-        readout.textFromValueFunction=[this,slot](double value) {
-            return padProcessor.lfoValues[slot].load()<0 ? juce::String() : juce::String((int)value);
-        };
-        lfoPanel.addAndMakeVisible(readout);
-        buttonAttachments.push_back(std::make_unique<State::ButtonAttachment>(p.parameters,p.lfoId((int)slot,0),enabled));
-        auto attach=[&](juce::Slider& control,int index) {
-            const auto id=p.lfoId((int)slot,index);
-            const auto name=p.parameters.getParameter(id)->getName(40);
-            control.setTitle(name);
-            control.setTooltip(name);
-            sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,id,control));
-        };
-        auto& cc=lfoCC[slot];
-        auto& parameter=*p.parameters.getParameter(p.lfoId((int)slot,1));
-        cc.setTitle(parameter.getName(40));
-        cc.setEditable(true,true,false);
-        cc.setJustificationType(juce::Justification::centred);
-        cc.setFont(juce::FontOptions(18.f,juce::Font::bold));
-        cc.setColour(juce::Label::backgroundColourId,juce::Colour(0xff141d22));
-        cc.setColour(juce::Label::outlineColourId,juce::Colour(0xff536872));
-        cc.onEditorShow=[&cc] {
-            if (auto* editor=cc.getCurrentTextEditor()) editor->setInputRestrictions(3,"0123456789");
-        };
-        lfoPanel.addAndMakeVisible(cc);
-        auto showCC=[&cc](float value) {
-            cc.setText(juce::String(juce::roundToInt(value)),juce::dontSendNotification);
-        };
-        auto& attachment=ccAttachments[slot];
-        attachment=std::make_unique<juce::ParameterAttachment>(parameter,showCC);
-        cc.onTextChange=[&cc,&parameter,&attachment,showCC] {
-            if (cc.getText().isNotEmpty())
-                attachment->setValueAsCompleteGesture((float)juce::jlimit(0,119,cc.getText().getIntValue()));
-            showCC(parameter.convertFrom0to1(parameter.getValue()));
-        };
-        attachment->sendInitialUpdate();
-        for (size_t i=0;i<lfoRanges[slot].size();++i) {
-            auto& dial=lfoRanges[slot][i];
-            lfoPanel.addAndMakeVisible(dial);
-            attach(dial.minimum,(int)i*2+2);
-            attach(dial.maximum,(int)i*2+3);
-        }
-    }
     auto& rootParameter=*dynamic_cast<juce::AudioParameterChoice*>(p.parameters.getParameter(p.ids[p.root]));
     rootLabel.setText(rootParameter.getName(40),juce::dontSendNotification);
     playbackPanel.addAndMakeVisible(rootLabel);
@@ -285,18 +148,6 @@ GenerativePadEditor::GenerativePadEditor(GenerativePadProcessor& p):AudioProcess
     globalPanel.addAndMakeVisible(labels[4]);
     globalPanel.addAndMakeVisible(midiChannel);
     sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.channel],midiChannel));
-    fadeIn.setTitle("Fade In");
-    fadeIn.setSliderStyle(juce::Slider::LinearHorizontal);
-    fadeIn.setTextBoxStyle(juce::Slider::TextBoxRight,false,82,24);
-    fadeIn.setTooltip("Fade in via MIDI expression (CC11) when playback starts. Set to Off to disable.");
-    fadeInLabel.setText("Fade In",juce::dontSendNotification);
-    globalPanel.addAndMakeVisible(fadeInLabel);
-    globalPanel.addAndMakeVisible(fadeIn);
-    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.fadeIn],fadeIn));
-    fadeIn.textFromValueFunction=[](double value) {
-        return value<=0 ? juce::String("Off") : juce::String(value,1)+" s";
-    };
-    fadeIn.updateText();
     const int buttonIds[]={p.run,p.passThrough,p.ccPassThrough,p.tonicFromMidi,p.consumeTonic};
     const char* toggleNames[]={"Run","Pass MIDI Notes","Pass MIDI CC","Set Root Key from MIDI","Consume Root Key Notes"};
     for (size_t i=0;i<toggles.size();++i) {
@@ -335,10 +186,6 @@ GenerativePadEditor::GenerativePadEditor(GenerativePadProcessor& p):AudioProcess
     };
     playbackRanges[0].format=[formatTime](double value) { return formatTime(value,(value-.1)/59.9,false); };
     playbackRanges[2].format=[formatTime](double value) { return formatTime(value,value/60,true); };
-    for (auto& row:lfoRanges) {
-        row[1].format=[formatTime](double value) { const auto unit=value/100; return formatTime(.25+59.75*unit*unit,unit,false); };
-        row[2].format=[formatTime](double value) { const auto unit=value/100; return formatTime(.15+7.85*unit*unit,unit,false); };
-    }
     keyboardViewport.setViewedComponent(&keyboard,false);
     keyboardViewport.setScrollBarsShown(false,true);
     keyboardViewport.setScrollBarThickness(11);
@@ -391,7 +238,7 @@ void GenerativePadEditor::resized() {
     constexpr int top=GlobalPanel::topPadding;
     GlobalPanel::field(labels[0],choices[0],left,top+50,210);
     toggles[0].setBounds(left+226,top+72,94,32);
-    GlobalPanel::field(fadeInLabel,fadeIn,left,top+126);
+    fadeIn.layout(left,top+126);
     GlobalPanel::stepper(labels[4],midiChannel,right,top+50);
     toggles[1].setBounds(right,top+124,320,30);
     toggles[2].setBounds(right,top+158,320,30);
@@ -423,18 +270,6 @@ void GenerativePadEditor::resized() {
     jumpBias.setBounds(474,132,112,80);
     velocityLabel.setBounds(624,106,112,24);
     velocity.setBounds(624,132,112,80);
-    for (size_t i=0;i<lfoLabels.size();++i) {
-        lfoLabels[i].setJustificationType(juce::Justification::centred);
-        lfoLabels[i].setBounds(126+(int)i*132,6,112,26);
-    }
-    for (size_t slot=0;slot<lfoRanges.size();++slot) {
-        const int y=39+(int)slot*88;
-        lfoEnabled[slot].setBounds(8,y+25,122,30);
-        lfoReadout[slot].setBounds(676,y-4,64,80);
-        lfoCC[slot].setBounds(153,y+20,58,36);
-        for (size_t i=0;i<lfoRanges[slot].size();++i)
-            lfoRanges[slot][i].setBounds(258+(int)i*132,y,112,80);
-    }
     constexpr int whiteKeyWidth=36;
     constexpr int whiteKeyHeight=102;
     constexpr int keyboardHeight=Keyboard::keyY+whiteKeyHeight+8;
@@ -460,7 +295,6 @@ void GenerativePadEditor::timerCallback() {
         playbackRanges[0].expandLowValues=!synced;
         playbackRanges[2].expandLowValues=!synced;
         for (auto& dial:playbackRanges) dial.repaint();
-        for (auto& row:lfoRanges) for (auto& dial:row) dial.repaint();
     }
     const bool manual=padProcessor.parameters.getRawParameterValue("mode")->load()>.5f;
     toggles[0].setVisible(manual);
@@ -493,11 +327,5 @@ void GenerativePadEditor::timerCallback() {
     if (particlesVisible || keyboard.particlesVisible)
         keyboard.repaint(0,Keyboard::keyY-Keyboard::particleHeight,keyboard.getWidth(),Keyboard::particleHeight);
     keyboard.particlesVisible=particlesVisible;
-    for (size_t slot=0;slot<lfoReadout.size();++slot) {
-        const int value=padProcessor.lfoValues[slot].load();
-        lfoReadout[slot].setColour(juce::Slider::thumbColourId,
-            value<0 ? juce::Colours::transparentWhite : juce::Colours::white);
-        lfoReadout[slot].setValue(std::max(0,value),juce::dontSendNotification);
-        lfoReadout[slot].updateText();
-    }
+    lfoPanel.update(synced);
 }

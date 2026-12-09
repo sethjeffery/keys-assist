@@ -31,16 +31,56 @@ static void testAudition(){
     f.p.stopAudition();f.midi.clear();f.block();CHECK(f.midi.getNumEvents()==2);auto it=f.midi.begin();CHECK((*it).getMessage().isNoteOff());++it;CHECK((*it).getMessage().isNoteOn() && (*it).getMessage().getVelocity()==100);
     f.h.play=false;f.midi.clear();f.block();f.p.auditionNote(61,70);f.midi.clear();f.block();f.p.releaseResources();f.midi.clear();f.block();CHECK(f.midi.getNumEvents()==1 && (*f.midi.begin()).getMessage().isNoteOff());
 }
+static void testFadeIn(){
+    for(bool automated:{false,true}){
+        Fixture f;
+        auto s=f.p.song();
+        s.fadeIn=.2;
+        if(automated){
+            auto& section=s.sections[0];
+            section.laneCount=1;
+            section.lanes[0].nodeCount=1;
+            section.lanes[0].nodes[0]={0,80};
+        }
+        f.p.update(s);
+        juce::MemoryBlock state;
+        f.p.getStateInformation(state);
+        f.p.setStateInformation(state.getData(),(int)state.getSize());
+        CHECK(std::abs(f.p.song().fadeIn-.2)<.0001);
+        const int full=automated ? 80 : 127;
+        auto run=[&](int frames,int finalLevel){
+            f.midi.clear();f.block(frames);
+            const auto first=*f.midi.begin();
+            CHECK(first.samplePosition==0 && first.getMessage().isControllerOfType(11));
+            CHECK(first.getMessage().getControllerValue()==0);
+            int last=-1;
+            for(auto event:f.midi)if(event.getMessage().isControllerOfType(11))last=event.getMessage().getControllerValue();
+            CHECK(last==finalLevel);
+        };
+        run(4800,(int)std::lround(full*.375));
+        f.h.play=false;f.midi.clear();f.block();
+        CHECK(f.p.currentSectionIndex()==-1);
+        f.h.play=true;f.h.beat=0;
+        run(9601,full);
+    }
+}
 static void testMapping(){
-    Fixture f;CHECK(f.p.getParameters().size()==25);
+    Fixture f;CHECK(f.p.getParameters().size()==27);
     auto find=[&](const char* id)->juce::AudioProcessorParameter*{for(auto* p:f.p.getParameters())if(auto* named=dynamic_cast<juce::AudioProcessorParameterWithID*>(p))if(named->paramID==id)return p;CHECK(false);return nullptr;};
     auto set=[&](const char* id,float value){auto* p=f.p.parameters.getParameter(id);CHECK(p);p->setValueNotifyingHost(p->convertTo0to1(value));};
+    auto* current=find("currentSection");
+    CHECK(current->getCategory()==juce::AudioProcessorParameter::otherMeter && !current->isAutomatable());
+    CHECK(current->getCurrentValueAsText()=="Stopped");
     auto* select=find("section2Select");auto* active=find("section2Active");
     CHECK(select->isMetaParameter() && active->getCategory()==juce::AudioProcessorParameter::otherMeter);
     f.block();CHECK(find("section1Active")->getValue()==1 && active->getValue()==0);
+    CHECK(current->getCurrentValueAsText()=="Verse 1");
     set("transition",3);select->setValueNotifyingHost(1);f.midi.clear();f.block();CHECK(f.p.queued.load()==1 && select->getValue()==1 && active->getValue()==0);
+    CHECK(current->getCurrentValueAsText()=="Verse 1");
     // A button release leaves the queued request intact; actual playback feedback waits for the boundary.
     select->setValueNotifyingHost(0);while(f.h.beat<4.01){f.midi.clear();f.block();}CHECK(active->getValue()==1 && find("section1Active")->getValue()==0);
+    CHECK(current->getCurrentValueAsText()=="Verse 2");
+    current->setValueNotifyingHost(0);CHECK(current->getCurrentValueAsText()=="Verse 2");
     active->setValueNotifyingHost(0);CHECK(active->getValue()==1 && f.p.requested.load()==-1);
     set("transition",1);select->setValueNotifyingHost(1);f.block();CHECK(f.p.playing.load()==1 && f.p.queued.load()==-1);
     find("section8Select")->setValueNotifyingHost(1);CHECK(f.p.requested.load()==-1 && find("section8Select")->getValue()==0);
@@ -57,7 +97,7 @@ static void testMapping(){
     f.p.getStateInformation(state);restored.setStateInformation(state.getData(),(int)state.getSize());CHECK(restored.song().manual && !restored.song().run);
 }
 int main(){
-    juce::ScopedJuceInitialiser_GUI init;testAudition();testMapping();
+    juce::ScopedJuceInitialiser_GUI init;testAudition();testMapping();testFadeIn();
     // Independent instances switch at the same absolute host sample despite different block sizes and lengths.
     for(int size:{128,512}){Fixture f;auto s=f.p.song();s.transition=3;s.sections[0].bars=size==128?4:8;f.p.update(s);int switched=-1;while(f.sample<110000){f.midi.clear();if(f.sample<=60000 && f.sample+size>60000)f.midi.addEvent(juce::MidiMessage::noteOn(16,37,(juce::uint8)100),60000-f.sample);int start=f.sample;f.block(size);for(auto e:f.midi)if(e.getMessage().isNoteOn() && e.getMessage().getNoteNumber()==61)switched=start+e.samplePosition;}CHECK(switched==96000);}
     // Early live switch retains current beat and starts only notes that are still sounding.
@@ -315,6 +355,6 @@ int main(){
     auto globalImage=editor->createComponentSnapshot(editor->getLocalBounds());auto globalOutput=juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerGlobalUI.png").createOutputStream();CHECK(globalOutput && globalOutput->setPosition(0) && globalOutput->truncate().wasOk());CHECK(juce::PNGImageFormat().writeImageToStream(globalImage,*globalOutput));
     // Bypass releases generated notes and passes new trigger notes unchanged.
     Fixture bypass;bypass.block();bypass.midi.clear();bypass.midi.addEvent(juce::MidiMessage::noteOn(16,37,(juce::uint8)100),20);juce::AudioBuffer<float> bypassAudio(0,128);bypass.p.processBlockBypassed(bypassAudio,bypass.midi);bool forwardedTrigger=false;for(auto event:bypass.midi)forwardedTrigger|=event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==37;CHECK(forwardedTrigger && !bypass.p.running.load());
-    ArrangerProcessor probe;auto probeSong=probe.song();probeSong.count=2;probeSong.sections[0].count=1;probeSong.sections[0].notes[0]={60,100,0,480};probeSong.sections[0].laneCount=1;probeSong.sections[0].lanes[0].nodeCount=2;probeSong.sections[0].lanes[0].nodes[0]={0,20};probeSong.sections[0].lanes[0].nodes[1]={1920,100};probe.update(probeSong);juce::MemoryBlock probeState;probe.getStateInformation(probeState);CHECK(juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerProbeState.bin").replaceWithData(probeState.getData(),probeState.getSize()));
+    ArrangerProcessor probe;auto probeSong=probe.song();probeSong.count=2;std::snprintf(probeSong.sections[1].name.data(),probeSong.sections[1].name.size(),"Bridge");probeSong.sections[0].count=1;probeSong.sections[0].notes[0]={60,100,0,480};probeSong.sections[0].laneCount=1;probeSong.sections[0].lanes[0].nodeCount=2;probeSong.sections[0].lanes[0].nodes[0]={0,20};probeSong.sections[0].lanes[0].nodes[1]={1920,100};probe.update(probeSong);juce::MemoryBlock probeState;probe.getStateInformation(probeState);CHECK(juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerProbeState.bin").replaceWithData(probeState.getData(),probeState.getSize()));
     std::puts("Arranger tests passed: global boundaries, 128/512 alignment, early jumps, queue replacement, stop, filtering, CC, state, validation, loops, offset, tempo, UI");
 }

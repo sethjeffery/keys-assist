@@ -27,6 +27,7 @@ void validateSong(Song& song) {
     song.transition = std::clamp(song.transition, 0, 3);
     song.offsetMs = std::isfinite(song.offsetMs) ? std::clamp(song.offsetMs, -300.0, 300.0) : 0;
     song.tempo = std::isfinite(song.tempo) ? std::clamp(song.tempo, 20.0, 300.0) : 120;
+    song.fadeIn = std::isfinite(song.fadeIn) ? std::clamp(song.fadeIn, 0.0, 60.0) : 0;
     if (std::none_of(song.sections.begin(), song.sections.begin() + song.count,
                      [](const Section& section) { return section.enabled; }))
         song.sections.front().enabled = true;
@@ -82,6 +83,7 @@ juce::ValueTree encodeSong(const Song& song) {
     root.setProperty("offset", song.offsetMs, nullptr);
     root.setProperty("manual", song.manual, nullptr);
     root.setProperty("tempo", song.tempo, nullptr);
+    root.setProperty("fadeIn", song.fadeIn, nullptr);
 
     for (int i = 0; i < song.count; ++i) {
         const auto& section = song.sections[(size_t) i];
@@ -139,6 +141,7 @@ bool decodeSong(const juce::ValueTree& root, Song& song) {
     song.offsetMs = (double) root.getProperty("offset", song.offsetMs);
     song.manual = (bool) root.getProperty("manual", song.manual);
     song.tempo = (double) root.getProperty("tempo", song.tempo);
+    song.fadeIn = (double) root.getProperty("fadeIn", 0.0);
 
     for (auto sectionState : root) {
         const int slot = (int) sectionState.getProperty("slot", -1);
