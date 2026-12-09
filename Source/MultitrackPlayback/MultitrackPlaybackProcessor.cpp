@@ -175,7 +175,7 @@ void MultitrackPlaybackProcessor::run() {
                 if (!reader) status = "Missing or unsupported file";
                 else if (reader->lengthInSamples <= 0 || !std::isfinite(reader->sampleRate)
                          || reader->sampleRate < 8000 || reader->sampleRate > 384000 || reader->numChannels == 0)
-                    status = "Empty file or unsupported sample rate (8–384 kHz)";
+                    status = "Empty file or unsupported sample rate (8 to 384 kHz)";
                 else try {
                     sample = std::make_shared<TrackStream>(file, std::move(reader));
                     status = "Ready";

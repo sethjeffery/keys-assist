@@ -55,7 +55,7 @@ MultitrackPlaybackEditor::MultitrackPlaybackEditor(MultitrackPlaybackProcessor& 
           repaint();
       }),
       documentation({
-          {"Pads C–B", "Select a pad by key. Loaded pads crossfade while playback is running."},
+          {"Pad keys", "Select a pad by key. Loaded pads crossfade while playback is running."},
           {"Assign audio", "Load or replace the audio file for the selected pad."},
           {"Playback", "Use Manual mode or follow the host transport."},
           {"Loop", "Repeats the audio when it reaches the end."},
@@ -139,7 +139,7 @@ void MultitrackPlaybackEditor::timerCallback() {
     selectedKey = padProcessor.getSelectedKey();
     const auto filename = padProcessor.getFileName(selectedKey);
     choose.setButtonText(filename.isEmpty() ? "Assign audio" : filename);
-    auto tooltip = filename.isEmpty() ? "Choose audio for " + juce::String(keys_assist::pitchClassNames[selectedKey]) : filename + " — click to replace audio";
+    auto tooltip = filename.isEmpty() ? "Choose audio for " + juce::String(keys_assist::pitchClassNames[selectedKey]) : filename + " (click to replace audio)";
     const auto status = padProcessor.getLoadStatus(selectedKey);
     if (status.isNotEmpty() && status != "Ready" && status != "Unassigned") tooltip += "\n" + status;
     choose.setTooltip(tooltip);

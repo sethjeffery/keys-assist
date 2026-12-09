@@ -88,4 +88,4 @@ Use this workflow for every public installer release.
 
 For extra Arranger diagnostics, configure with `-DARRANGER_SANITIZERS=ON`, rebuild `ArrangerTests` and `ArrangerEditingTests`, and run `ctest --test-dir build -R '^Arranger' --output-on-failure`. Disable the setting and rebuild before packaging.
 
-Keep the Generative Pad AU identity and its version 12 state format in sync with the bundled MainStage concert.
+Keep the Generative Pad AU identity and version 12 state import compatible with the bundled MainStage concert.
