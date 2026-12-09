@@ -98,10 +98,18 @@ public:
             for (auto& voice:voices) if (voice.channel==channel) release(voice,offset,emit);
         }
     }
-    template<class Sink> void process(int frames,int offset,Settings next,bool enabled,Sink&& emit) {
+    template<class Sink> void process(int frames,int offset,Settings next,bool enabled,Sink&& emit,bool holdOnStop=false) {
         const bool restart=restartPending || config.channel!=next.channel || config.seed!=next.seed;
         const bool replaceExpression=enabled && next.fadeIn>0 && config.channel==next.channel;
-        if (running && (!enabled || restart)) stop(offset,emit,replaceExpression);
+        if (running && (!enabled || restart)) {
+            const bool holdFade=holdOnStop && !enabled && fadeEnd>0 && clock<=fadeEnd;
+            if (holdFade) {
+                const auto expression=std::find_if(config.lfos.begin(),config.lfos.end(),
+                    [](const auto& lfo) { return lfo.enabled && lfo.cc==keys_assist::expressionCC; });
+                heldExpression.hold(config.channel,expression==config.lfos.end() ? 127 : expression->restingValue());
+            }
+            stop(offset,emit,holdFade || replaceExpression);
+        }
         if (running) for (size_t i=0;i<curves.size();++i) {
             const auto& old=config.lfos[i];
             const auto& updated=next.lfos[i];
@@ -137,6 +145,9 @@ public:
             velocities=random;
             fadeEnd=keys_assist::fadeSamples(config.fadeIn,sampleRate);
             standaloneExpression=-1;
+            heldExpression.resume(config.channel,fadeEnd>0,[&](int channel,int level) {
+                emit(Event{offset,0xb0+channel-1,keys_assist::expressionCC,level});
+            });
             if (fadeEnd>0) emitCC(11,0,offset,emit);
             resetMovement();
         }
@@ -182,11 +193,11 @@ public:
         }
         clock=end;
     }
-    template<class Sink> void stop(int offset,Sink&& emit,bool replaceExpression=false) {
+    template<class Sink> void stop(int offset,Sink&& emit,bool keepExpression=false) {
         for (auto& v:voices) if (v.pitch>=0) release(v,offset,emit);
         if (running) for (const auto& lfo:config.lfos)
-            if (lfo.enabled && !(replaceExpression && lfo.cc==11)) emitCC(lfo.cc,lfo.restingValue(),offset,emit);
-        if (running && !replaceExpression && standaloneExpression>=0 && standaloneExpression<127)
+            if (lfo.enabled && !(keepExpression && lfo.cc==11)) emitCC(lfo.cc,lfo.restingValue(),offset,emit);
+        if (running && !keepExpression && standaloneExpression>=0 && standaloneExpression<127)
             emitCC(11,127,offset,emit);
         running=false;
         curves={};
@@ -203,6 +214,7 @@ private:
     double sampleRate=44100;
     int64_t clock=0,nextNote=0,nextExpression=0;
     int64_t fadeEnd=0;
+    keys_assist::HeldExpression heldExpression;
     int standaloneExpression=-1;
     int lastMovingPitch=-1;
     bool running=false,restartPending=true,notesOn=false;

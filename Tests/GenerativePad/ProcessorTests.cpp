@@ -128,7 +128,7 @@ int main() {
         CHECK(beforeStop>0 && beforeStop<127);
         transport.playing=false;
         if (renderWhileStopped) {
-            CHECK(expression()==127 && !fading.running.load());
+            CHECK(expression()==-1 && !fading.running.load());
             CHECK(expression()==-1);
         }
         fading.releaseResources();

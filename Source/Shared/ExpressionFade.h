@@ -18,4 +18,25 @@ inline int fadedExpression(int level, int64_t elapsed, int64_t duration)
     if (elapsed >= duration) return level;
     return (int) std::lround(level * (double) elapsed / (double) duration);
 }
+
+// Restore an interrupted fade only when the next start will not send a new ramp on its channel.
+class HeldExpression {
+public:
+    void hold(int channel, int restingLevel)
+    {
+        outputChannel = channel;
+        level = restingLevel;
+    }
+
+    template<class Emit> void resume(int channel, bool fadingIn, Emit emit)
+    {
+        if (outputChannel != 0 && (outputChannel != channel || !fadingIn))
+            emit(outputChannel, level);
+        outputChannel = 0;
+    }
+
+private:
+    int outputChannel = 0;
+    int level = 127;
+};
 }

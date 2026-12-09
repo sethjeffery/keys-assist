@@ -281,8 +281,9 @@ void GenerativePadProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiB
     };
     const bool canRun=!bypassed && playback.canRender(frames);
     const bool enabled=canRun && (transport ? host.playing:values[run]->load()>.5f);
+    const bool holdFadeOnStop=transport && !host.playing && !bypassed;
     int cursor=0;
-    engine.process(0,0,config,enabled,emit);
+    engine.process(0,0,config,enabled,emit,holdFadeOnStop);
     for (const auto metadata:incoming) {
         const int status=metadata.data[0];
         const int type=status&0xf0;
@@ -313,7 +314,7 @@ void GenerativePadProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiB
         pass|=trackedRelease;
         if (!trigger && !pass) continue;
         const int at=juce::jlimit(0,frames-1,metadata.samplePosition);
-        engine.process(at-cursor,cursor,config,enabled,emit);
+        engine.process(at-cursor,cursor,config,enabled,emit,holdFadeOnStop);
         cursor=at;
         if (trigger && pitch%12!=selectedRoot()) {
             activeRoot.store(pitch%12);
@@ -324,7 +325,7 @@ void GenerativePadProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiB
         if (shortMessage) engine.input(status,pitch,velocity,at,emit);
         midi.addEvent(metadata.data,metadata.numBytes,at);
     }
-    engine.process(frames-cursor,cursor,config,enabled,emit);
+    engine.process(frames-cursor,cursor,config,enabled,emit,holdFadeOnStop);
     // The host owns outgoing capacity; unusually dense traffic may grow its JUCE MIDI buffer.
     running.store(engine.isRunning(),std::memory_order_relaxed);
     modulation.updateReadouts(engine);

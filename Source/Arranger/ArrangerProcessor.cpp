@@ -3,7 +3,6 @@
 #include "ArrangerEditor.h"
 #include "SongState.h"
 #include "../Shared/HostControls.h"
-#include "../Shared/ExpressionFade.h"
 #include "../Shared/MidiControls.h"
 namespace {
 const char* controlIds[]={"channel","transpose","offset","transition","clock","tempo","run","passNotes","passCC","fadeIn"};
@@ -182,8 +181,10 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
     const bool starting=play && !bypass && !engine.running;
     if(!engine.running || starting || channelChanged) {
         const bool replace=play && !bypass && s.fadeIn>0 && !channelChanged;
-        if(fadeDuration>0 && !replace && lastExpression>=0 && lastExpression!=fadeLevel)
-            expression(lastChannel,fadeLevel,0);
+        if(fadeDuration>0 && lastExpression>=0 && lastExpression!=fadeLevel) {
+            if(!s.manual && !play && !bypass) heldExpression.hold(lastChannel,fadeLevel);
+            else if(!replace) expression(lastChannel,fadeLevel,0);
+        }
         fadeDuration=0;
     }
     if(starting) {
@@ -193,6 +194,9 @@ void ArrangerProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiBuffer
     if(engine.running && (starting || channelChanged)) {
         fadeElapsed=fadeNextUpdate=0;
         fadeDuration=keys_assist::fadeSamples(s.fadeIn,rate);
+        heldExpression.resume(s.channel,fadeDuration>0,[&](int channel,int level) {
+            expression(channel,level,0);
+        });
         fadeLevel=127;lastExpression=-1;
         if(fadeDuration>0) {
             expression(s.channel,0,0);

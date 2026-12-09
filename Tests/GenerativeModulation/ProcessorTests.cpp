@@ -11,6 +11,15 @@ static void set(GenerativeModulationProcessor& processor,const char* id,float va
     parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
 }
 
+struct Transport : juce::AudioPlayHead {
+    bool playing=true;
+    juce::Optional<PositionInfo> getPosition() const override {
+        PositionInfo position;
+        position.setIsPlaying(playing);
+        return position;
+    }
+};
+
 int main() {
     juce::ScopedJuceInitialiser_GUI init;
     GenerativeModulationProcessor processor;
@@ -58,6 +67,25 @@ int main() {
     for (auto event:midi)
         inputCC|=event.getMessage().isControllerOfType(7) && event.samplePosition==20;
     CHECK(inputCC);
+
+    Transport transport;
+    processor.setPlayHead(&transport);
+    set(processor,"mode",0);
+    midi.clear();
+    processor.processBlock(audio,midi);
+    CHECK(processor.running.load());
+    transport.playing=false;
+    midi.clear();
+    processor.processBlock(audio,midi);
+    CHECK(!processor.running.load());
+    for (const auto event:midi) CHECK(!event.getMessage().isControllerOfType(11));
+    transport.playing=true;
+    midi.clear();
+    processor.processBlock(audio,midi);
+    CHECK(processor.running.load() && !midi.isEmpty());
+    const auto resumed=*midi.begin();
+    CHECK(resumed.samplePosition==0 && resumed.getMessage().isControllerOfType(11));
+    CHECK(resumed.getMessage().getControllerValue()==0);
 
     juce::MemoryBlock state;
     processor.getStateInformation(state);

@@ -2,6 +2,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include "Engine.h"
+#include "../Shared/ExpressionFade.h"
 class ArrangerProcessor : public juce::AudioProcessor, private juce::Timer, private juce::AudioProcessorValueTreeState::Listener {
 public:
     ArrangerProcessor();
@@ -69,6 +70,7 @@ private:
     void setAuditionCommand(uint16_t);
     void releaseAudition(juce::MidiBuffer&,int sample,double beat,bool restorePattern);
     double rate=44100,manualBeat=0,expectedBeat=0;
+    keys_assist::HeldExpression heldExpression;
     int64_t fadeElapsed=0,fadeDuration=0,fadeNextUpdate=0;
     int fadeLevel=127,lastExpression=-1;
     int ccClock=0,lastTranspose=0,lastChannel=1;

@@ -44,17 +44,24 @@ int main() {
         events.clear();
         engine.process(100,0,fade,true,sink);
         events.clear();
-        engine.process(500,0,fade,false,sink);
+        engine.process(500,0,fade,false,sink,true);
         CHECK(!engine.isRunning() && engine.activeCount()==0);
         const int full=modulated ? 80 : 127;
-        CHECK(events.size()==2 && std::get<1>(events.front())==0x80);
-        CHECK((events.back()==Timed{0,0xb0,11,full}));
+        CHECK(events.size()==1 && std::get<1>(events.front())==0x80);
         events.clear();
-        engine.process(500,0,fade,false,sink);
+        engine.process(500,0,fade,false,sink,true);
         CHECK(events.empty());
         engine.process(201,0,fade,true,sink);
         CHECK((events.front()==Timed{0,0xb0,11,0}));
         CHECK((events.back()==Timed{200,0xb0,11,full}));
+
+        engine.requestReset();
+        engine.process(100,0,fade,true,sink);
+        engine.process(0,0,fade,false,sink,true);
+        fade.fadeIn=0;
+        events.clear();
+        engine.process(100,0,fade,true,sink);
+        CHECK((events.front()==Timed{0,0xb0,11,full}));
     }
     constexpr int intervals[2][5]={{0,2,4,7,9},{0,3,5,7,10}};
     for (int scale=0;scale<2;++scale) for (int root=0;root<12;++root) {

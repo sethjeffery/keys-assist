@@ -60,6 +60,9 @@ static void testFadeIn(){
         run(4800,(int)std::lround(full*.375));
         f.h.play=false;f.midi.clear();f.block();
         CHECK(f.p.currentSectionIndex()==-1);
+        for(auto event:f.midi) CHECK(!event.getMessage().isControllerOfType(11));
+        f.midi.clear();f.block();CHECK(f.midi.isEmpty());
+
         f.h.play=true;f.h.beat=0;
         run(9601,full);
     }

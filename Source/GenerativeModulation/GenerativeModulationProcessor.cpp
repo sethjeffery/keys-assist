@@ -65,6 +65,7 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
     modulation.readInto(settings);
 
     const bool enabled=!bypassed && playback.canRender(frames) && (transport ? host.playing : read(run)>.5f);
+    const bool holdFadeOnStop=transport && !host.playing && !bypassed;
     const bool passCCs=bypassed || read(passCC)>.5f;
     incoming.clear();
     incoming.addEvents(midi,0,-1,0);
@@ -72,7 +73,7 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
     engine.process(frames,0,settings,enabled,[&](generative::Event event) {
         const juce::uint8 bytes[]={(juce::uint8)event.status,(juce::uint8)event.data1,(juce::uint8)event.data2};
         midi.addEvent(bytes,3,event.offset);
-    });
+    },holdFadeOnStop);
     for (const auto message:incoming)
         if (passCCs || (message.data[0] & 0xf0)!=0xb0)
             midi.addEvent(message.data,message.numBytes,message.samplePosition);
