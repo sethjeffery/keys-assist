@@ -22,14 +22,16 @@ Play a backing track once, repeat a drum loop, or crossfade between pad recordin
 | Layer transitions between ambient pads | Leave **Loop** checked and set **Crossfade** long enough for the recordings to overlap smoothly. |
 | Start and stop with MainStage | Set **Playback** to **Transport** and use MainStage’s transport. In this mode the plug-in’s Play button follows the host. |
 
-**Loop** is on by default and applies to the instance. The loop uses the file’s full length, including any silence at either end. For tempo-critical loops, export a WAV, AIFF, or FLAC at the intended tempo and test it against your click.
+**Loop** is on by default and applies to the instance. With **Crossfade** at **0 s**, the repeat uses the file’s full length, including any silence at either end. For tempo-critical loops, export a WAV, AIFF, or FLAC at the intended tempo and test it against your click.
 
 ## Switch recordings live
 
 Assign a second recording to a different pad. While the first is playing, click the second pad to switch. The white outline shows the selected pad. The teal fills show each recording’s audio level, so both pads can light during a crossfade.
 
-- **Crossfade** controls overlap when you switch pads. **0 s** switches immediately.
+- **Crossfade** controls overlap when you switch pads or when a loop repeats. A 2 s loop crossfade blends the opening 2 seconds into the final 2 seconds, then continues from 2 seconds into the file. Each repeat is shortened by the overlap. **0 s** switches or wraps immediately.
 - **Fade** controls the level ramp when starting and stopping. **0 s** starts or stops immediately.
+
+Fade and Crossfade use at most half the recording’s duration. When switching pads, the shorter recording sets that limit. Your dial settings carry over when you select a longer recording.
 - **Volume** controls the plug-in output before the MainStage channel-strip fader.
 
 Selecting an empty pad leaves the current recording playing. If you assign a file to that pad, it switches once the file is ready. To replace a file that is currently sounding, switch away or stop first.

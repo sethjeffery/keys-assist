@@ -218,6 +218,47 @@ int main(int argc, char** argv) {
             check(recalled.parameters.getParameter("loop")->getValue() == 0, "Loop setting was not restored");
             std::cout << "PASS: resampled loop boundaries, one-shot EOF and restart, and Loop recall\n";
         }
+        {
+            auto overlapFile = juce::File("/private/tmp").getNonexistentChildFile("pad-overlap-test", ".wav");
+            Cleanup overlapCleanup {overlapFile};
+            std::unique_ptr<juce::OutputStream> overlapOutput = overlapFile.createOutputStream();
+            auto overlapWriter = format.createWriterFor(overlapOutput, juce::AudioFormatWriterOptions{}
+                .withSampleRate(24000).withNumChannels(1).withBitsPerSample(16));
+            check(overlapWriter != nullptr, "overlap fixture writer");
+            juce::AudioBuffer<float> quarters(1, 9600);
+            for (int i = 0; i < quarters.getNumSamples(); ++i)
+                quarters.setSample(0, i, 0.1f + 0.2f * (i / 2400));
+            check(overlapWriter->writeFromAudioSampleBuffer(quarters, 0, 9600), "overlap fixture write");
+            overlapWriter.reset();
+
+            MultitrackPlaybackProcessor player;
+            player.loadFile(0, overlapFile); waitForLoad(player, 0);
+            player.prepareToPlay(24000, 12001);
+            player.parameters.getParameter("fade")->setValueNotifyingHost(0);
+            auto* crossfade = player.parameters.getParameter("crossfade");
+            auto* loop = player.parameters.getParameter("loop");
+            juce::AudioBuffer<float> rendered(2, 12001);
+            const auto matches = [&](int sample, double source) {
+                return std::abs(rendered.getSample(0, sample) - source * 0.8 / std::sqrt(12.0)) < 0.0001;
+            };
+            crossfade->setValueNotifyingHost(crossfade->convertTo0to1(0.1f));
+            player.setPlaying(true);
+            player.processBlock(rendered, midi);
+            check(matches(7200, 0.7) && matches(8400, 0.4) && matches(9600, 0.3),
+                  "loop did not overlap the final tenth of a second with the opening");
+
+            crossfade->setValueNotifyingHost(crossfade->convertTo0to1(2.0f));
+            player.setPlaying(true);
+            player.processBlock(rendered, midi);
+            check(matches(4800, 0.5) && matches(7200, 0.5) && matches(9600, 0.5),
+                  "loop crossfade exceeded half the recording");
+            loop->setValueNotifyingHost(0);
+            player.setPlaying(true);
+            player.processBlock(rendered, midi);
+            check(matches(8400, 0.7) && matches(9600, 0) && !player.isPlaying(),
+                  "one-shot playback used the loop overlap");
+            std::cout << "PASS: loop self-crossfade, half-length limit, and one-shot isolation\n";
+        }
         float previous = audio.getSample(0, 127);
         for (int block = 0; block < 2500; ++block) {
             if (block % 7 == 0) midi.addEvent(juce::MidiMessage::noteOn(1, 60 + (block / 7) % 12, (juce::uint8) 100), 17);
@@ -277,7 +318,7 @@ int main(int argc, char** argv) {
             live.processBlock(audio, midi);
             check(live.getPadGainForTesting(0) > 0.79f && live.getPadGainForTesting(4) == 0, "selecting empty E interrupted C");
             live.loadFile(4, file); waitForLoad(live, 4);
-            for (int i = 0; i < 94; ++i) live.processBlock(audio, midi);
+            for (int i = 0; i < 9; ++i) live.processBlock(audio, midi);
             check(live.isPlaying(), "live assignment stopped playback");
             check(live.getPadGainForTesting(0) > 0.4f && live.getPadGainForTesting(0) < 0.7f
                   && live.getPadGainForTesting(4) > 0.4f && live.getPadGainForTesting(4) < 0.7f,
@@ -298,10 +339,10 @@ int main(int argc, char** argv) {
                 juce::FileOutputStream png(juce::File("/private/tmp/padplayer-editor-preview.png"));
                 check(png.openedOk() && png.setPosition(0) && png.truncate().wasOk() && juce::PNGImageFormat().writeImageToStream(image, png), "editor preview failed");
             }
-            for (int i = 0; i < 75; ++i) live.processBlock(audio, midi);
+            for (int i = 0; i < 8; ++i) live.processBlock(audio, midi);
             check(live.getPadGainForTesting(0) < 0.05f && live.getPadGainForTesting(0) > 0,
                   "outgoing fade didn't taper near silence");
-            for (int i = 0; i < 30; ++i) live.processBlock(audio, midi);
+            for (int i = 0; i < 3; ++i) live.processBlock(audio, midi);
             check(live.getPadGainForTesting(0) == 0 && live.getPadGainForTesting(4) > 0.79f, "crossfade didn't finish cleanly");
             const auto settledGain = live.getPadGainForTesting(4);
             live.processBlock(audio, midi);
@@ -328,16 +369,16 @@ int main(int argc, char** argv) {
             audio.setSize(2, 1);
             float previousLevel = live.getPadGainForTesting(4);
             float largestStep = 0;
-            for (int i = 0; i < 4800; ++i) {
+            for (int i = 0; i < 2400; ++i) {
                 live.processBlock(audio, midi);
                 const auto level = live.getPadGainForTesting(4);
                 check(level <= previousLevel && level >= 0, "master fade not monotonic");
                 largestStep = juce::jmax(largestStep, previousLevel - level);
-                if (i == 4319) check(level < 0.025f && level > 0, "master fade didn't taper toward silence");
+                if (i == 2159) check(level < 0.025f && level > 0, "master fade didn't taper toward silence");
                 previousLevel = level;
             }
             live.processBlock(audio, midi);
-            check(live.getPadGainForTesting(4) == 0 && largestStep < 0.0003f, "master fade ended abruptly or remained audible");
+            check(live.getPadGainForTesting(4) == 0 && largestStep < 0.0006f, "master fade ended abruptly or remained audible");
             live.releaseResources();
             check(live.getPadGainForTesting(0) == 0 && live.getPadGainForTesting(4) == 0, "meters weren't cleared on release");
             audio.setSize(2, 128);
@@ -536,6 +577,16 @@ int main(int argc, char** argv) {
             if (!reopened) juce::Thread::sleep(2);
         }
         check(reopened && diskStream.isReaderOpen(), "idle stream didn't reopen on demand");
+        diskStream.setDemand(340000, 140000);
+        bool bothPositionsReady = false;
+        for (int retry = 0; retry < 500 && !bothPositionsReady; ++retry) {
+            bothPositionsReady = diskStream.readFrame(340000, 0, stalled)
+                && diskStream.readFrame(370000, 0, stalled)
+                && diskStream.readFrame(140000, 0, stalled)
+                && diskStream.readFrame(170000, 0, stalled);
+            if (!bothPositionsReady) juce::Thread::sleep(2);
+        }
+        check(bothPositionsReady, "stream did not read ahead at both overlap positions");
         diskStream.setDemand(-1);
         {
             MultitrackPlaybackProcessor stalledPlayer;

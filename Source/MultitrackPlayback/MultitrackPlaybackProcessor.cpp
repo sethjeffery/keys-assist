@@ -215,6 +215,7 @@ void MultitrackPlaybackProcessor::rewindVoice(int key) {
     const auto index = (size_t) key;
     auto& voice = voices[index];
     voice.phase = 0;
+    voice.overlap = 0;
     voice.streamGain = 1;
     voice.buffering = false;
     voice.lastFrame = {};
@@ -230,13 +231,19 @@ void MultitrackPlaybackProcessor::beginTransition(int key) {
     const auto& voice = voices[(size_t) key];
     if (voice.gain <= 0 || voice.phase >= sample->getLength() * sampleRateHz)
         rewindVoice(key);
-    else
-        sample->setDemand((juce::int64) (voice.phase / sampleRateHz));
-    activeKey = key;
-    for (auto& item : voices)
+    double seconds = parameters.getRawParameterValue("crossfade")->load();
+    seconds = std::min(seconds, 0.5 * sample->getLength() / sample->getSampleRate());
+    for (size_t i = 0; i < voices.size(); ++i) {
+        auto& item = voices[i];
         item.transitionGain = item.gain;
+        if (item.gain > 0 && audioBank->samples[i]) {
+            const auto& tail = *audioBank->samples[i];
+            seconds = std::min(seconds, 0.5 * tail.getLength() / tail.getSampleRate());
+        }
+    }
+    activeKey = key;
     transitionPosition = 0;
-    transitionSamples = juce::jmax(1, (int) (sampleRateHz * parameters.getRawParameterValue("crossfade")->load()));
+    transitionSamples = juce::jmax(1, (int) (sampleRateHz * seconds));
 }
 void MultitrackPlaybackProcessor::processBlock(juce::AudioBuffer<float>& output, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
@@ -254,10 +261,13 @@ void MultitrackPlaybackProcessor::processBlock(juce::AudioBuffer<float>& output,
     else if (desiredKey >= 0) beginTransition(desiredKey);
     output.clear();
     std::array<float, 12> peaks {};
-    const auto updateDemand = [this](int k, bool sounding) {
+    const auto updateDemand = [this, loop](int k, bool sounding) {
         if (auto* stream = audioBank->samples[(size_t) k].get()) {
-            const auto frame = (juce::int64) (voices[(size_t) k].phase / sampleRateHz);
-            stream->setDemand(sounding && frame < stream->getLength() ? frame : -1);
+            const auto& voice = voices[(size_t) k];
+            const auto frame = (juce::int64) (voice.phase / sampleRateHz);
+            const auto head = sounding && loop && voice.overlap > TrackStream::openingFrames * sampleRateHz
+                ? (juce::int64) ((voice.phase + voice.overlap) / sampleRateHz - stream->getLength()) : -1;
+            stream->setDemand(sounding && frame < stream->getLength() ? frame : -1, head);
         }
     };
     for (int k = 0; k < 12; ++k)
@@ -265,7 +275,16 @@ void MultitrackPlaybackProcessor::processBlock(juce::AudioBuffer<float>& output,
     auto event = midi.cbegin();
     const float volumeTarget = parameters.getRawParameterValue("volume")->load();
     const float volumeStep = 1.0f / (float) juce::jmax(1.0, sampleRateHz * 0.02);
-    const float step = 1.0f / (float) juce::jmax(1.0, sampleRateHz * parameters.getRawParameterValue("fade")->load());
+    const double fadeSeconds = parameters.getRawParameterValue("fade")->load();
+    const double crossfadeSeconds = parameters.getRawParameterValue("crossfade")->load();
+    std::array<double, 12> loopOverlaps {};
+    if (loop)
+        for (size_t k = 0; k < loopOverlaps.size(); ++k)
+            if (const auto& sample = audioBank->samples[k])
+                loopOverlaps[k] = std::min(0.5 * sample->getLength(),
+                    std::round(crossfadeSeconds * sample->getSampleRate())) * sampleRateHz;
+    int fadeKey = -2;
+    float step = 1;
     for (int i = 0; i < output.getNumSamples(); ++i) {
         while (event != midi.cend() && (*event).samplePosition <= i) {
             const auto metadata = *event;
@@ -280,6 +299,13 @@ void MultitrackPlaybackProcessor::processBlock(juce::AudioBuffer<float>& output,
         if (state == Playback::starting && playback.compare_exchange_strong(state, Playback::running)) {
             if (activeKey >= 0) rewindVoice(activeKey);
             masterPosition = 0;
+        }
+        if (activeKey != fadeKey) {
+            fadeKey = activeKey;
+            const auto* sample = activeKey >= 0 ? audioBank->samples[(size_t) activeKey].get() : nullptr;
+            const double seconds = sample
+                ? std::min(fadeSeconds, 0.5 * sample->getLength() / sample->getSampleRate()) : fadeSeconds;
+            step = 1.0f / (float) juce::jmax(1.0, sampleRateHz * seconds);
         }
         const float destination = state == Playback::stopped ? 0.0f : 1.0f;
         masterPosition += juce::jlimit(-step, step, destination - masterPosition);
@@ -305,11 +331,27 @@ void MultitrackPlaybackProcessor::processBlock(juce::AudioBuffer<float>& output,
             auto& phase = voice.phase;
             const auto end = sample->getLength() * sampleRateHz;
             if (phase >= end) continue;
+            if (!loop) voice.overlap = 0;
+            const auto overlap = loopOverlaps[(size_t) k];
+            if (loop && voice.overlap <= 0 && phase >= end - overlap)
+                voice.overlap = overlap;
+
             const auto index = (juce::int64) (phase / sampleRateHz);
-            const float fraction = !loop && index == sample->getLength() - 1
+            const bool wrapInterpolation = loop && voice.overlap <= 0;
+            const float fraction = !wrapInterpolation && index == sample->getLength() - 1
                 ? 0.0f : (float) ((phase - index * sampleRateHz) / sampleRateHz);
             float frame[2] {};
-            const bool ready = sample->readFrame(index, fraction, frame);
+            bool ready = sample->readFrame(index, fraction, frame);
+            if (ready && voice.overlap > 0) {
+                const auto head = phase - (end - voice.overlap);
+                const auto headIndex = (juce::int64) (head / sampleRateHz);
+                const auto headFraction = (float) ((head - headIndex * sampleRateHz) / sampleRateHz);
+                float headFrame[2] {};
+                ready = sample->readFrame(headIndex, headFraction, headFrame);
+                const float mix = (float) (head / voice.overlap);
+                for (int ch = 0; ch < 2; ++ch)
+                    frame[ch] += mix * (headFrame[ch] - frame[ch]);
+            }
             auto& streamGain = voice.streamGain;
             if (ready) {
                 streamGain = juce::jmin(1.0f, streamGain + 1.0f / 128);
@@ -329,14 +371,18 @@ void MultitrackPlaybackProcessor::processBlock(juce::AudioBuffer<float>& output,
                 // Whole-Hz rates advance in integer steps, so fractional frame error cannot move the wrap.
                 phase += sample->getSampleRate();
                 if (phase >= end) {
-                    if (loop) phase = std::fmod(phase, end);
-                    else if (k == activeKey && !transportMode) {
+                    if (loop) {
+                        // The overlapping opening has already played, so continue from its end.
+                        const auto skipped = voice.overlap > 0 ? voice.overlap : overlap;
+                        phase = skipped + std::fmod(phase - end, end - skipped);
+                        voice.overlap = 0;
+                    } else if (k == activeKey && !transportMode) {
                         auto running = Playback::running;
                         playback.compare_exchange_strong(running, Playback::stopped);
                     }
                 }
             } else {
-                sample->setDemand(index);
+                updateDemand(k, true);
             }
         }
     }

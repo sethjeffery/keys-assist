@@ -72,7 +72,7 @@ private:
     Bank* audioBank = nullptr;
     struct Voice {
         // Source frame position scaled by the host sample rate.
-        double phase = 0;
+        double phase = 0, overlap = 0;
         float gain = 0, transitionGain = 0, streamGain = 1;
         std::array<float, 2> lastFrame {};
         bool buffering = false;

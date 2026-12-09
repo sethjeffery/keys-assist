@@ -64,7 +64,7 @@ bool TrackStream::readFrame(juce::int64 frame, float fraction, float* stereo) no
     return true;
 }
 
-bool TrackStream::fillPage(juce::int64 number, const std::array<juce::int64, 3>& wanted) {
+bool TrackStream::fillPage(juce::int64 number, const std::array<juce::int64, pageCount>& wanted) {
     for (auto& page : pages) if (page.number.load() == number) return false;
     for (int i = 0; i < pageCount; ++i) {
         auto& page = pages[(size_t) i];
@@ -106,7 +106,14 @@ void TrackStream::run() {
         }
         const auto first = juce::jmax<juce::int64>(frame, openingFrames) / pageFrames;
         const auto count = (length + pageFrames - 1) / pageFrames;
-        const std::array<juce::int64, 3> wanted { first % count, (first + 1) % count, (first + 2) % count };
+        const auto head = headDemand.load();
+        const auto second = juce::jmax<juce::int64>(head, openingFrames) / pageFrames;
+        // During long overlaps, keep a current page and a read-ahead page for each position.
+        const std::array<juce::int64, pageCount> wanted {
+            first % count, (first + 1) % count,
+            (head >= 0 ? second : first + 2) % count,
+            (head >= 0 ? second + 1 : first + 2) % count
+        };
         bool filled = false;
         for (const auto number : wanted) {
             if (number * pageFrames < openingFrames) continue;

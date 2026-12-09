@@ -16,7 +16,10 @@ public:
     TrackStream(const juce::File&, std::unique_ptr<juce::AudioFormatReader>);
     ~TrackStream() override;
     bool readFrame(juce::int64 frame, float fraction, float* stereo) noexcept;
-    void setDemand(juce::int64 frame) noexcept { demand.store(frame); }
+    void setDemand(juce::int64 frame, juce::int64 loopHead = -1) noexcept {
+        headDemand.store(loopHead);
+        demand.store(frame);
+    }
     double getSampleRate() const noexcept { return rate; }
     juce::int64 getLength() const noexcept { return length; }
     size_t getBufferBytes() const noexcept;
@@ -37,7 +40,7 @@ private:
     const juce::int64 length;
     juce::AudioBuffer<float> opening;
     std::array<Page, pageCount> pages;
-    std::atomic<juce::int64> demand {-1};
+    std::atomic<juce::int64> demand {-1}, headDemand {-1};
     std::atomic<int> hazard {-1};
     std::atomic<bool> readError {false}, readerOpen {true};
 #if defined(MULTITRACK_PLAYBACK_TESTING)
@@ -47,7 +50,7 @@ private:
     juce::AudioFormatManager formats;
 
     bool decode(juce::AudioBuffer<float>&, juce::int64 start, int count);
-    bool fillPage(juce::int64 number, const std::array<juce::int64, 3>& wanted);
+    bool fillPage(juce::int64 number, const std::array<juce::int64, pageCount>& wanted);
     void run() override;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TrackStream)
 };

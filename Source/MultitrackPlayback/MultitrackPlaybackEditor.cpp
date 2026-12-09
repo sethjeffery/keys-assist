@@ -89,7 +89,9 @@ MultitrackPlaybackEditor::MultitrackPlaybackEditor(MultitrackPlaybackProcessor& 
         label->setFont(juce::FontOptions(13.0f));
         label->setColour(juce::Label::textColourId, juce::Colour(0xffa8bdc6));
     }
+    crossfade.setTooltip("Overlap when switching tracks or looping, limited to half the track length.");
     crossfade.setTextValueSuffix(" s");
+    fade.setTooltip("Fade time for Play and Stop, limited to half the current track length.");
     fade.setTextValueSuffix(" s");
     crossfadeAttach=std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.parameters,"crossfade",crossfade);
     fadeAttach=std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.parameters,"fade",fade);
