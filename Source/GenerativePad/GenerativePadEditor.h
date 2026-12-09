@@ -20,10 +20,12 @@ private:
         void paintButton(juce::Graphics&,bool,bool) override;
     };
     PlaybackButton play;
+    HelpButton help;
     juce::Component playbackPanel;
     keys_assist::ModulationPanel lfoPanel{padProcessor.parameters,padProcessor.modulation};
     GlobalPanel globalPanel;
     keys_assist::FadeInControl fadeIn{globalPanel,padProcessor.parameters};
+    HelpPage performancePage, modulationPage, globalPage;
     PluginTabs tabs;
     std::array<juce::Label,6> labels;
     std::array<juce::ComboBox,3> choices;

@@ -6,21 +6,9 @@ namespace keys_assist {
 inline constexpr int midiCCCount = 120;
 using UsedControllers = std::array<bool, midiCCCount>;
 
-inline juce::String controllerLabel(int number)
-{
-    auto label = "CC " + juce::String(number);
-    if (const auto* name = juce::MidiMessage::getControllerName(number))
-        label += " - " + juce::String(name);
-    return label;
-}
-
-inline juce::PopupMenu controllerMenu(const UsedControllers& used = {}, int selected = -1)
-{
-    juce::PopupMenu menu;
-    for (int number = 0; number < midiCCCount; ++number)
-        menu.addItem(number + 1, controllerLabel(number), !used[(size_t) number], number == selected);
-    return menu;
-}
+juce::String controllerLabel(int number);
+void showControllerPicker(juce::Component& target, const UsedControllers& used, int selected,
+                          std::function<void(int)> choose);
 
 inline std::unique_ptr<juce::AudioParameterFloat> fadeInParameter(int version)
 {

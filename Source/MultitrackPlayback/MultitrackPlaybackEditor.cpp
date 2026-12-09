@@ -45,7 +45,25 @@ void FileButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
     g.drawText(getButtonText(), getLocalBounds().withTrimmedLeft(50).withTrimmedRight(20), juce::Justification::centredLeft, true);
 }
 
-MultitrackPlaybackEditor::MultitrackPlaybackEditor(MultitrackPlaybackProcessor& p):AudioProcessorEditor(p),padProcessor(p) {
+MultitrackPlaybackEditor::MultitrackPlaybackEditor(MultitrackPlaybackProcessor& p)
+    : AudioProcessorEditor(p), padProcessor(p),
+      help([this](bool showing) {
+          for (auto* child : getChildren())
+              if (child != &play && child != &help && child != &documentation)
+                  child->setVisible(!showing);
+          documentation.setVisible(showing);
+          repaint();
+      }),
+      documentation({
+          {"Pads C–B", "Select a pad by key. Loaded pads crossfade while playback is running."},
+          {"Assign audio", "Load or replace the audio file for the selected pad."},
+          {"Playback", "Use Manual mode or follow the host transport."},
+          {"Loop", "Repeats the audio when it reaches the end."},
+          {"Trigger via MIDI note", "Select pads with MIDI notes from any octave. Releasing a note leaves its pad selected."},
+          {"Crossfade", "Sets how long audio overlaps when switching pads."},
+          {"Fade", "Sets the fade time when playback starts or stops."},
+          {"Volume", "Sets the overall playback level."}
+      }) {
     for(int i=0;i<12;++i) {
         keys[(size_t)i]=std::make_unique<PadButton>(keys_assist::pitchClassNames[i]);
         keys[(size_t)i]->setComponentID(MultitrackPlaybackProcessor::getPadParameterID(i));
@@ -72,6 +90,8 @@ MultitrackPlaybackEditor::MultitrackPlaybackEditor(MultitrackPlaybackProcessor& 
     addAndMakeVisible(choose);addAndMakeVisible(play);
     addAndMakeVisible(crossfade);addAndMakeVisible(fade);addAndMakeVisible(volume);
     addAndMakeVisible(crossfadeLabel);addAndMakeVisible(fadeLabel);addAndMakeVisible(volumeLabel);
+    addAndMakeVisible(help);
+    addChildComponent(documentation);
     crossfadeLabel.setText("Crossfade",juce::dontSendNotification);
     fadeLabel.setText("Fade",juce::dontSendNotification);
     volumeLabel.setText("Volume",juce::dontSendNotification);
@@ -135,12 +155,19 @@ void MultitrackPlaybackEditor::timerCallback() {
 void MultitrackPlaybackEditor::paint(juce::Graphics& g) {
     g.fillAll(pluginBackground);
     drawPluginTitle(g, padProcessor.getName(), getWidth());
+    if (help.getToggleState()) {
+        g.setColour(tabContentColour);
+        g.fillRoundedRectangle(documentation.getBounds().toFloat(), 5.f);
+        return;
+    }
     g.setColour(juce::Colour(0xff2b3b43));
     const float y = (float) choose.getBottom() + 18;
     g.drawLine(24, y, (float) getWidth() - 24, y, 1);
 }
 void MultitrackPlaybackEditor::resized() {
-    play.layout(getWidth());
+    play.layout(getWidth() - 44);
+    help.layout(getWidth());
+    documentation.setBounds(getLocalBounds().reduced(12).withTop(72));
     auto r = getLocalBounds().reduced(24).withTrimmedTop(50);
     const auto top = r.removeFromTop(60);
     for (int i = 0; i < 12; ++i) {

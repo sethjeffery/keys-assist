@@ -18,7 +18,8 @@ struct Modulator {
     Type type=Type::absent;
     int minimum=23,maximum=127,waitMin=25,waitMax=45,glideMin=15,glideMax=35;
     Wave waveform=Wave::sine;
-    int period=25;
+    int period=25, phaseDegrees=0;
+    bool lfoSync=false, invert=false;
     int envelopeLength=2;
     bool loop=true;
     Trigger trigger=Trigger::start;
@@ -42,6 +43,11 @@ inline double waveformValue(Wave wave,double phase) {
         case Wave::square: return phase<.5 ? 0 : 1;
     }
     return 0;
+}
+inline double lfoValue(const Modulator& mod,double phase) {
+    phase+=mod.phaseDegrees/360.;
+    const auto value=waveformValue(mod.waveform,phase-std::floor(phase));
+    return mod.invert ? 1-value : value;
 }
 inline double lfoSeconds(int period) {
     const double proportion=period*.01;

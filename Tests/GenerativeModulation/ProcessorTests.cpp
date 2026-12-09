@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "GenerativeModulationProcessor.h"
+#include "../../Source/Shared/MidiControls.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -44,6 +45,7 @@ static void testEnvelope(modulator::Trigger trigger,bool loop) {
     midi.addEvent(juce::MidiMessage::noteOff(2,64),200);
     midi.addEvent(juce::MidiMessage::noteOn(1,65,(juce::uint8)100),500);
     processor.processBlock(audio,midi);
+    CHECK(processor.beatsPerBar.load()==6);
     std::vector<int> starts,ends;
     for (const auto event:midi) {
         const auto message=event.getMessage();
@@ -127,22 +129,64 @@ static void testDynamicBank() {
     CHECK(restored.modulators()[1].type==Type::absent);
 }
 
+static void testLfoControls() {
+    using namespace modulator;
+    GenerativeModulationProcessor processor;
+    processor.prepareToPlay(1000,128);
+    set(processor,"mode",1);
+    set(processor,"run",1);
+    Modulator lfo;
+    lfo.type=Type::lfo;
+    lfo.waveform=Wave::square;
+    lfo.period=0;
+    lfo.lfoSync=true;
+    lfo.phaseDegrees=90;
+    lfo.invert=true;
+    lfo.minimum=10; lfo.maximum=100;
+    processor.setModulator(1,lfo);
+    juce::AudioBuffer<float> audio(0,70);
+    juce::MidiBuffer midi;
+    processor.processBlock(audio,midi);
+    std::vector<std::pair<int,int>> values;
+    for (auto event:midi) if (const auto message=event.getMessage();message.isControllerOfType(1))
+        values.emplace_back(event.samplePosition,message.getControllerValue());
+    CHECK((values==std::vector<std::pair<int,int>>{{0,100},{45,10}}));
+
+    juce::MemoryBlock state;
+    processor.getStateInformation(state);
+    GenerativeModulationProcessor restored;
+    restored.setStateInformation(state.getData(),(int)state.getSize());
+    CHECK(restored.modulators()[1].lfoSync && restored.modulators()[1].invert);
+    CHECK(restored.modulators()[1].phaseDegrees==90);
+}
+
 static void testEditor() {
     GenerativeModulationProcessor processor;
     const std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorIfNeeded());
     CHECK(editor && editor->getWidth()>0);
     juce::TextButton *add=nullptr,*remove=nullptr;
-    juce::ComboBox* type=nullptr;
+    juce::ComboBox *type=nullptr,*length=nullptr;
+    juce::Label* current=nullptr;
     juce::Component* graph=nullptr;
     std::function<void(juce::Component&)> collect=[&](auto& component) {
         if (component.getTitle()=="Add modulator") add=dynamic_cast<juce::TextButton*>(&component);
         if (component.getTitle()=="Remove selected modulator") remove=dynamic_cast<juce::TextButton*>(&component);
         if (component.getTitle()=="Modulator type") type=dynamic_cast<juce::ComboBox*>(&component);
+        if (component.getTitle()=="Envelope length") length=dynamic_cast<juce::ComboBox*>(&component);
+        if (auto* label=dynamic_cast<juce::Label*>(&component);label && label->getText().startsWith("Current"))
+            current=label;
         if (component.getComponentID()=="modulatorGraph") graph=&component;
         for(auto* child:component.getChildren()) collect(*child);
     };
     collect(*editor);
-    CHECK(add && remove && type && graph);
+    CHECK(add && remove && type && length && graph && current);
+    CHECK(current->getText()=="Current: -");
+    auto* help=dynamic_cast<juce::Button*>(editor->findChildWithID("help"));
+    CHECK(help && add->getParentComponent()->isVisible());
+    help->setToggleState(true,juce::sendNotificationSync);
+    CHECK(!add->getParentComponent()->isVisible());
+    help->setToggleState(false,juce::sendNotificationSync);
+    CHECK(add->getParentComponent()->isVisible());
     add->onClick();
     CHECK(processor.modulators()[2].type==modulator::Type::random);
     type->setSelectedId(2,juce::sendNotificationSync);
@@ -150,6 +194,9 @@ static void testEditor() {
     CHECK(editor->createComponentSnapshot(editor->getLocalBounds()).isValid());
     type->setSelectedId(3,juce::sendNotificationSync);
     CHECK(processor.modulators()[2].type==modulator::Type::envelope && graph->isVisible());
+    length->setSelectedId(6,juce::sendNotificationSync);
+    CHECK(processor.modulators()[2].envelopeLength==5);
+    CHECK(editor->createComponentSnapshot(editor->getLocalBounds()).isValid());
     auto mouse=[&](float x,float y) {
         const auto time=juce::Time::getCurrentTime();
         return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},
@@ -169,7 +216,11 @@ static void testEditor() {
 
 int main() {
     juce::ScopedJuceInitialiser_GUI init;
+    CHECK(keys_assist::controllerLabel(1)=="CC 1 - Mod Wheel");
+    CHECK(keys_assist::controllerLabel(33)=="CC 33 - Modulation Wheel LSB");
+    CHECK(keys_assist::controllerLabel(64)=="CC 64 - Sustain");
     testDynamicBank();
+    testLfoControls();
     testEditor();
     for (auto trigger:{modulator::Trigger::start,modulator::Trigger::firstNote,modulator::Trigger::everyNote})
         testEnvelope(trigger,false);

@@ -6,7 +6,7 @@ add_subdirectory(JUCE)
 include(CTest)
 
 juce_add_binary_data(KeysAssistAssets SOURCES Source/Assets/overlay.png)
-set(shared_editor Source/Shared/EditorComponents.cpp)
+set(shared_editor Source/Shared/EditorComponents.cpp Source/Shared/MidiControls.cpp)
 
 function(configure_keys_assist_plugin target)
   juce_generate_juce_header(${target})

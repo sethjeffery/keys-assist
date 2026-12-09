@@ -47,16 +47,55 @@ void GenerativePadEditor::LockButton::paintButton(juce::Graphics& g,bool hover,b
     if (locked) path.lineTo(shackle+6,y);
     g.strokePath(path,juce::PathStrokeType(1.2f));
 }
-GenerativePadEditor::GenerativePadEditor(GenerativePadProcessor& p):AudioProcessorEditor(p),padProcessor(p) {
+GenerativePadEditor::GenerativePadEditor(GenerativePadProcessor& p)
+    : AudioProcessorEditor(p),padProcessor(p),
+      help([this](bool showing) {
+          for (auto* page : {&performancePage,&modulationPage,&globalPage})
+              page->showHelp(showing);
+      }),
+      performancePage(playbackPanel,{
+          {"Root Key","Switches the key. Each root key has its own unique notes."},
+          {"Load preset","Quick setup of all notes to fit a specific playing style."},
+          {"Copy to all","Transposes current notes and locks to all other roots."},
+          {"Chord Movement","Moves notes together. Turn off to move notes independently."},
+          {"Sync","Switches between host-synced and free-running timing."},
+          {"Movement","Sets how long unlocked notes hold before moving."},
+          {"Density","Sets how many unlocked notes can play together."},
+          {"Space","Sets how long to wait between notes."},
+          {"Jump Bias","Sets the preference for wider melodic pitch jumps."},
+          {"Velocity","Sets the MIDI velocity range for generated notes."},
+          {"Keyboard and locks","Click keys to select notes. Lock notes to sustain them as drones. Scroll for more octaves."}
+      }),
+      modulationPage(lfoPanel,{
+          {"Modulator","Enables up to 4 slots of modulating MIDI CC values. Each modulator will randomly glide between a range of values."},
+          {"MIDI CC","Specifies the CC controller number."},
+          {"Value","Sets the range for new target values."},
+          {"Wait","Sets the wait time between modulation changes."},
+          {"Glide","Sets how slowly the modulation glides to each target."},
+          {"Current","See the CC value being sent."}
+      }),
+      globalPage(globalPanel,{
+          {"Playback Mode","Follows the host transport or start and stop manually."},
+          {"Run","Starts or stops playback in Manual mode, just like the Play button."},
+          {"Fade In","Sets the MIDI expression (CC11) fade-in time at startup."},
+          {"Output MIDI Channel","Sets the MIDI channel for generated notes and CCs."},
+          {"Pass MIDI Notes","Determines whether incoming notes are passed to the instrument."},
+          {"Pass MIDI CC","Determines whether incoming CC messages are passed to the instrument."},
+          {"Set Root Key from MIDI","Allows you to change the root key using incoming MIDI messages."},
+          {"Root Input Channel","Specifies the MIDI channel for root triggers."},
+          {"Root Input Octave","Limits root triggering to a specific octave."},
+          {"Consume Root Key Notes","Ensures that root trigger notes are not passed to the instrument."}
+      }) {
     look.setColour(juce::ResizableWindow::backgroundColourId,pluginBackground);
     look.setColour(juce::Slider::rotarySliderFillColourId,juce::Colour(0xff43c6b1));
     look.setColour(juce::Slider::thumbColourId,juce::Colour(0xff43c6b1));
     look.setColour(juce::ToggleButton::tickColourId,juce::Colour(0xff43c6b1));
     setLookAndFeel(&look);
     addAndMakeVisible(play);
-    tabs.addTab("Performance",tabContentColour,&playbackPanel,false);
-    tabs.addTab("Modulation",tabContentColour,&lfoPanel,false);
-    tabs.addTab("Global",tabContentColour,&globalPanel,false);
+    addAndMakeVisible(help);
+    tabs.addTab("Performance",tabContentColour,&performancePage,false);
+    tabs.addTab("Modulation",tabContentColour,&modulationPage,false);
+    tabs.addTab("Global",tabContentColour,&globalPage,false);
     addAndMakeVisible(tabs);
     auto& rootParameter=*dynamic_cast<juce::AudioParameterChoice*>(p.parameters.getParameter(p.ids[p.root]));
     rootLabel.setText(rootParameter.getName(40),juce::dontSendNotification);
@@ -232,7 +271,8 @@ void GenerativePadEditor::Keyboard::paintOverChildren(juce::Graphics& g) {
     }
 }
 void GenerativePadEditor::resized() {
-    play.layout(getWidth());
+    play.layout(getWidth()-44);
+    help.layout(getWidth());
     tabs.setBounds(12,72,776,getHeight()-85);
     const auto left=GlobalPanel::playbackX, right=GlobalPanel::midiX;
     constexpr int top=GlobalPanel::topPadding;

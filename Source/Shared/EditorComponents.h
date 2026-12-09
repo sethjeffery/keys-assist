@@ -64,6 +64,43 @@ private:
 inline const juce::Colour pluginBackground{0xff10181d};
 inline const juce::Colour tabContentColour{0xff1b272e};
 
+class HelpButton final : public juce::TextButton
+{
+public:
+    explicit HelpButton(std::function<void(bool)> showHelp);
+    void layout(int editorWidth);
+    void paintButton(juce::Graphics&, bool, bool) override;
+};
+
+class HelpPanel final : public juce::Component
+{
+public:
+    using Entries = std::initializer_list<std::pair<const char*, const char*>>;
+    explicit HelpPanel(Entries);
+    void resized() override;
+
+private:
+    struct HelpLabel : juce::Label {
+        using juce::Label::Label;
+        int layoutForWidth(int width);
+        void paint(juce::Graphics&) override;
+        juce::TextLayout layout;
+    };
+    juce::OwnedArray<HelpLabel> headings, descriptions;
+};
+
+class HelpPage final : public juce::Component
+{
+public:
+    HelpPage(juce::Component&, HelpPanel::Entries);
+    void showHelp(bool);
+    void resized() override;
+
+private:
+    juce::Component& controls;
+    HelpPanel documentation;
+};
+
 class PluginTabs final : public juce::TabbedComponent
 {
 public:

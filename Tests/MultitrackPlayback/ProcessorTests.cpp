@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
         MultitrackPlaybackProcessor p;
         for (int attempt = 0; attempt < 3; ++attempt) {
             std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-            check(editor != nullptr && editor->getNumChildComponents() == 24, "editor controls missing");
+            check(editor != nullptr, "editor missing");
             editor->setSize(900, 400);
             editor->setSize(760, 310);
             auto* loop = dynamic_cast<juce::ToggleButton*>(editor->findChildWithID("loop"));
@@ -46,11 +46,20 @@ int main(int argc, char** argv) {
             loop->setToggleState(true, juce::sendNotificationSync);
             for (int i = 0; i < editor->getNumChildComponents(); ++i)
                 check(!editor->getChildComponent(i)->getBounds().isEmpty(), "editor control has no bounds");
-            bool hasAssign = false;
-            for (int i = 0; i < editor->getNumChildComponents(); ++i)
-                if (auto* button = dynamic_cast<juce::TextButton*>(editor->getChildComponent(i)))
-                    hasAssign |= button->getButtonText() == "Assign audio";
-            check(hasAssign, "file assignment button missing");
+            auto* assign = editor->findChildWithID("assignAudio");
+            auto* play = editor->findChildWithID("playStop");
+            auto* help = dynamic_cast<juce::Button*>(editor->findChildWithID("help"));
+            check(assign && assign->isVisible() && play && help, "header or file assignment control missing");
+            help->setToggleState(true, juce::sendNotificationSync);
+            check(!assign->isVisible() && play->isVisible(), "help did not replace the controls");
+            for (auto* child : editor->getChildren())
+                if (auto* documentation = dynamic_cast<HelpPanel*>(child)) {
+                    check(documentation->isVisible(), "help is hidden");
+                    for (auto* label : documentation->getChildren())
+                        check(documentation->getLocalBounds().contains(label->getBounds()), "help text is clipped");
+                }
+            help->setToggleState(false, juce::sendNotificationSync);
+            check(assign->isVisible(), "closing help did not restore the controls");
         }
         {
             struct Host : juce::AudioPlayHead {

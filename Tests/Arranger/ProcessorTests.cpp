@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <CoreFoundation/CoreFoundation.h>
 #include "ArrangerProcessor.h"
+#include "../../Source/Shared/EditorComponents.h"
 #include <cstdio>
 #include <cstdlib>
 #include <thread>
@@ -224,7 +225,8 @@ int main(){
     }
     CHECK(addLane && removeLane && selectLane);
     addLane->onClick();
-    auto* ccMenu=juce::Component::getCurrentlyModalComponent();
+    auto* popup=juce::Component::getCurrentlyModalComponent();
+    auto* ccMenu=popup ? dynamic_cast<juce::ListBox*>(popup->getChildComponent(0)) : nullptr;
     CHECK(ccMenu && restored.song().sections[0].laneCount==1);
     CHECK(ccMenu->keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
     CHECK(ccMenu->keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
@@ -356,6 +358,32 @@ int main(){
     restored.getStateInformation(state);ArrangerProcessor ordered;ordered.setStateInformation(state.getData(),(int)state.getSize());CHECK(ordered.song().order[0]==1);
     juce::TabbedComponent* tabs=nullptr;for(auto* child:components)if(auto* tab=dynamic_cast<juce::TabbedComponent*>(child))tabs=tab;CHECK(tabs && tabs->getNumTabs()==2 && tabs->getTabNames()[0]=="Arrangements");tabs->setCurrentTabIndex(1);components.clear();collect(editor.get());bool offsetSlider=false,transposeSlider=false,channelSlider=false;for(auto* child:components)if(auto* slider=dynamic_cast<juce::Slider*>(child)){if(slider->getMinimum()==1 && slider->getMaximum()==16){channelSlider=true;slider->setValue(9,juce::sendNotificationSync);CHECK(restored.song().channel==9);}if(slider->getMinimum()==-300){offsetSlider=true;CHECK(slider->getSliderStyle()==juce::Slider::LinearHorizontal);}if(slider->getMinimum()==-12 && slider->getMaximum()==12)transposeSlider=true;}CHECK(offsetSlider && transposeSlider && channelSlider);
     auto globalImage=editor->createComponentSnapshot(editor->getLocalBounds());auto globalOutput=juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerGlobalUI.png").createOutputStream();CHECK(globalOutput && globalOutput->setPosition(0) && globalOutput->truncate().wasOk());CHECK(juce::PNGImageFormat().writeImageToStream(globalImage,*globalOutput));
+    auto* help=dynamic_cast<juce::Button*>(editor->findChildWithID("help"));
+    CHECK(help);
+    auto checkHelpPage=[&](const char* heading, bool showing) {
+        auto* page=dynamic_cast<HelpPage*>(tabs->getCurrentContentComponent());
+        CHECK(page);
+        for (auto* child:page->getChildren()) {
+            if (auto* documentation=dynamic_cast<HelpPanel*>(child)) {
+                CHECK(documentation->isVisible()==showing);
+                bool found=false;
+                for (auto* label:documentation->getChildren()) {
+                    CHECK(documentation->getLocalBounds().contains(label->getBounds()));
+                    if (auto* text=dynamic_cast<juce::Label*>(label)) found|=text->getText()==heading;
+                }
+                CHECK(found);
+            } else {
+                CHECK(child->isVisible()!=showing);
+            }
+        }
+    };
+    editor->setSize(880,650);
+    help->setToggleState(true,juce::sendNotificationSync);
+    checkHelpPage("Playback Mode",true);
+    tabs->setCurrentTabIndex(0);
+    checkHelpPage("Piano roll",true);
+    help->setToggleState(false,juce::sendNotificationSync);
+    checkHelpPage("Piano roll",false);
     // Bypass releases generated notes and passes new trigger notes unchanged.
     Fixture bypass;bypass.block();bypass.midi.clear();bypass.midi.addEvent(juce::MidiMessage::noteOn(16,37,(juce::uint8)100),20);juce::AudioBuffer<float> bypassAudio(0,128);bypass.p.processBlockBypassed(bypassAudio,bypass.midi);bool forwardedTrigger=false;for(auto event:bypass.midi)forwardedTrigger|=event.getMessage().isNoteOn() && event.getMessage().getNoteNumber()==37;CHECK(forwardedTrigger && !bypass.p.running.load());
     ArrangerProcessor probe;auto probeSong=probe.song();probeSong.count=2;std::snprintf(probeSong.sections[1].name.data(),probeSong.sections[1].name.size(),"Bridge");probeSong.sections[0].count=1;probeSong.sections[0].notes[0]={60,100,0,480};probeSong.sections[0].laneCount=1;probeSong.sections[0].lanes[0].nodeCount=2;probeSong.sections[0].lanes[0].nodes[0]={0,20};probeSong.sections[0].lanes[0].nodes[1]={1920,100};probe.update(probeSong);juce::MemoryBlock probeState;probe.getStateInformation(probeState);CHECK(juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerProbeState.bin").replaceWithData(probeState.getData(),probeState.getSize()));

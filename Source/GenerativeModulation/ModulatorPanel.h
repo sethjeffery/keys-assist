@@ -26,27 +26,31 @@ private:
         void mouseDown(const juce::MouseEvent&) override;
         void mouseDrag(const juce::MouseEvent&) override;
         bool keyPressed(const juce::KeyPress&) override;
-        juce::Rectangle<float> plot() const { return getLocalBounds().toFloat().reduced(30.f,18.f); }
+        juce::Rectangle<float> plot() const {
+            auto bounds=getLocalBounds().toFloat().reduced(30.f,18.f);
+            return panel.shown.type==modulator::Type::envelope ? bounds.withTrimmedTop(22.f) : bounds;
+        }
         ModulatorPanel& panel;
         int node=-1;
     };
 
     GenerativeModulationProcessor& processor;
     uint64_t revision=~uint64_t{0};
-    int selected=-1;
+    int selected=-1, beatsPerBar=4;
     bool syncDisplayed=false,refreshing=false;
     std::vector<int> controllers;
     Modulator shown;
     juce::ListBox list{"Modulators",this};
     juce::TextButton add{"+"}, remove{"Remove"}, ccButton;
     juce::ComboBox type,wave,length,trigger;
-    juce::ToggleButton loop{"Loop"};
+    juce::ToggleButton loop{"Loop"}, lfoSync{"Sync"}, invert{"Invert"};
     juce::Label empty{"","Add a modulator"}, current;
     juce::Label waveLabel{"","Waveform"}, periodLabel{"","Length"}, limits{"","Min / max"};
+    juce::Label phaseLabel{"","Phase"};
     juce::Label envLengthLabel{"","Length"}, triggerLabel{"","Trigger"};
     std::array<juce::Label,3> randomLabels;
     std::array<keys_assist::RangeDial,3> randomRanges;
     keys_assist::RangeDial lfoRange;
-    juce::Slider period;
+    juce::Slider period, phase;
     Graph graph{*this};
 };

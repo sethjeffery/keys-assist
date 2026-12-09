@@ -102,7 +102,38 @@ double ArrangerEditor::playheadTick() const {
     return arrangerProcessor.running.load() && arrangerProcessor.playing.load()==selected
         ? arrangerProcessor.position.load()*arranger::ppq : -1;
 }
-ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arrangerProcessor(p),roll(*this,false),curve(*this,true),divider(*this),keys(*this) {
+ArrangerEditor::ArrangerEditor(ArrangerProcessor& p)
+    : AudioProcessorEditor(p), arrangerProcessor(p), roll(*this,false), curve(*this,true), divider(*this), keys(*this),
+      arrangementsPage(performancePanel,{
+          {"Arrangements", "Click a row to edit it. While playing, click its play icon to request a switch. Drag rows to reorder."},
+          {"Add and Duplicate", "Add a blank arrangement with + or duplicate the current one."},
+          {"Rename and Actions", "Click the name or pencil to rename. Use the menu to clear or delete the arrangement."},
+          {"Length", "Sets the number of bars in the arrangement."},
+          {"Next", "Loops this arrangement or switches to another at the end."},
+          {"Quantize", "Sets the grid for placing and moving notes."},
+          {"Velocity", "Sets the velocity of the selected note and new notes."},
+          {"MIDI Learn", "Click, then play a MIDI note to assign it as a trigger. Press Escape to clear the trigger while learning."},
+          {"Follow Playback", "Keeps the playhead and playing arrangement in view."},
+          {"Piano roll", "Click to add a note. Drag to move it or resize its right edge. Press Delete to remove it."},
+          {"Keyboard and timeline", "Click a key to audition it. Scroll to see more pitches or bars. Pinch to zoom in time."},
+          {"CC Automation", "Add or select a CC lane. Click to add points, drag to edit, or press Delete to remove. Drag the divider to resize the editor."}
+      }),
+      globalPage(globalPanel,{
+          {"Playback Mode", "Follow the host transport or start and stop manually."},
+          {"Run / Play", "Starts or stops the arrangement in Manual mode."},
+          {"Fade In", "Sets the MIDI expression (CC11) fade-in time at startup."},
+          {"Manual BPM", "Sets the tempo in Manual mode."},
+          {"Section Transition", "Sets when a requested arrangement starts. Live mode switches early in the bar or waits for the next bar."},
+          {"Timing Offset", "Negative values advance playback. Positive values delay it."},
+          {"Output MIDI Channel", "Sets the channel for generated notes and CC messages."},
+          {"Pass MIDI Notes", "Forwards incoming performance notes to the instrument."},
+          {"Pass MIDI CC", "Forwards incoming MIDI controller messages."},
+          {"Transpose", "Shifts generated notes up or down in semitones."}
+      }),
+      help([this](bool showing) {
+          arrangementsPage.showHelp(showing);
+          globalPage.showHelp(showing);
+      }) {
     p.copySong(data,&displayedRevision);
     setLookAndFeel(&look);
     look.setColour(juce::ComboBox::backgroundColourId,bg);look.setColour(juce::ComboBox::outlineColourId,line);
@@ -112,8 +143,8 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p):AudioProcessorEditor(p),arr
     currentSection.setTitle("Current Section");
     currentSection.setJustificationType(juce::Justification::centredRight);
     addAndMakeVisible(currentSection);
-    addAndMakeVisible(play);addAndMakeVisible(tabs);
-    tabs.addTab("Arrangements",tabContentColour,&performancePanel,false);tabs.addTab("Global",tabContentColour,&globalPanel,false);
+    addAndMakeVisible(play);addAndMakeVisible(help);addAndMakeVisible(tabs);
+    tabs.addTab("Arrangements",tabContentColour,&arrangementsPage,false);tabs.addTab("Global",tabContentColour,&globalPage,false);
     setWantsKeyboardFocus(true);
     for(auto* c:std::initializer_list<juce::Component*>{&name,&pencil,&listHeading,&add,&duplicate,&overflow,&length,&next,&velocity,&grid,&learn,&follow,&ccSelector,&addCC,&removeCC,&viewport,&keyboardView,&ccView,&divider,&ruler,&ccAxis,&actionSeparator,&velocitySeparator})performancePanel.addAndMakeVisible(c);
     for(auto* c:std::initializer_list<juce::Component*>{&channel,&transition,&mode,&offset,&tempo,&transpose,&notesPass,&ccPass,&run})globalPanel.addAndMakeVisible(c);
@@ -279,14 +310,14 @@ void ArrangerEditor::showCCMenu(){
     if(section.laneCount>=arranger::maxLanes)return;
     keys_assist::UsedControllers used{};
     for(int i=0;i<section.laneCount;++i)used[(size_t)section.lanes[(size_t)i].cc]=true;
-    keys_assist::controllerMenu(used).showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&addCC).withMinimumNumColumns(4),
-        [editor=juce::Component::SafePointer<ArrangerEditor>(this),slot=selected,revision=displayedRevision](int result){
-            if(!editor || result==0 || editor->selected!=slot || editor->arrangerProcessor.revision()!=revision)return;
+    keys_assist::showControllerPicker(addCC,used,-1,
+        [editor=juce::Component::SafePointer<ArrangerEditor>(this),slot=selected,revision=displayedRevision](int cc){
+            if(!editor || editor->selected!=slot || editor->arrangerProcessor.revision()!=revision)return;
             auto& current=editor->data.sections[(size_t)slot];
             editor->lane=current.laneCount++;
             auto& added=current.lanes[(size_t)editor->lane];
             added={};
-            added.cc=result-1;
+            added.cc=cc;
             editor->node=-1;
             editor->commit();editor->refreshControllers();
         });
@@ -329,7 +360,7 @@ void ArrangerEditor::refresh(){
 void ArrangerEditor::paint(juce::Graphics& g){g.fillAll(pluginBackground);drawPluginTitle(g,arrangerProcessor.getName(),getWidth());}
 void ArrangerEditor::resized(){
     const juce::ScopedValueSetter<bool> resizing(movingViewport,true);
-    play.layout(getWidth());tabs.setBounds(12,72,getWidth()-24,getHeight()-84);
+    play.layout(getWidth()-44);help.layout(getWidth());tabs.setBounds(12,72,getWidth()-24,getHeight()-84);
     currentSection.setBounds(play.getX()-328,19,310,36);
     const int widthChange=getWidth()-980;
     const int controlReduction=std::max(0,-widthChange)/3;

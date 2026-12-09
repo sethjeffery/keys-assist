@@ -13,8 +13,9 @@ public:
         look.setColour(juce::ToggleButton::tickColourId,accent);
         setLookAndFeel(&look);
         addAndMakeVisible(play);
-        tabs.addTab("Modulation",tabContentColour,&modulation,false);
-        tabs.addTab("Global",tabContentColour,&global,false);
+        addAndMakeVisible(help);
+        tabs.addTab("Modulation",tabContentColour,&modulationHelp,false);
+        tabs.addTab("Global",tabContentColour,&globalHelp,false);
         addAndMakeVisible(tabs);
         for (auto* component : std::initializer_list<juce::Component*>{&modeLabel,&mode,&run,&passCC,&channelLabel,&channel,&sync})
             global.addAndMakeVisible(component);
@@ -24,7 +25,7 @@ public:
         channel.setTitle("Output MIDI Channel");
         channel.setSliderStyle(juce::Slider::IncDecButtons);
         channel.setTextBoxStyle(juce::Slider::TextBoxLeft,false,52,24);
-        sync.setTooltip("Use host tempo for modulator timings. Falls back to 120 BPM.");
+        sync.setTooltip("Use host tempo for Random modulator timings. Falls back to 120 BPM.");
         modeAttachment=std::make_unique<State::ComboBoxAttachment>(p.parameters,"mode",mode);
         channelAttachment=std::make_unique<State::SliderAttachment>(p.parameters,"channel",channel);
         setSize(800,524);
@@ -42,7 +43,8 @@ public:
 
     void resized() override
     {
-        play.layout(getWidth());
+        play.layout(getWidth()-44);
+        help.layout(getWidth());
         tabs.setBounds(12,72,776,getHeight()-85);
         constexpr int left=GlobalPanel::playbackX, right=GlobalPanel::midiX, top=GlobalPanel::topPadding;
         GlobalPanel::field(modeLabel,mode,left,top+50,210);
@@ -70,11 +72,31 @@ private:
     ModulatorPanel modulation{modulationProcessor};
     GlobalPanel global;
     keys_assist::FadeInControl fade{global,modulationProcessor.parameters};
+    HelpPage modulationHelp{modulation,{
+        {"Modulators","Use + to add a modulator. Select a row to edit it or choose Remove to delete it."},
+        {"MIDI CC","Choose the controller to send. Current shows the latest value sent."},
+        {"Random","Glides between random targets. Set the value, wait, and glide ranges."},
+        {"LFO","Repeats a waveform. Set its length and value range. Sync follows host tempo, Phase shifts the cycle, and Invert flips it vertically."},
+        {"Envelope","Click to add a node. Drag to move it. Use Delete or right-click to remove a node."},
+        {"Envelope Length and Loop","Set the length in bars using the host meter. Loop repeats the curve after it has been triggered."},
+        {"Envelope Trigger","Start follows playback. First note starts when the held-note count goes from zero to one. Every note restarts on each note-on."}
+    }};
+    HelpPage globalHelp{global,{
+        {"Playback Mode","Follow the host transport or start and stop manually with Run or Play."},
+        {"Fade In","Ramps MIDI expression (CC11) from zero when playback starts."},
+        {"Random Tempo Sync","Sets Random wait and glide ranges in beats using host tempo."},
+        {"Output MIDI Channel","Select the channel for generated controller messages."},
+        {"Pass MIDI CC","Forward incoming controller messages. Incoming notes always pass through."}
+    }};
+    HelpButton help{[this](bool showing) {
+        modulationHelp.showHelp(showing);
+        globalHelp.showHelp(showing);
+    }};
     PluginTabs tabs;
     juce::Label modeLabel{"","Playback Mode"}, channelLabel{"","Output MIDI Channel"};
     juce::ComboBox mode;
     juce::Slider channel;
-    juce::ToggleButton run{"Run"}, passCC{"Pass MIDI CC"}, sync{"Tempo Sync"};
+    juce::ToggleButton run{"Run"}, passCC{"Pass MIDI CC"}, sync{"Random Tempo Sync"};
     juce::TooltipWindow tooltips{this};
     std::unique_ptr<State::ComboBoxAttachment> modeAttachment;
     std::unique_ptr<State::SliderAttachment> channelAttachment;

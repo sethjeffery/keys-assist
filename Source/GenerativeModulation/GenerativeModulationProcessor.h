@@ -32,6 +32,7 @@ public:
     uint64_t modulatorRevision() const { return revision.load(); }
     int currentValue(int cc) const { return readouts[(size_t)cc].load(std::memory_order_relaxed); }
     std::atomic<bool> running{false};
+    std::atomic<int> beatsPerBar{4};
 
 private:
     enum Parameter { channel, mode, run, sync, passCC, fadeIn, parameterCount };

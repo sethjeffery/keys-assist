@@ -98,6 +98,7 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
     auto read=[&](Parameter id) { return values[id]->load(std::memory_order_relaxed); };
     const bool transport=read(mode)<.5f;
     const auto host=playback.read(*this,transport,frames);
+    beatsPerBar.store(host.beatsPerBar,std::memory_order_relaxed);
     const bool synced=read(sync)>.5f;
     const double bpm=juce::jlimit(1.,1000.,host.bpm), beatsPerSecond=bpm/60;
     const int outputChannel=(int)read(channel);
@@ -214,7 +215,7 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
             } else {
                 const bool envelope=mod.type==Type::envelope;
                 const auto period=envelope ? host.barBeats*barLengths[mod.envelopeLength]/beatsPerSecond
-                    : synced ? lfoBeats(mod.period)/beatsPerSecond : lfoSeconds(mod.period);
+                    : mod.lfoSync ? lfoBeats(mod.period)/beatsPerSecond : lfoSeconds(mod.period);
                 const double speed=1/(period*sampleRate);
                 const bool repeat=!envelope || mod.loop;
                 auto advance=[&](int64_t at) {
@@ -226,7 +227,7 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
                 for (auto at=std::max(first,voice.next);at<limit;at=voice.next) {
                     advance(at);
                     const int raw=envelope ? envelopeValue(mod,voice.phase)
-                        : low+(int)std::lround((high-low)*waveformValue(mod.waveform,voice.phase));
+                        : low+(int)std::lround((high-low)*lfoValue(mod,voice.phase));
                     voice.rest=envelope ? raw : (low+high+1)/2;
                     output(cc,raw,at);
                     voice.next=at+samples(.005);
@@ -308,6 +309,9 @@ void GenerativeModulationProcessor::getStateInformation(juce::MemoryBlock& data)
         write("glideMax",mod.glideMax);
         write("wave",(int)mod.waveform);
         write("period",mod.period);
+        write("lfoSync",mod.lfoSync);
+        write("phase",mod.phaseDegrees);
+        write("invert",mod.invert);
         write("length",mod.envelopeLength);
         write("loop",mod.loop);
         write("trigger",(int)mod.trigger);
@@ -335,6 +339,8 @@ void GenerativeModulationProcessor::setStateInformation(const void* data,int siz
     manualRun.setProperty("value",0,nullptr);
 
     Bank bank;
+    const auto syncParameter=state.getChildWithProperty("id",ids[sync]);
+    const bool legacySync=(double)syncParameter.getProperty("value",0.)>.5;
     if (const auto list=state.getChildWithName("Modulators");list.isValid()) {
         for (auto entry:list) {
             auto read=[&](const char* key,int fallback,int maximum) {
@@ -353,6 +359,9 @@ void GenerativeModulationProcessor::setStateInformation(const void* data,int siz
             mod.glideMax=read("glideMax",35,100);
             mod.waveform=(Wave)read("wave",0,3);
             mod.period=read("period",25,100);
+            mod.lfoSync=read("lfoSync",legacySync,1)!=0;
+            mod.phaseDegrees=read("phase",0,360);
+            mod.invert=read("invert",0,1)!=0;
             mod.envelopeLength=read("length",2,5);
             mod.loop=read("loop",1,1)!=0;
             mod.trigger=(Trigger)read("trigger",0,2);

@@ -39,6 +39,8 @@ private:
     std::array<std::unique_ptr<PadButton>,12> keys;
     FileButton choose;
     PlaybackButton play;
+    HelpButton help;
+    HelpPanel documentation;
     juce::ToggleButton loop {"Loop"};
     juce::ToggleButton midiTrigger {"Trigger via MIDI note"};
     juce::ComboBox playbackMode;

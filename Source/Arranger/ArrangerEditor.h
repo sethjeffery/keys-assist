@@ -98,8 +98,10 @@ private:
     juce::Component performancePanel;
     GlobalPanel globalPanel;
     keys_assist::FadeInControl fadeIn{globalPanel,arrangerProcessor.parameters};
+    HelpPage arrangementsPage, globalPage;
     PluginTabs tabs;
     PlaybackButton play;
+    HelpButton help;
     juce::Label currentSection;
     juce::Label listHeading{"","ARRANGEMENTS"},name;
     juce::Label actionSeparator,velocitySeparator;

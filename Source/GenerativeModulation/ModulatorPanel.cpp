@@ -14,7 +14,8 @@ int index(const juce::ComboBox& selector) { return std::max(0,selector.getSelect
 ModulatorPanel::ModulatorPanel(GenerativeModulationProcessor& p) : processor(p)
 {
     for (auto* control:std::initializer_list<juce::Component*>{&list,&add,&remove,&ccButton,&type,&wave,&length,&trigger,
-         &loop,&waveLabel,&periodLabel,&limits,&envLengthLabel,&triggerLabel,&period,&graph,&empty,&current})
+         &loop,&waveLabel,&periodLabel,&limits,&envLengthLabel,&triggerLabel,&period,
+         &lfoSync,&phaseLabel,&phase,&invert,&graph,&empty,&current})
         addAndMakeVisible(control);
     graph.setComponentID("modulatorGraph");
     list.setColour(juce::ListBox::backgroundColourId,juce::Colour(0xff152027));
@@ -78,10 +79,21 @@ ModulatorPanel::ModulatorPanel(GenerativeModulationProcessor& p) : processor(p)
     period.setTextBoxStyle(juce::Slider::TextBoxRight,true,62,24);
     period.setRange(0,100,1);
     period.textFromValueFunction=[this](double value) {
-        return syncDisplayed ? juce::String(generative::divisions[generative::divisionIndex(value*.01)].name)
+        return shown.lfoSync ? juce::String(generative::divisions[generative::divisionIndex(value*.01)].name)
             : juce::String(lfoSeconds((int)value),2)+" s";
     };
     period.onValueChange=[this] { edit([&](Modulator& mod) { mod.period=(int)period.getValue(); }); };
+    lfoSync.setTitle("LFO Tempo Sync");
+    lfoSync.setTooltip("Set the LFO length in beats using the host tempo.");
+    lfoSync.onClick=[this] { edit([&](Modulator& mod) { mod.lfoSync=lfoSync.getToggleState(); }); };
+    invert.setTitle("Invert LFO");
+    invert.onClick=[this] { edit([&](Modulator& mod) { mod.invert=invert.getToggleState(); }); };
+    phase.setTitle("LFO Phase");
+    phase.setSliderStyle(juce::Slider::LinearHorizontal);
+    phase.setTextBoxStyle(juce::Slider::TextBoxRight,false,62,24);
+    phase.setRange(0,360,1);
+    phase.setTextValueSuffix(" deg");
+    phase.onValueChange=[this] { edit([&](Modulator& mod) { mod.phaseDegrees=(int)phase.getValue(); }); };
     update(false);
 }
 
@@ -95,11 +107,10 @@ void ModulatorPanel::showControllers()
     const int original=selected;
     keys_assist::UsedControllers used{};
     for(int cc:controllers) used[(size_t)cc]=cc!=original;
-    keys_assist::controllerMenu(used,original).showMenuAsync(
-        juce::PopupMenu::Options().withTargetComponent(&ccButton).withMinimumNumColumns(4),
-        [panel=juce::Component::SafePointer<ModulatorPanel>(this),original](int result) {
-            if (panel && result>0 && panel->selected==original && original>=0 &&
-                panel->processor.moveModulator(original,result-1)) panel->select(result-1);
+    keys_assist::showControllerPicker(ccButton,used,original,
+        [panel=juce::Component::SafePointer<ModulatorPanel>(this),original](int cc) {
+            if (panel && panel->selected==original && original>=0 &&
+                panel->processor.moveModulator(original,cc)) panel->select(cc);
         });
 }
 
@@ -127,7 +138,6 @@ void ModulatorPanel::update(bool synced)
     if (syncDisplayed!=synced) {
         syncDisplayed=synced;
         keys_assist::formatRandomRanges(randomRanges,synced);
-        period.updateText();
     }
     const auto nextRevision=processor.modulatorRevision();
     if (nextRevision!=revision) {
@@ -152,6 +162,10 @@ void ModulatorPanel::update(bool synced)
         loop.setToggleState(shown.loop,juce::dontSendNotification);
         ccButton.setButtonText(selected>=0 ? keys_assist::controllerLabel(selected) : juce::String());
         period.setValue(shown.period,juce::dontSendNotification);
+        period.updateText();
+        lfoSync.setToggleState(shown.lfoSync,juce::dontSendNotification);
+        invert.setToggleState(shown.invert,juce::dontSendNotification);
+        phase.setValue(shown.phaseDegrees,juce::dontSendNotification);
         auto values=[](keys_assist::RangeDial& range,int a,int b) {
             const auto [low,high]=std::minmax(a,b);
             range.minimum.setValue(low,juce::dontSendNotification);
@@ -170,17 +184,22 @@ void ModulatorPanel::update(bool synced)
             randomLabels[i].setVisible(shown.type==Type::random);
             randomRanges[i].setVisible(shown.type==Type::random);
         }
-        for(auto* control:std::initializer_list<juce::Component*>{&wave,&waveLabel,&period,&periodLabel,&limits,&lfoRange})
+        for(auto* control:std::initializer_list<juce::Component*>{&wave,&waveLabel,&period,&periodLabel,&limits,&lfoRange,&lfoSync,&phaseLabel,&phase,&invert})
             control->setVisible(shown.type==Type::lfo);
         for(auto* control:std::initializer_list<juce::Component*>{&length,&envLengthLabel,&trigger,&triggerLabel,&loop})
             control->setVisible(shown.type==Type::envelope);
         graph.setVisible(shown.type==Type::envelope || shown.type==Type::lfo);
-        graph.setTitle(shown.type==Type::envelope ? "Envelope curve" : "LFO waveform and harmonic spectrum");
+        graph.setTitle(shown.type==Type::envelope ? "Envelope curve" : "LFO waveform");
         graph.repaint();
         list.repaint();
     }
+    const int meter=processor.beatsPerBar.load(std::memory_order_relaxed);
+    if (meter!=beatsPerBar) {
+        beatsPerBar=meter;
+        if (shown.type==Type::envelope) graph.repaint();
+    }
     const int value=selected>=0 ? processor.currentValue(selected) : -1;
-    current.setText(value<0 ? "Current: —" : "Current: "+juce::String(value),juce::dontSendNotification);
+    current.setText(value<0 ? "Current: -" : "Current: "+juce::String(value),juce::dontSendNotification);
 }
 
 void ModulatorPanel::selectedRowsChanged(int row)
@@ -225,6 +244,10 @@ void ModulatorPanel::resized()
     period.setBounds(periodField.removeFromTop(30));
     limits.setBounds(form.getRight()-141,form.getY(),130,22);
     lfoRange.setBounds(form.getRight()-134,form.getY()+22,112,80);
+    lfoSync.setBounds(wave.getX(),form.getY()+76,115,28);
+    phaseLabel.setBounds(period.getX(),form.getY()+56,130,19);
+    phase.setBounds(period.getX(),form.getY()+77,166,27);
+    invert.setBounds(phase.getRight()+15,form.getY()+76,72,28);
     envLengthLabel.setBounds(waveLabel.getBounds());
     length.setBounds(wave.getBounds());
     triggerLabel.setBounds(periodLabel.getBounds());
@@ -247,48 +270,58 @@ void ModulatorPanel::Graph::paint(juce::Graphics& g)
     g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
     g.setFont(juce::FontOptions(11.f));
     if(mod.type==Type::lfo) {
-        const auto top=bounds.withHeight(54);
         const float low=std::min(mod.minimum,mod.maximum)/127.f;
         const float amplitude=std::abs(mod.maximum-mod.minimum)/127.f;
-        auto spectrum=bounds.withTrimmedTop(88);
         g.setColour(juce::Colour(grid));
-        g.drawHorizontalLine((int)top.getCentreY(),top.getX(),top.getRight());
-        juce::Path wavePath;
-        for (int i=0;i<=128;++i) {
-            const auto phase=i/128.;
-            const float x=top.getX()+top.getWidth()*(float)phase;
-            const float y=top.getBottom()-top.getHeight()*(low+amplitude*(float)waveformValue(mod.waveform,phase));
-            if (i==0) wavePath.startNewSubPath(x,y); else wavePath.lineTo(x,y);
+        for (int guide=0;guide<=4;++guide) {
+            const float distance=guide*.25f;
+            g.drawVerticalLine((int)(bounds.getX()+bounds.getWidth()*distance),bounds.getY(),bounds.getBottom());
+            g.drawHorizontalLine((int)(bounds.getY()+bounds.getHeight()*distance),bounds.getX(),bounds.getRight());
+        }
+        juce::Path waveform;
+        for (int i=0;i<=256;++i) {
+            const auto cycle=i/256.;
+            const float x=bounds.getX()+bounds.getWidth()*(float)cycle;
+            const float y=bounds.getBottom()-bounds.getHeight()*(low+amplitude*(float)lfoValue(mod,cycle));
+            if (i==0) waveform.startNewSubPath(x,y); else waveform.lineTo(x,y);
         }
         g.setColour(juce::Colour(teal));
-        g.strokePath(wavePath,juce::PathStrokeType(1.6f));
-        g.setColour(juce::Colour(text));
-        g.drawText("Harmonics",spectrum.withY(spectrum.getY()-22).withHeight(18).toNearestInt(),
-                   juce::Justification::centredLeft);
-        const float step=spectrum.getWidth()/16;
-        for (int harmonic=1;harmonic<=16;++harmonic) {
-            double real=0,imag=0;
-            for (int i=0;i<128;++i) {
-                const double phase=i/128., angle=6.283185307179586*harmonic*phase;
-                const double value=waveformValue(mod.waveform,phase)-.5;
-                real+=value*std::cos(angle); imag+=value*std::sin(angle);
-            }
-            const float height=std::max(1.f,spectrum.getHeight()*amplitude*(float)(std::hypot(real,imag)/32));
-            const float x=spectrum.getX()+step*(harmonic-1);
-            g.setColour(juce::Colour(teal).withAlpha(.75f));
-            g.fillRect(x+3,spectrum.getBottom()-height,step-6,height);
-            g.setColour(juce::Colour(text).withAlpha(.7f));
-            g.drawText(juce::String(harmonic),(int)x,(int)spectrum.getBottom()+3,(int)step,14,juce::Justification::centred);
-        }
+        g.strokePath(waveform,juce::PathStrokeType(1.8f));
         return;
     }
 
     g.setColour(juce::Colour(grid));
     for (int line=0;line<=4;++line) {
-        const float fraction=line*.25f;
-        const float x=bounds.getX()+bounds.getWidth()*fraction, y=bounds.getY()+bounds.getHeight()*fraction;
-        g.drawVerticalLine((int)x,bounds.getY(),bounds.getBottom());
+        const float y=bounds.getY()+bounds.getHeight()*line*.25f;
         g.drawHorizontalLine((int)y,bounds.getX(),bounds.getRight());
+    }
+    const double bars=barLengths[mod.envelopeLength];
+    const int beats=panel.beatsPerBar;
+    const double pixelsPerBar=bounds.getWidth()/bars, pixelsPerBeat=pixelsPerBar/beats;
+    for (int bar=0;bar<bars;++bar) {
+        const int marks=pixelsPerBeat>=8 ? beats : 1;
+        for (int beat=0;beat<marks;++beat) {
+            const double position=bar+(double)beat/beats;
+            if (position>=bars) break;
+            const int x=juce::roundToInt(bounds.getX()+position*pixelsPerBar);
+            g.setColour(juce::Colour(grid).withAlpha(beat==0 ? 1.f : .55f));
+            g.drawVerticalLine(x,bounds.getY()-(beat==0 ? 8.f : 4.f),bounds.getBottom());
+            if (beat==0 || pixelsPerBeat>=42) {
+                auto label=juce::String(bar+1);
+                if (beat>0) label+="."+juce::String(beat+1);
+                g.setColour(juce::Colour(text).withAlpha(beat==0 ? .95f : .7f));
+                g.drawText(label,x+3,(int)bounds.getY()-24,38,16,juce::Justification::centredLeft);
+            }
+        }
+    }
+    const auto endX=juce::roundToInt(bounds.getRight());
+    g.setColour(juce::Colour(grid));
+    g.drawVerticalLine(endX,bounds.getY()-8.f,bounds.getBottom());
+    const double endBeat=bars*beats;
+    if (bars<1. && juce::approximatelyEqual(endBeat,std::floor(endBeat))) {
+        g.setColour(juce::Colour(text).withAlpha(.7f));
+        g.drawText("1."+juce::String((int)endBeat+1),endX-38,(int)bounds.getY()-24,35,16,
+                   juce::Justification::centredRight);
     }
     g.setColour(juce::Colour(text).withAlpha(.75f));
     g.drawText("127",4,(int)bounds.getY()-8,24,16,juce::Justification::centredRight);

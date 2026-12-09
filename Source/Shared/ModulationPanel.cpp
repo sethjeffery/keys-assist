@@ -121,10 +121,9 @@ ModulationPanel::ModulationPanel(State& state, const ModulationParameters& modul
         cc.onClick=[this,slot,&parameter] {
             auto& button=lfoCC[slot];
             const int selected=juce::roundToInt(parameter.convertFrom0to1(parameter.getValue()));
-            controllerMenu({}, selected).showMenuAsync(
-                juce::PopupMenu::Options().withTargetComponent(&button).withMinimumNumColumns(4),
-                [panel=juce::Component::SafePointer<ModulationPanel>(this),slot](int result) {
-                    if (panel && result>0) panel->ccAttachments[slot]->setValueAsCompleteGesture((float)(result-1));
+            showControllerPicker(button,{},selected,
+                [panel=juce::Component::SafePointer<ModulationPanel>(this),slot](int ccNumber) {
+                    if (panel) panel->ccAttachments[slot]->setValueAsCompleteGesture((float)ccNumber);
                 });
         };
         attachment->sendInitialUpdate();

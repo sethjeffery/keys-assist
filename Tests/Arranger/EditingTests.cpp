@@ -48,7 +48,8 @@ int main(){
     CHECK(!selector->isVisible() && addLane->getButtonText()=="+ Add CC Automation" && addLane->getX()==divider->getX());
     auto addFirstLane=[&]{
         addLane->onClick();
-        auto* menu=juce::Component::getCurrentlyModalComponent();
+        auto* popup=juce::Component::getCurrentlyModalComponent();
+        auto* menu=popup ? dynamic_cast<juce::ListBox*>(popup->getChildComponent(0)) : nullptr;
         CHECK(menu && processor->song().sections[0].laneCount==0);
         CHECK(menu->keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
         CHECK(menu->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
