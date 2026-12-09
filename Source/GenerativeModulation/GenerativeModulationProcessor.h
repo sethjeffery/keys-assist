@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "../Shared/HostControls.h"
-#include "../Shared/ModulationParameters.h"
+#include "ModulatorBank.h"
 
 class GenerativeModulationProcessor final : public juce::AudioProcessor {
 public:
@@ -12,7 +12,7 @@ public:
     void processBlockBypassed(juce::AudioBuffer<float>&,juce::MidiBuffer&) override;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "Generative Modulation"; }
+    const juce::String getName() const override { return "Modulator"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return true; }
@@ -26,7 +26,11 @@ public:
     void setStateInformation(const void*,int) override;
 
     juce::AudioProcessorValueTreeState parameters;
-    keys_assist::ModulationParameters modulation{parameters};
+    modulator::Bank modulators() const;
+    void setModulator(int cc,const modulator::Modulator&);
+    bool moveModulator(int from,int to);
+    uint64_t modulatorRevision() const { return revision.load(); }
+    int currentValue(int cc) const { return readouts[(size_t)cc].load(std::memory_order_relaxed); }
     std::atomic<bool> running{false};
 
 private:
@@ -36,7 +40,29 @@ private:
     void process(juce::AudioBuffer<float>&,juce::MidiBuffer&,bool bypassed);
     std::array<std::atomic<float>*,parameterCount> values{};
     keys_assist::PlaybackClock playback;
-    generative::GenerativeEngine engine;
+    void publishModulators(const modulator::Bank&);
+    std::unique_ptr<std::array<modulator::Bank,3>> banks=std::make_unique<std::array<modulator::Bank,3>>();
+    mutable juce::CriticalSection bankLock;
+    std::atomic<int> published{0},reader{-1};
+    std::atomic<uint64_t> revision{0};
+    std::array<std::atomic<int>,modulator::controllerCount> readouts{};
+    struct Voice {
+        modulator::Type type=modulator::Type::absent;
+        modulator::Trigger trigger=modulator::Trigger::start;
+        bool triggered=false;
+        double phase=0;
+        int64_t next=0,phaseTime=0;
+        int last=-1,rest=0;
+        generative::RandomCurve random;
+    };
+    std::array<Voice,modulator::controllerCount> voices{};
+    std::array<std::array<uint16_t,128>,16> heldNotes{};
+    int notesHeld=0,activeChannel=1,expressionValue=-1;
+    double sampleRate=44100,lastBpm=120;
+    bool wasSynced=false,playing=false;
+    int64_t clock=0,fadeEnd=-1,nextFadeUpdate=0;
+    keys_assist::HeldExpression heldExpression;
+    generative::RandomGenerator random;
     juce::MidiBuffer incoming;
     std::atomic<bool> resetRequested{false};
 };

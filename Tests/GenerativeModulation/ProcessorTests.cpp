@@ -13,28 +13,181 @@ static void set(GenerativeModulationProcessor& processor,const char* id,float va
 
 struct Transport : juce::AudioPlayHead {
     bool playing=true;
+    int numerator=4,denominator=4;
     juce::Optional<PositionInfo> getPosition() const override {
         PositionInfo position;
         position.setIsPlaying(playing);
+        position.setTimeSignature(TimeSignature{numerator,denominator});
         return position;
     }
 };
 
-int main() {
-    juce::ScopedJuceInitialiser_GUI init;
+static void testEnvelope(modulator::Trigger trigger,bool loop) {
+    using namespace modulator;
     GenerativeModulationProcessor processor;
     processor.prepareToPlay(1000,128);
+    Transport transport;
+    transport.numerator=6; transport.denominator=8;
+    processor.setPlayHead(&transport);
+    processor.setModulator(1,{});
+    Modulator envelope;
+    envelope.type=Type::envelope;
+    envelope.envelopeLength=0;
+    envelope.trigger=trigger;
+    envelope.loop=loop;
+    processor.setModulator(7,envelope);
+    juce::AudioBuffer<float> audio(0,1000);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1,60,(juce::uint8)100),15);
+    midi.addEvent(juce::MidiMessage::noteOn(2,64,(juce::uint8)100),110);
+    midi.addEvent(juce::MidiMessage::noteOff(1,60),150);
+    midi.addEvent(juce::MidiMessage::noteOff(2,64),200);
+    midi.addEvent(juce::MidiMessage::noteOn(1,65,(juce::uint8)100),500);
+    processor.processBlock(audio,midi);
+    std::vector<int> starts,ends;
+    for (const auto event:midi) {
+        const auto message=event.getMessage();
+        if (!message.isControllerOfType(7)) continue;
+        if (message.getControllerValue()==0) starts.push_back(event.samplePosition);
+        if (message.getControllerValue()==127) ends.push_back(event.samplePosition);
+    }
+    if (loop) {
+        CHECK(starts.size()>1 && starts.front()==0);
+        CHECK(starts[1]>=375 && starts[1]<=380);
+    } else if (trigger==Trigger::start) {
+        CHECK((starts==std::vector<int>{0}));
+        CHECK(ends.size()==1 && ends.front()==375);
+    } else if (trigger==Trigger::firstNote) {
+        CHECK((starts==std::vector<int>{15,500}));
+        CHECK(ends.size()==2 && ends.back()==875);
+    } else {
+        CHECK((starts==std::vector<int>{15,110,500}));
+        CHECK(ends.size()==2 && ends.back()==875);
+    }
+}
+
+static void testDynamicBank() {
+    using namespace modulator;
+    GenerativeModulationProcessor processor;
+    processor.prepareToPlay(1000,128);
+    set(processor,"mode",1);
+    set(processor,"run",1);
+    Modulator lfo;
+    lfo.type=Type::lfo;
+    lfo.waveform=Wave::square;
+    lfo.period=0;
+    lfo.minimum=10;
+    lfo.maximum=100;
+    for (int cc:{6,7,8,9,10,12}) processor.setModulator(cc,lfo);
+    CHECK(processor.moveModulator(7,119));
+    CHECK(!processor.moveModulator(8,119));
+    processor.setModulator(8,{});
+    Modulator envelope;
+    envelope.type=Type::envelope;
+    envelope.trigger=Trigger::everyNote;
+    envelope.loop=false;
+    envelope.envelopeLength=4;
+    envelope.nodes[0]={32,60};
+    processor.setModulator(14,envelope);
+    juce::AudioBuffer<float> audio(0,128);
+    juce::MidiBuffer midi;
+    processor.processBlock(audio,midi);
+    int low=-1,high=-1;
+    for (const auto event:midi) {
+        const auto message=event.getMessage();
+        CHECK(!message.isControllerOfType(7) && !message.isControllerOfType(8));
+        if (!message.isControllerOfType(119)) continue;
+        if (message.getControllerValue()==10 && low<0) low=event.samplePosition;
+        if (message.getControllerValue()==100 && high<0) high=event.samplePosition;
+    }
+    CHECK(low==0 && high>=50 && high<=55);
+    CHECK(processor.currentValue(12)>=0 && processor.currentValue(10)>=0);
+
+    juce::MemoryBlock state;
+    processor.getStateInformation(state);
+    GenerativeModulationProcessor restored;
+    restored.setStateInformation(state.getData(),(int)state.getSize());
+    const auto bank=restored.modulators();
+    CHECK(bank[119].type==Type::lfo && bank[119].waveform==Wave::square);
+    CHECK(bank[7].type==Type::absent && bank[8].type==Type::absent);
+    CHECK(bank[14].type==Type::envelope && bank[14].trigger==Trigger::everyNote && !bank[14].loop);
+    CHECK(bank[14].envelopeLength==4 && bank[14].nodes[0].tick==32 && bank[14].nodes[0].value==60);
+
+    auto legacy=juce::AudioProcessor::getXmlFromBinary(state.getData(),(int)state.getSize());
+    legacy->removeChildElement(legacy->getChildByName("Modulators"),true);
+    auto param=[&](const char* id,int value) {
+        auto* item=legacy->createNewChildElement("PARAM");
+        item->setAttribute("id",id);
+        item->setAttribute("value",value);
+    };
+    param("lfo2_enabled",1); param("lfo2_cc",11); param("lfo2_valueMin",66);
+    juce::AudioProcessor::copyXmlToBinary(*legacy,state);
+    restored.setStateInformation(state.getData(),(int)state.getSize());
+    CHECK(restored.modulators()[11].type==Type::random && restored.modulators()[11].minimum==66);
+    CHECK(restored.modulators()[1].type==Type::absent);
+}
+
+static void testEditor() {
+    GenerativeModulationProcessor processor;
     const std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorIfNeeded());
     CHECK(editor && editor->getWidth()>0);
+    juce::TextButton *add=nullptr,*remove=nullptr;
+    juce::ComboBox* type=nullptr;
+    juce::Component* graph=nullptr;
+    std::function<void(juce::Component&)> collect=[&](auto& component) {
+        if (component.getTitle()=="Add modulator") add=dynamic_cast<juce::TextButton*>(&component);
+        if (component.getTitle()=="Remove selected modulator") remove=dynamic_cast<juce::TextButton*>(&component);
+        if (component.getTitle()=="Modulator type") type=dynamic_cast<juce::ComboBox*>(&component);
+        if (component.getComponentID()=="modulatorGraph") graph=&component;
+        for(auto* child:component.getChildren()) collect(*child);
+    };
+    collect(*editor);
+    CHECK(add && remove && type && graph);
+    add->onClick();
+    CHECK(processor.modulators()[2].type==modulator::Type::random);
+    type->setSelectedId(2,juce::sendNotificationSync);
+    CHECK(processor.modulators()[2].type==modulator::Type::lfo && graph->isVisible());
+    CHECK(editor->createComponentSnapshot(editor->getLocalBounds()).isValid());
+    type->setSelectedId(3,juce::sendNotificationSync);
+    CHECK(processor.modulators()[2].type==modulator::Type::envelope && graph->isVisible());
+    auto mouse=[&](float x,float y) {
+        const auto time=juce::Time::getCurrentTime();
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},
+            juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,graph,graph,time,{x,y},time,1,false);
+    };
+    graph->mouseDown(mouse(200,70));
+    CHECK(processor.modulators()[2].nodeCount==3);
+    const auto node=processor.modulators()[2].nodes[1];
+    graph->mouseDrag(mouse(235,100));
+    CHECK(processor.modulators()[2].nodes[1].tick>node.tick);
+    CHECK(processor.modulators()[2].nodes[1].value<node.value);
+    CHECK(graph->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
+    CHECK(processor.modulators()[2].nodeCount==2);
+    remove->onClick();
+    CHECK(processor.modulators()[2].type==modulator::Type::absent);
+}
+
+int main() {
+    juce::ScopedJuceInitialiser_GUI init;
+    testDynamicBank();
+    testEditor();
+    for (auto trigger:{modulator::Trigger::start,modulator::Trigger::firstNote,modulator::Trigger::everyNote})
+        testEnvelope(trigger,false);
+    testEnvelope(modulator::Trigger::start,true);
+    GenerativeModulationProcessor processor;
+    processor.prepareToPlay(1000,128);
     juce::AudioBuffer<float> audio(0,128);
     juce::MidiBuffer midi;
     set(processor,"mode",1);
     set(processor,"run",1);
     set(processor,"channel",3);
     set(processor,"ccPassThrough",0);
-    set(processor,"lfo1_enabled",1);
-    set(processor,"lfo1_valueMin",80);
-    set(processor,"lfo1_valueMax",80);
+    const auto defaults=processor.modulators();
+    for (int cc=0;cc<modulator::controllerCount;++cc)
+        CHECK(defaults[(size_t)cc].type==(cc==1 ? modulator::Type::random : modulator::Type::absent));
+    auto fixed=defaults[1];
+    fixed.minimum=fixed.maximum=80;
+    processor.setModulator(1,fixed);
     set(processor,"fadeIn",.2f);
     auto addInput=[&] {
         midi.clear();
@@ -43,7 +196,7 @@ int main() {
     };
     addInput();
     processor.processBlock(audio,midi);
-    CHECK(processor.running.load() && processor.modulation.current[0].load()==80);
+    CHECK(processor.running.load() && processor.currentValue(1)==80);
     int notes=0;
     bool modulation=false;
     const auto start=*midi.begin();
@@ -62,7 +215,7 @@ int main() {
     CHECK(notes==1 && modulation);
     addInput();
     processor.processBlockBypassed(audio,midi);
-    CHECK(!processor.running.load() && processor.modulation.current[0].load()==-1);
+    CHECK(!processor.running.load() && processor.currentValue(1)==-1);
     bool inputCC=false;
     for (auto event:midi)
         inputCC|=event.getMessage().isControllerOfType(7) && event.samplePosition==20;
@@ -93,6 +246,6 @@ int main() {
     restored.setStateInformation(state.getData(),(int)state.getSize());
     CHECK(restored.parameters.getRawParameterValue("run")->load()==0);
     CHECK(restored.parameters.getRawParameterValue("channel")->load()==3);
-    CHECK(restored.parameters.getRawParameterValue("lfo1_enabled")->load()==1);
+    CHECK(restored.modulators()[1].type==modulator::Type::random && restored.modulators()[1].minimum==80);
     CHECK(std::abs(restored.parameters.getRawParameterValue("fadeIn")->load()-.2f)<.001f);
 }

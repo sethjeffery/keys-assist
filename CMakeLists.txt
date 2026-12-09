@@ -40,14 +40,15 @@ configure_keys_assist_plugin(GenerativePad ${modulation_editor}
   Source/GenerativePad/GenerativePadProcessor.cpp Source/GenerativePad/GenerativePadEditor.cpp)
 
 juce_add_plugin(GenerativeModulation
-  VERSION 1.0.0 COMPANY_NAME "Keys Assist" BUNDLE_ID "com.padplayer.generativemodulation"
+  VERSION 1.1.0 COMPANY_NAME "Keys Assist" BUNDLE_ID "com.padplayer.generativemodulation"
   PLUGIN_MANUFACTURER_CODE PdPl PLUGIN_CODE GnMd FORMATS AU
-  PRODUCT_NAME "Generative Modulation" AU_EXPORT_PREFIX GenerativeModulationAU
+  PRODUCT_NAME "Modulator" AU_EXPORT_PREFIX GenerativeModulationAU
   IS_SYNTH FALSE IS_MIDI_EFFECT TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT TRUE
   AU_MAIN_TYPE kAudioUnitType_MIDIProcessor COPY_PLUGIN_AFTER_BUILD FALSE)
 configure_keys_assist_plugin(GenerativeModulation ${modulation_editor}
   Source/GenerativeModulation/GenerativeModulationProcessor.cpp
-  Source/GenerativeModulation/GenerativeModulationEditor.cpp)
+  Source/GenerativeModulation/GenerativeModulationEditor.cpp
+  Source/GenerativeModulation/ModulatorPanel.cpp)
 
 juce_add_plugin(Arranger
   VERSION 1.0.1 COMPANY_NAME "Keys Assist" BUNDLE_ID "com.padplayer.arranger"

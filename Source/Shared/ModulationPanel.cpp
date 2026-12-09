@@ -135,14 +135,17 @@ ModulationPanel::ModulationPanel(State& state, const ModulationParameters& modul
             attach(dial.maximum,(int)i*2+3);
         }
     }
-    auto formatTime=[this](double seconds,double proportion) {
-        if (!syncDisplayed) return juce::String(seconds,1)+" s";
+    for (auto& row:lfoRanges) formatRandomRanges(row,false);
+}
+
+void formatRandomRanges(std::array<RangeDial,3>& row,bool synced) {
+    auto time=[synced](double seconds,double proportion) {
+        if (!synced) return juce::String(seconds,1)+" s";
         return juce::String(generative::divisions[generative::divisionIndex(proportion)].name);
     };
-    for (auto& row:lfoRanges) {
-        row[1].format=[formatTime](double value) { const auto unit=value/100; return formatTime(.25+59.75*unit*unit,unit); };
-        row[2].format=[formatTime](double value) { const auto unit=value/100; return formatTime(.15+7.85*unit*unit,unit); };
-    }
+    row[1].format=[time](double value) { return time(generative::randomWaitSeconds(value/100),value/100); };
+    row[2].format=[time](double value) { return time(generative::randomGlideSeconds(value/100),value/100); };
+    for(auto& dial:row) dial.repaint();
 }
 
 ModulationPanel::~ModulationPanel() {
@@ -167,7 +170,7 @@ void ModulationPanel::resized() {
 void ModulationPanel::update(bool synced) {
     if (syncDisplayed!=synced) {
         syncDisplayed=synced;
-        for (auto& row:lfoRanges) for (auto& dial:row) dial.repaint();
+        for (auto& row:lfoRanges) formatRandomRanges(row,synced);
     }
     for (size_t slot=0;slot<lfoReadout.size();++slot) {
         const int value=readouts[slot].load();

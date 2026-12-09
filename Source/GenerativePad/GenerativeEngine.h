@@ -60,6 +60,48 @@ public:
 private:
     uint32_t state=1;
 };
+inline double syncedDuration(int low,int high,double bpm,RandomGenerator& rng) {
+    const int index=low+(int)(rng.next()*(high-low+1));
+    return index<0 ? 0.0 : divisions[index].beats*60/bpm;
+}
+inline double randomWaitSeconds(double value) { return .25+59.75*value*value; }
+inline double randomGlideSeconds(double value) { return .15+7.85*value*value; }
+
+struct RandomCurve {
+    double from=0,target=0;
+    int64_t start=0,end=0,retarget=0;
+    int last=-1;
+
+    template<class Samples>
+    int valueAt(int64_t clock,const LfoSettings& settings,bool sync,double bpm,
+                RandomGenerator& rng,Samples samples) {
+        const double t=std::clamp((double)(clock-start)/(double)std::max<int64_t>(1,end-start),0.,1.);
+        const double level=last<0 ? settings.restingValue() : from+(target-from)*t*t*(3-2*t);
+        if (clock>=retarget) {
+            from=level;
+            auto choose=[&](double low,double high) { return low+(high-low)*rng.next(); };
+            target=choose(settings.minimum,settings.maximum);
+            const double glide=choose(settings.glideMin,settings.glideMax);
+            const double wait=choose(settings.waitMin,settings.waitMax);
+            start=clock;
+            end=clock+samples(sync
+                ? syncedDuration(divisionIndex(settings.glideMin),divisionIndex(settings.glideMax),bpm,rng)
+                : randomGlideSeconds(glide));
+            retarget=clock+samples(sync
+                ? syncedDuration(divisionIndex(settings.waitMin),divisionIndex(settings.waitMax),bpm,rng)
+                : randomWaitSeconds(wait));
+        }
+        return std::clamp((int)std::lround(level),settings.minimum,settings.maximum);
+    }
+
+    void rescale(int64_t clock,double ratio) {
+        auto time=[&](int64_t at) { return clock+(int64_t)std::llround((double)(at-clock)*ratio); };
+        start=time(start);
+        end=time(end);
+        retarget=std::max(clock,time(retarget));
+    }
+};
+
 struct Event { int offset, status, data1, data2; };
 struct Voice { int pitch=-1, channel=1; bool sustained=false; int velocity=0; };
 class GenerativeEngine {
@@ -128,9 +170,7 @@ public:
             if (nextNote!=INT64_MAX) nextNote=std::max(clock,rescale(nextNote));
             for (auto& lane:lanes) lane.due=std::max(clock,rescale(lane.due));
             for (auto& curve:curves) if (curve.last>=0) {
-                curve.start=rescale(curve.start);
-                curve.end=rescale(curve.end);
-                curve.retarget=std::max(clock,rescale(curve.retarget));
+                curve.rescale(clock,ratio);
             }
             nextExpression=clock;
         }
@@ -205,8 +245,7 @@ public:
 private:
     Settings config;
     RandomGenerator random, starts, modulation, velocities;
-    struct Curve { double from=0,target=0; int64_t start=0,end=0, retarget=0; int last=-1; };
-    std::array<Curve,4> curves{};
+    std::array<RandomCurve,4> curves{};
     std::array<Voice,pitchCount> voices{};
     struct Lane { int64_t due=0; int pitch=-1; };
     std::array<Lane,8> lanes{};
@@ -221,8 +260,7 @@ private:
     int64_t samples(double seconds) const { return std::max<int64_t>(1,(int64_t)std::llround(seconds*sampleRate)); }
     double between(double low,double high) { return low+(high-low)*random.next(); }
     double syncedTime(int low,int high,RandomGenerator& rng) const {
-        const int index=low+(int)(rng.next()*(high-low+1));
-        return index<0 ? 0.0 : divisions[index].beats*60/config.bpm;
+        return syncedDuration(low,high,config.bpm,rng);
     }
     double duration() {
         return config.sync
@@ -371,24 +409,9 @@ private:
             if (!settings.enabled) continue;
             expressionAssigned|=settings.cc==11;
             auto& curve=curves[i];
-            const double t=std::clamp((double)(clock-curve.start)/(double)std::max<int64_t>(1,curve.end-curve.start),0.,1.);
-            const double level=curve.last<0 ? settings.restingValue() : curve.from+(curve.target-curve.from)*t*t*(3-2*t);
-            if (clock>=curve.retarget) {
-                curve.from=level;
-                auto choose=[&](double low,double high) { return low+(high-low)*modulation.next(); };
-                curve.target=choose(settings.minimum,settings.maximum);
-                const double glide=choose(settings.glideMin,settings.glideMax);
-                const double wait=choose(settings.waitMin,settings.waitMax);
-                curve.start=clock;
-                curve.end=clock+samples(config.sync
-                    ? syncedTime(divisionIndex(settings.glideMin),divisionIndex(settings.glideMax),modulation)
-                    : .15+7.85*glide*glide);
-                curve.retarget=clock+samples(config.sync
-                    ? syncedTime(divisionIndex(settings.waitMin),divisionIndex(settings.waitMax),modulation)
-                    : .25+59.75*wait*wait);
-            }
+            const int value=curve.valueAt(clock,settings,config.sync,config.bpm,modulation,
+                                          [this](double seconds) { return samples(seconds); });
             if (config.sync) nextExpression=std::min(nextExpression,curve.retarget);
-            const int value=std::clamp((int)std::lround(level),settings.minimum,settings.maximum);
             const int output=settings.cc==11 ? keys_assist::fadedExpression(value,clock,fadeEnd) : value;
             if (output!=curve.last) {
                 emitCC(settings.cc,output,at,emit);

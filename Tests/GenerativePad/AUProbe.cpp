@@ -9,7 +9,7 @@
 #include <vector>
 static double hostSample=0;
 static bool hostPlaying=true;
-static int ons=0, offs=0, cc=0, transportCalls=0;
+static int ons=0, offs=0, cc=0, modulationCC=0, transportCalls=0;
 static void checked(OSStatus s, int line) { if (s) { std::fprintf(stderr,"AU error %d at line %d\n",(int)s,line); std::exit(1); } }
 #define check(s) checked((s), __LINE__)
 static OSStatus output(void*, const AudioTimeStamp*, UInt32, const MIDIPacketList* list) {
@@ -20,6 +20,7 @@ static OSStatus output(void*, const AudioTimeStamp*, UInt32, const MIDIPacketLis
             if (status==0x90 && p->data[j+2]) ++ons;
             if (status==0x80 || (status==0x90 && !p->data[j+2])) ++offs;
             if (status==0xb0 && p->data[j+1]==11) ++cc;
+            if (status==0xb0 && p->data[j+1]==1) ++modulationCC;
         }
     }
     return noErr;
@@ -34,7 +35,7 @@ int main(int argc,char** argv) {
     if (!bundle || !CFBundleLoadExecutable(bundle)) return 3;
 #if MODULATION_ONLY
     const auto factoryName=CFSTR("GenerativeModulationAUFactory");
-    const auto pluginName=CFSTR("Keys Assist: Generative Modulation");
+    const auto pluginName=CFSTR("Keys Assist: Modulator");
     AudioComponentDescription desc{'aumi','GnMd','PdPl',0,0};
 #else
     const auto factoryName=CFSTR("Pad_Player_v2AUFactory");
@@ -80,7 +81,7 @@ int main(int argc,char** argv) {
         }
         if (info.flags&kAudioUnitParameterFlag_CFNameRelease) CFRelease(info.cfNameString);
     }
-    if (configured!=2) return 7;
+    if (configured!=(MODULATION_ONLY ? 1 : 2)) return 7;
     AUMIDIOutputCallbackStruct cb{output,nullptr};
     check(AudioUnitSetProperty(unit,kAudioUnitProperty_MIDIOutputCallback,kAudioUnitScope_Global,0,&cb,sizeof(cb)));
     HostCallbackInfo host{}; host.transportStateProc=transport;
@@ -98,5 +99,5 @@ int main(int argc,char** argv) {
     }
     check(AudioUnitUninitialize(unit)); check(AudioComponentInstanceDispose(unit));
     std::printf("AU probe: generated note-ons=%d note-offs=%d CC11=%d transport queries=%d\n",ons,offs,cc,transportCalls);
-    return ons==(MODULATION_ONLY ? 0 : 1) && ons==offs && cc>1 && transportCalls>0 ? 0:1;
+    return ons==(MODULATION_ONLY ? 0 : 1) && ons==offs && cc>1 && (!MODULATION_ONLY || modulationCC>1) && transportCalls>0 ? 0:1;
 }

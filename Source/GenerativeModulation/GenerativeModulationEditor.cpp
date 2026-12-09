@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "GenerativeModulationProcessor.h"
-#include "../Shared/ModulationPanel.h"
+#include "ModulatorPanel.h"
 
 namespace {
 class GenerativeModulationEditor final : public juce::AudioProcessorEditor, private juce::Timer {
@@ -67,7 +67,7 @@ private:
     GenerativeModulationProcessor& modulationProcessor;
     PluginTabLook look;
     PlaybackButton play;
-    keys_assist::ModulationPanel modulation{modulationProcessor.parameters,modulationProcessor.modulation};
+    ModulatorPanel modulation{modulationProcessor};
     GlobalPanel global;
     keys_assist::FadeInControl fade{global,modulationProcessor.parameters};
     PluginTabs tabs;

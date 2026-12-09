@@ -18,6 +18,8 @@ struct RangeDial : juce::Component {
         double valueAt(juce::Point<float>);
     };
 
+void formatRandomRanges(std::array<RangeDial,3>&, bool synced);
+
 class ModulationPanel final : public juce::Component {
 public:
     ModulationPanel(juce::AudioProcessorValueTreeState&, const ModulationParameters&);

@@ -22,7 +22,7 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/plugins" "$stage/scripts" "$stage/packages" "$(dirname "$output")"
 
 plugins=('MultitrackPlayback:Multitrack Playback' 'GenerativePad:Generative Pad'
-         'Arranger:Arranger' 'GenerativeModulation:Generative Modulation')
+         'Arranger:Arranger' 'GenerativeModulation:Modulator')
 for plugin in "${plugins[@]}"; do
     target=${plugin%%:*}
     name=${plugin#*:}

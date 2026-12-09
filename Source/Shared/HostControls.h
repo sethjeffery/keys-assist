@@ -18,7 +18,7 @@ public:
     void reset() { expectedSample.reset(); }
 
     struct Block {
-        double bpm = 120;
+        double bpm = 120, barBeats = 4;
         bool available = false, playing = false, discontinuity = false;
     };
 
@@ -31,6 +31,8 @@ public:
             block.playing = position->getIsPlaying();
             if (const auto tempo = position->getBpm(); tempo && std::isfinite(*tempo) && *tempo > 0)
                 block.bpm = *tempo;
+            if (const auto meter = position->getTimeSignature(); meter && meter->numerator>0 && meter->denominator>0)
+                block.barBeats = 4.0 * meter->numerator / meter->denominator;
             if (const auto time = position->getTimeInSamples()) sample = *time;
         }
         if (transport && block.playing && sample && expectedSample) {
