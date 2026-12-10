@@ -107,7 +107,7 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p)
       arrangementsPage(performancePanel,{
           {"Arrangements", "Click a row to edit it. While playing, click its play icon to request a switch. Drag rows to reorder."},
           {"Add and Duplicate", "Add a blank arrangement with + or duplicate the current one."},
-          {"Rename and Actions", "Click the name or pencil to rename. Use the menu to clear or delete the arrangement."},
+          {"Rename and Actions", "Click the name or pencil to rename. Press Return to save or Escape to cancel. Use the menu to clear or delete the arrangement."},
           {"Length", "Sets the number of bars in the arrangement."},
           {"Next", "Loops this arrangement or switches to another at the end."},
           {"Quantize", "Sets the grid for placing and moving notes."},
@@ -156,13 +156,16 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p)
     add.setTitle("Add arrangement");
     add.setTooltip("Add arrangement");
     name.setBorderSize({1,5,1,28});
-    name.setEditable(true);
+    name.setEditable(true,false,true);
     name.setTooltip("Rename arrangement");
     pencil.onClick=[this]{name.showEditor();};
+    name.onEditorShow=[this]{pencil.setVisible(false);};
     name.onEditorHide=[this]{pencil.setVisible(true);};
-    auto rename=[this](const juce::String& text){std::snprintf(data.sections[(size_t)selected].name.data(),48,"%s",text.toRawUTF8());commit();refreshNames();};
-    name.onTextChange=[this,rename]{rename(name.getText());layoutName();};
-    name.onEditorShow=[this,rename]{pencil.setVisible(false);if(auto* editor=name.getCurrentTextEditor())editor->onTextChange=[this,rename]{if(auto* current=name.getCurrentTextEditor())rename(current->getText());};};
+    name.onTextChange=[this]{
+        auto& sectionName=data.sections[(size_t)selected].name;
+        std::snprintf(sectionName.data(),sectionName.size(),"%s",name.getText().toRawUTF8());
+        commit();refreshNames();layoutName();
+    };
     for(int i=0;i<8;++i) {
         auto& button=sections[(size_t)i];button.owner=this;button.slot=i;performancePanel.addAndMakeVisible(button);
         button.setTooltip("While playing, click the play icon or Option-activate the row to open the section and request playback. Click the name to edit. Shift-click to edit while stopped. Drag to reorder.");
@@ -339,7 +342,6 @@ void ArrangerEditor::refreshControllers(){
     resized();
 }
 void ArrangerEditor::editSection(int slot){
-    if(slot!=selected)name.hideEditor(false);
     selected=slot;note=node=-1;lane=0;
     arrangerProcessor.learnSlot.store(-1);
     refresh();

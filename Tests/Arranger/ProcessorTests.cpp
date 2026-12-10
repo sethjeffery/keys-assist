@@ -291,8 +291,30 @@ int main(){
     divider->mouseDown(mouse(divider,20,5));divider->mouseDrag(mouse(divider,20,5).withNewPosition(juce::Point<int>{20,105}));CHECK(curve->getHeight()==164 && noteView->getHeight()==noteHeight);
     auto image=editor->createComponentSnapshot(editor->getLocalBounds());auto output=juce::File::getCurrentWorkingDirectory().getChildFile("ArrangerUI.png").createOutputStream();CHECK(output && output->setPosition(0) && output->truncate().wasOk());CHECK(juce::PNGImageFormat().writeImageToStream(image,*output));
     auto click=[&](const juce::String& text){for(auto* child:components)if(auto* button=dynamic_cast<juce::TextButton*>(child))if(button->getButtonText()==text){button->onClick();return;}CHECK(false);};
-    // Section rename updates the arrangement list before the text editor closes.
-    juce::Label* sectionLabel=nullptr;for(auto* child:components)if(auto* label=dynamic_cast<juce::Label*>(child))if(label->getText()=="Verse 1")sectionLabel=label;CHECK(sectionLabel);sectionLabel->showEditor();auto* textEditor=sectionLabel->getCurrentTextEditor();CHECK(textEditor);textEditor->setText("Verse",false);textEditor->onTextChange();bool renamed=false;for(auto* child:components)if(auto* button=dynamic_cast<juce::TextButton*>(child))renamed|=button->getButtonText()=="Verse";CHECK(renamed && juce::String(restored.song().sections[0].name.data())=="Verse");sectionLabel->hideEditor(false);
+    // A rename updates the row and the saved song only when confirmed.
+    juce::Label* sectionLabel=nullptr;
+    juce::TextButton* sectionRow=nullptr;
+    for(auto* child:components){
+        if(auto* label=dynamic_cast<juce::Label*>(child);label && label->getText()=="Verse 1")sectionLabel=label;
+        if(auto* button=dynamic_cast<juce::TextButton*>(child);button && button->getButtonText()=="Verse 1")sectionRow=button;
+    }
+    CHECK(sectionLabel && sectionRow);
+    auto rename=[&](const juce::String& draft,int key){
+        sectionLabel->showEditor();
+        auto* field=sectionLabel->getCurrentTextEditor();CHECK(field);
+        field->setText(draft,false);
+        if(field->onTextChange)field->onTextChange();
+        CHECK(sectionRow->getButtonText()=="Verse 1" && juce::String(restored.song().sections[0].name.data())=="Verse 1");
+        CHECK(field->keyPressed(juce::KeyPress(key)));
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,.05,false);
+        CHECK(!sectionLabel->isBeingEdited());
+    };
+    rename("Discarded",juce::KeyPress::escapeKey);
+    CHECK(sectionLabel->getText()=="Verse 1" && sectionRow->getButtonText()=="Verse 1");
+    CHECK(juce::String(restored.song().sections[0].name.data())=="Verse 1");
+    rename("Verse",juce::KeyPress::returnKey);
+    CHECK(sectionLabel->getText()=="Verse" && sectionRow->getButtonText()=="Verse");
+    CHECK(juce::String(restored.song().sections[0].name.data())=="Verse");
     // Arrangement controls are above the notes; quantize is on Arrangements and channel is Global.
     bool quantizeHere=false;for(auto* child:components)if(auto* box=dynamic_cast<juce::ComboBox*>(child))if(box->getText()=="1/16"){quantizeHere=true;CHECK(box->getBottom()<noteView->getY());}CHECK(quantizeHere);
     // A bound Learn button must arm immediately, then capture replacement MIDI while stopped.

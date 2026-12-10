@@ -26,7 +26,7 @@ Draw MIDI parts as sections, then loop them or switch between them live. Arrange
 | See another pitch or bar | Scroll vertically for pitch and horizontally for time. Pinch over the editor to zoom in time. |
 | See what’s playing | Enable **Follow Playback**. Manually scrolling or choosing another section to edit turns it off. |
 
-Use **+** to add a section, the pencil to rename it, and **Duplicate** to make a variation. Drag sections to reorder them while preserving their controller mappings. **Clear** empties a section. **Delete** removes its slot. An instance holds up to eight sections of up to 64 bars each.
+Use **+** to add a section, the pencil to rename it, and **Duplicate** to make a variation. Press **Return** to confirm a rename, or press **Escape** or click away to cancel. Drag sections to reorder them while preserving their controller mappings. **Clear** empties a section. **Delete** removes its slot. An instance holds up to eight sections of up to 64 bars each.
 
 ## Switch sections live
 
