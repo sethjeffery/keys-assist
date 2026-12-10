@@ -8,7 +8,7 @@ Create evolving pads, drones, and sparse melodies by sending generated MIDI to a
 
 ## Get sound in MainStage
 
-> **Try it first.** Leave **Auto-Pad Generator Examples** checked in the installer. Open the concert it places in **Music → MainStage** to hear a ready-made setup.
+> **Try it first.** Leave **Keys Assist Examples** checked in the installer. Open the concert it places in **Music → MainStage** to hear a ready-made setup.
 
 1. Add a **Software Instrument** strip in your concert. Load **Alchemy** in its instrument slot and choose a sustained pad sound.
 2. In the strip’s **MIDI FX** slot, choose **Audio Units → Keys Assist → Generative Pad**.

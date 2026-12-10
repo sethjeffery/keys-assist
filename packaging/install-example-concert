@@ -7,7 +7,7 @@ if [ "$(/usr/bin/id -u)" -eq 0 ] || [ ! -d "${HOME:-}" ]; then
     exit 1
 fi
 
-name='Auto-Pad Generator Examples.concert'
+name='Keys Assist Examples.concert'
 folder="$HOME/Music/MainStage"
 destination="$folder/$name"
 /bin/mkdir -p "$folder"

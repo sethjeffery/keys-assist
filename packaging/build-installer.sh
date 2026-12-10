@@ -50,7 +50,7 @@ pkgbuild --root "$stage/plugins" --component-plist "$stage/components.plist" \
     --install-location /Library/Audio/Plug-Ins/Components --ownership preserve \
     --identifier com.keysassist.pkg.audiounits --version "$version" "$stage/packages/AudioUnits.pkg"
 
-concert='Auto-Pad Generator Examples.concert'
+concert='Keys Assist Examples.concert'
 ditto "$project_dir/Examples/$concert" "$stage/scripts/$concert"
 install -m 755 "$project_dir/packaging/install-example-concert" "$stage/scripts/postinstall"
 pkgbuild --nopayload --scripts "$stage/scripts" \

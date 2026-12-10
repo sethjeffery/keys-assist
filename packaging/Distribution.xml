@@ -16,7 +16,7 @@
             description="Installs Multitrack Playback, Generative Pad, Arranger, and Modulator for your account.">
         <pkg-ref id="com.keysassist.pkg.audiounits"/>
     </choice>
-    <choice id="concert" title="Auto-Pad Generator Examples" start_selected="true"
+    <choice id="concert" title="Keys Assist Examples" start_selected="true"
             description="Copies the example concert to your Music/MainStage folder and reveals it in Finder.">
         <pkg-ref id="com.keysassist.pkg.example-concert"/>
     </choice>
