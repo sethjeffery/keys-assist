@@ -103,13 +103,6 @@
                   <div class="note-labels" id="note-labels"></div>
                   <div class="roll-grid" id="roll"><div class="playhead"></div></div>
                 </div>
-                <div class="automation">
-                  <span class="automation-legend"><i aria-hidden="true"></i> CC 11 · Expression</span>
-                  <div class="automation-plot" aria-hidden="true">
-                    <div class="automation-scale"><span>127</span><span>64</span><span>0</span></div>
-                    <div class="automation-grid"><i></i><i></i><i></i></div>
-                  </div>
-                </div>
               </div>
             </div>
           </div>
@@ -128,7 +121,7 @@
             </div>
             <div class="mod-editor">
               <div class="modulator-options">
-                <span class="mod-field-value mod-chevron">CC 1 – Mod Wheel</span>
+                <span class="mod-current-cc mod-field-value mod-chevron">CC 1 – Mod Wheel</span>
                 <div class="modulator-types" role="group" aria-label="Modulator type">
                   <button type="button" data-modulator="random" aria-pressed="false">Random</button>
                   <button type="button" data-modulator="lfo" aria-pressed="true">LFO</button>
@@ -156,10 +149,10 @@
                 <div class="automation-scale" aria-hidden="true"><span>127</span><span>0</span></div>
                 <canvas id="modulator-plot" width="600" height="194" aria-label="Modulation curve and play position"></canvas>
               </div>
-              <div class="mod-random">
-                <div>Range<span class="mod-range"></span><small>0 – 127</small></div>
-                <div>Wait<span class="mod-range"></span><small>1 – 4 beats</small></div>
-                <div>Glide<span class="mod-range"></span><small>1 – 2 beats</small></div>
+              <div class="mod-random knobs">
+                <div>Range<i style="--angle:274deg;--start:-137deg" aria-hidden="true"></i><span>0 – 127</span></div>
+                <div>Wait<i style="--angle:104deg;--start:-104deg" aria-hidden="true"></i><span>1 – 4 beats</span></div>
+                <div>Glide<i style="--angle:58deg;--start:-88deg" aria-hidden="true"></i><span>1 – 2 beats</span></div>
                 <div class="mod-readout"><span id="modulator-meter"></span><output id="modulator-value" aria-label="Current MIDI CC value">0</output></div>
               </div>
             </div>
