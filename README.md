@@ -2,7 +2,7 @@
 
 Play backing tracks, generate evolving pads, switch MIDI sequences, and modulate instruments live in MainStage.
 
-[**Download Keys Assist 1.0.3 for macOS**](https://github.com/sethjeffery/keys-assist/releases/download/v1.0.3/Keys-Assist-1.0.3.pkg) · Intel and Apple silicon · macOS 11 or later
+[**Download Keys Assist 1.0.4 for macOS**](https://github.com/sethjeffery/keys-assist/releases/download/v1.0.4/Keys-Assist-1.0.4.pkg) · Intel and Apple silicon · macOS 11 or later
 
 Open the installer and leave **Keys Assist Examples** checked to try the bundled MainStage concert, including the Bell Motion patch. When Finder reveals the concert in **Music → MainStage**, double-click it to open it. Install any Apple sound-library content MainStage requests.
 
