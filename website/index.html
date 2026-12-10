@@ -1,175 +1,370 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Four Audio Unit plug-ins for playing live in MainStage.">
-  <meta name="theme-color" content="#10181d">
-  <title>Keys Assist for MainStage</title>
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
-  <link rel="stylesheet" href="style.css">
-  <script src="demo.js" defer></script>
-</head>
-<body>
-  <header class="site-header wrap">
-    <a class="brand" href="#"><span class="mark" aria-hidden="true">
-      <i style="--dot:1"></i><i style="--dot:2"></i><i style="--dot:3"></i>
-      <i style="--dot:4"></i><i style="--dot:5"></i><i style="--dot:6"></i>
-      <i style="--dot:7"></i><i style="--dot:8"></i><i style="--dot:9"></i>
-    </span> Keys Assist</a>
-    <nav aria-label="Main"><a href="#plugins">Plug-ins</a><a href="#download">Download</a></nav>
-  </header>
-  <main>
-    <section class="hero">
-      <div class="halftone-art" aria-hidden="true"><div class="halftone"></div></div>
-      <div class="wrap hero-copy">
-        <h1>Keys Assist</h1>
-        <p class="subtitle">Free MainStage plug-ins for worship teams.</p>
-        <p class="lede">Create evolving pads, trigger backing tracks, and switch between MIDI arrangements live—all without interrupting your worship flow.</p>
-        <div class="hero-actions">
-          <a class="button" href="#plugins">Explore the plug-ins</a>
-          <a class="button" href="#download">Free download</a>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Four Audio Unit plug-ins for playing live in MainStage."
+    />
+    <meta name="theme-color" content="#10181d" />
+    <title>Keys Assist for MainStage</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="demo.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header wrap">
+      <a class="brand" href="#"
+        ><span class="mark" aria-hidden="true">
+          <i style="--dot: 1"></i><i style="--dot: 2"></i
+          ><i style="--dot: 3"></i> <i style="--dot: 4"></i
+          ><i style="--dot: 5"></i><i style="--dot: 6"></i>
+          <i style="--dot: 7"></i><i style="--dot: 8"></i
+          ><i style="--dot: 9"></i>
+        </span>
+        Keys Assist</a
+      >
+      <nav aria-label="Main">
+        <a href="#plugins">Plug-ins</a><a href="#download">Download</a
+        ><a href="https://github.com/sethjeffery/keys-assist">GitHub</a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="halftone-art" aria-hidden="true">
+          <div class="halftone"></div>
         </div>
-      </div>
-    </section>
-    <section class="wrap products" id="plugins" aria-label="Plug-ins">
-      <div class="section-bar"><p class="eyebrow">The plug-ins</p><button type="button" id="motion" aria-pressed="false">Pause motion</button></div>
-      <article>
-        <div class="product-copy">
-          <h2>Multitrack Playback</h2>
-          <p>Prepare up to 12 MP3s or WAVs that you can trigger on demand, whether pads, loops, or backing tracks.</p>
-        </div>
-        <div class="device playback" aria-label="Multitrack Playback demo">
-          <div class="tone-grid" id="playback-tones" role="group" aria-label="Playback key"></div>
-          <div class="file-row">
-            <div class="file"><span aria-hidden="true">▤</span> <span id="filename">Sea of Glass · C.wav</span></div>
-            <button type="button" class="transport" data-transport="playback" aria-label="Stop playback demo" aria-pressed="true">■</button>
-          </div>
-          <div class="sliders" aria-label="Playback settings">
-            <div>Crossfade <i style="--value:3%"></i><span>0.5 s</span></div>
-            <div>Fade <i style="--value:1%"></i><span>0.1 s</span></div>
-            <div>Volume <i style="--value:80%"></i><span>0.800</span></div>
+        <div class="wrap hero-copy">
+          <h1>Keys Assist</h1>
+          <p class="subtitle">Free MainStage plug-ins for worship teams.</p>
+          <p class="lede">
+            Create evolving pads, trigger backing tracks, and switch between
+            MIDI arrangements live—all without interrupting your worship flow.
+          </p>
+          <div class="hero-actions">
+            <a class="button" href="#plugins">Explore the plug-ins</a>
+            <a class="button" href="#download">Free download</a>
           </div>
         </div>
-      </article>
-      <article>
-        <div class="product-copy">
-          <h2>Generative Pad</h2>
-          <p>Build organic, self-playing pads that shift over time for creative ambience and intimate moments.</p>
+      </section>
+      <section class="wrap products" id="plugins" aria-label="Plug-ins">
+        <div class="section-bar">
+          <p class="eyebrow">The plug-ins</p>
+          <button type="button" id="motion" aria-pressed="false">
+            Pause motion
+          </button>
         </div>
-        <div class="device generative" aria-label="Generative Pad demo">
-          <div class="control-row">
-            <div class="root-control">
-              <strong>Root Key</strong>
-              <div class="tone-grid" id="root-tones" role="group" aria-label="Root key"></div>
-            </div>
-            <button type="button" class="transport" data-transport="generative" aria-label="Stop generative demo" aria-pressed="true">■</button>
+        <article>
+          <div class="product-copy">
+            <h2>Multitrack Playback</h2>
+            <p>
+              Prepare up to 12 MP3s or WAVs that you can trigger on demand,
+              whether pads, loops, or backing tracks.
+            </p>
           </div>
-          <div class="plugin-panel">
-            <div class="knobs" aria-label="Generative Pad settings">
-              <div>Movement<i style="--angle:58deg;--start:-31deg"></i><span>5.0–15.0 s</span></div>
-              <div>Density<i style="--angle:78deg;--start:-129deg"></i><span>1–3 notes</span></div>
-              <div>Space<i style="--angle:10deg;--start:-136deg"></i><span>0.0 s</span></div>
-              <div>Jump Bias<i style="--angle:132deg;--start:-136deg"></i><span>50%</span></div>
-              <div>Velocity<i style="--angle:62deg;--start:-53deg"></i><span>42–73</span></div>
-            </div>
-            <div class="keyboard" id="keys" aria-hidden="true"></div>
-            <div class="key-range" aria-hidden="true"></div>
-          </div>
-        </div>
-      </article>
-      <article>
-        <div class="product-copy">
-          <h2>Arranger</h2>
-          <p>A full arranging and sequencing tool for MainStage. Program your parts and song sections, then switch between them in real time at your convenience.</p>
-        </div>
-        <div class="device arranger" aria-label="Arranger demo">
-          <div class="control-row">
-            <div class="file"><strong id="arrangement">Verse 1</strong><span class="trigger">♩ Trigger: C2</span></div>
-            <button type="button" class="transport" data-transport="arranger" aria-label="Stop arranger demo" aria-pressed="true">■</button>
-          </div>
-          <div class="plugin-panel">
-            <div class="arranger-layout">
-              <div class="scenes" role="group" aria-label="Arrangement">
-                <span>Arrangements</span>
-                <button type="button" aria-pressed="true">Verse 1</button>
-                <button type="button" aria-pressed="false">Verse 2</button>
-                <button type="button" aria-pressed="false">Chorus</button>
+          <div class="device playback" aria-label="Multitrack Playback demo">
+            <div
+              class="tone-grid"
+              id="playback-tones"
+              role="group"
+              aria-label="Playback key"
+            ></div>
+            <div class="file-row">
+              <div class="file">
+                <span aria-hidden="true">▤</span>
+                <span id="filename">Sea of Glass · C.wav</span>
               </div>
-              <div class="sequence">
-                <div class="sequence-options"><span>Length <b>1 bar</b></span><span>Next <b>Loop</b></span><span>Quantize <b>1/16</b></span></div>
-                <div class="beats" aria-hidden="true"><span>1</span><span>1.2</span><span>1.3</span><span>1.4</span></div>
-                <div class="piano-roll" aria-hidden="true">
-                  <div class="note-labels" id="note-labels"></div>
-                  <div class="roll-grid" id="roll"><div class="playhead"></div></div>
+              <button
+                type="button"
+                class="transport"
+                data-transport="playback"
+                aria-label="Stop playback demo"
+                aria-pressed="true"
+              >
+                ■
+              </button>
+            </div>
+            <div class="sliders" aria-label="Playback settings">
+              <div>Crossfade <i style="--value: 3%"></i><span>0.5 s</span></div>
+              <div>Fade <i style="--value: 1%"></i><span>0.1 s</span></div>
+              <div>Volume <i style="--value: 80%"></i><span>0.800</span></div>
+            </div>
+          </div>
+        </article>
+        <article>
+          <div class="product-copy">
+            <h2>Generative Pad</h2>
+            <p>
+              Build organic, self-playing pads that shift over time for creative
+              ambience and intimate moments.
+            </p>
+          </div>
+          <div class="device generative" aria-label="Generative Pad demo">
+            <div class="control-row">
+              <div class="root-control">
+                <strong>Root Key</strong>
+                <div
+                  class="tone-grid"
+                  id="root-tones"
+                  role="group"
+                  aria-label="Root key"
+                ></div>
+              </div>
+              <button
+                type="button"
+                class="transport"
+                data-transport="generative"
+                aria-label="Stop generative demo"
+                aria-pressed="true"
+              >
+                ■
+              </button>
+            </div>
+            <div class="plugin-panel">
+              <div class="knobs" aria-label="Generative Pad settings">
+                <div>
+                  Movement<i style="--angle: 58deg; --start: -31deg"></i
+                  ><span>5.0–15.0 s</span>
+                </div>
+                <div>
+                  Density<i style="--angle: 78deg; --start: -129deg"></i
+                  ><span>1–3 notes</span>
+                </div>
+                <div>
+                  Space<i style="--angle: 10deg; --start: -136deg"></i
+                  ><span>0.0 s</span>
+                </div>
+                <div>
+                  Jump Bias<i style="--angle: 132deg; --start: -136deg"></i
+                  ><span>50%</span>
+                </div>
+                <div>
+                  Velocity<i style="--angle: 62deg; --start: -53deg"></i
+                  ><span>42–73</span>
+                </div>
+              </div>
+              <div class="keyboard" id="keys" aria-hidden="true"></div>
+              <div class="key-range" aria-hidden="true"></div>
+            </div>
+          </div>
+        </article>
+        <article>
+          <div class="product-copy">
+            <h2>Arranger</h2>
+            <p>
+              A full arranging and sequencing tool for MainStage. Program your
+              parts and song sections, then switch between them in real time at
+              your convenience.
+            </p>
+          </div>
+          <div class="device arranger" aria-label="Arranger demo">
+            <div class="control-row">
+              <div class="file">
+                <strong id="arrangement">Verse 1</strong
+                ><span class="trigger">♩ Trigger: C2</span>
+              </div>
+              <button
+                type="button"
+                class="transport"
+                data-transport="arranger"
+                aria-label="Stop arranger demo"
+                aria-pressed="true"
+              >
+                ■
+              </button>
+            </div>
+            <div class="plugin-panel">
+              <div class="arranger-layout">
+                <div class="scenes" role="group" aria-label="Arrangement">
+                  <span>Arrangements</span>
+                  <button type="button" aria-pressed="true">Verse 1</button>
+                  <button type="button" aria-pressed="false">Verse 2</button>
+                  <button type="button" aria-pressed="false">Chorus</button>
+                </div>
+                <div class="sequence">
+                  <div class="sequence-options">
+                    <span>Length <b>1 bar</b></span
+                    ><span>Next <b>Loop</b></span
+                    ><span>Quantize <b>1/16</b></span>
+                  </div>
+                  <div class="beats" aria-hidden="true">
+                    <span>1</span><span>1.2</span><span>1.3</span
+                    ><span>1.4</span>
+                  </div>
+                  <div class="piano-roll" aria-hidden="true">
+                    <div class="note-labels" id="note-labels"></div>
+                    <div class="roll-grid" id="roll">
+                      <div class="playhead"></div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      </article>
-      <article>
-        <div class="product-copy">
-          <h2>Modulator</h2>
-          <p>Shape your instruments with random glides, tempo-synced LFOs, and envelopes that can retrigger as you play.</p>
-        </div>
-        <div class="device modulator-demo" aria-label="Modulator demo">
-          <div class="mod-workspace" data-mode="lfo">
-            <div class="mod-sidebar" aria-hidden="true">
-              <div class="mod-sidebar-actions"><span>+</span><span>Remove</span></div>
-              <div class="mod-selected-cc">CC 1 – Mod Wheel</div>
-            </div>
-            <div class="mod-editor">
-              <div class="modulator-options">
-                <span class="mod-current-cc mod-field-value mod-chevron">CC 1 – Mod Wheel</span>
-                <div class="modulator-types" role="group" aria-label="Modulator type">
-                  <button type="button" data-modulator="random" aria-pressed="false">Random</button>
-                  <button type="button" data-modulator="lfo" aria-pressed="true">LFO</button>
-                  <button type="button" data-modulator="envelope" aria-pressed="false">Envelope</button>
+        </article>
+        <article>
+          <div class="product-copy">
+            <h2>Modulator</h2>
+            <p>
+              Shape your instruments with random glides, tempo-synced LFOs, and
+              envelopes that can retrigger as you play.
+            </p>
+          </div>
+          <div class="device modulator-demo" aria-label="Modulator demo">
+            <div class="mod-workspace" data-mode="lfo">
+              <div class="mod-sidebar" aria-hidden="true">
+                <div class="mod-sidebar-actions">
+                  <span>+</span><span>Remove</span>
                 </div>
+                <div class="mod-selected-cc">CC 1 – Mod Wheel</div>
               </div>
-              <div class="mod-fields mod-lfo">
-                <label class="mod-wave-field">Waveform<select id="modulator-wave">
-                  <option value="sine">Sine</option><option value="triangle">Triangle</option>
-                  <option value="saw">Saw</option><option value="square">Square</option>
-                </select></label>
-                <div>Trigger<span class="mod-field-value mod-chevron">Start</span></div>
-                <div>Min<span class="mod-field-value">0</span></div>
-                <div>Max<span class="mod-field-value">127</span></div>
-                <div class="mod-wide">Length<span class="mod-field-row"><span class="mod-field-value mod-chevron">1 bar</span><span>☑ Sync</span></span></div>
-                <div class="mod-wide">Phase<span class="mod-field-row"><span class="mod-field-value">0°</span><span>☐ Invert</span></span></div>
-              </div>
-              <div class="mod-fields mod-envelope">
-                <div>Length<span class="mod-field-value mod-chevron">1 bar</span></div>
-                <div>Trigger<span class="mod-field-value mod-chevron">First note</span></div>
-                <div class="mod-check">☑ Loop</div>
-              </div>
-              <div class="mod-ruler" aria-hidden="true"><span>1</span><span>1.2</span><span>1.3</span><span>1.4</span></div>
-              <div class="modulator-chart">
-                <div class="automation-scale" aria-hidden="true"><span>127</span><span>0</span></div>
-                <canvas id="modulator-plot" width="600" height="194" aria-label="Modulation curve and play position"></canvas>
-              </div>
-              <div class="mod-random knobs">
-                <div>Range<i style="--angle:274deg;--start:-137deg" aria-hidden="true"></i><span>0 – 127</span></div>
-                <div>Wait<i style="--angle:104deg;--start:-104deg" aria-hidden="true"></i><span>1 – 4 beats</span></div>
-                <div>Glide<i style="--angle:58deg;--start:-88deg" aria-hidden="true"></i><span>1 – 2 beats</span></div>
-                <div class="mod-readout"><span id="modulator-meter"></span><output id="modulator-value" aria-label="Current MIDI CC value">0</output></div>
+              <div class="mod-editor">
+                <div class="modulator-options">
+                  <span class="mod-current-cc mod-field-value mod-chevron"
+                    >CC 1 – Mod Wheel</span
+                  >
+                  <div
+                    class="modulator-types"
+                    role="group"
+                    aria-label="Modulator type"
+                  >
+                    <button
+                      type="button"
+                      data-modulator="random"
+                      aria-pressed="false"
+                    >
+                      Random
+                    </button>
+                    <button
+                      type="button"
+                      data-modulator="lfo"
+                      aria-pressed="true"
+                    >
+                      LFO
+                    </button>
+                    <button
+                      type="button"
+                      data-modulator="envelope"
+                      aria-pressed="false"
+                    >
+                      Envelope
+                    </button>
+                  </div>
+                </div>
+                <div class="mod-fields mod-lfo">
+                  <label class="mod-wave-field"
+                    >Waveform<select id="modulator-wave">
+                      <option value="sine">Sine</option>
+                      <option value="triangle">Triangle</option>
+                      <option value="saw">Saw</option>
+                      <option value="square">Square</option>
+                    </select></label
+                  >
+                  <div>
+                    Trigger<span class="mod-field-value mod-chevron"
+                      >Start</span
+                    >
+                  </div>
+                  <div>Min<span class="mod-field-value">0</span></div>
+                  <div>Max<span class="mod-field-value">127</span></div>
+                  <div class="mod-wide">
+                    Length<span class="mod-field-row"
+                      ><span class="mod-field-value mod-chevron">1 bar</span
+                      ><span>☑ Sync</span></span
+                    >
+                  </div>
+                  <div class="mod-wide">
+                    Phase<span class="mod-field-row"
+                      ><span class="mod-field-value">0°</span
+                      ><span>☐ Invert</span></span
+                    >
+                  </div>
+                </div>
+                <div class="mod-fields mod-envelope">
+                  <div>
+                    Length<span class="mod-field-value mod-chevron">1 bar</span>
+                  </div>
+                  <div>
+                    Trigger<span class="mod-field-value mod-chevron"
+                      >First note</span
+                    >
+                  </div>
+                  <div class="mod-check">☑ Loop</div>
+                </div>
+                <div class="mod-ruler" aria-hidden="true">
+                  <span>1</span><span>1.2</span><span>1.3</span><span>1.4</span>
+                </div>
+                <div class="modulator-chart">
+                  <div class="automation-scale" aria-hidden="true">
+                    <span>127</span><span>0</span>
+                  </div>
+                  <canvas
+                    id="modulator-plot"
+                    width="600"
+                    height="194"
+                    aria-label="Modulation curve and play position"
+                  ></canvas>
+                </div>
+                <div class="mod-random knobs">
+                  <div>
+                    Range<i
+                      style="--angle: 274deg; --start: -137deg"
+                      aria-hidden="true"
+                    ></i
+                    ><span>0 – 127</span>
+                  </div>
+                  <div>
+                    Wait<i
+                      style="--angle: 104deg; --start: -104deg"
+                      aria-hidden="true"
+                    ></i
+                    ><span>1 – 4 beats</span>
+                  </div>
+                  <div>
+                    Glide<i
+                      style="--angle: 58deg; --start: -88deg"
+                      aria-hidden="true"
+                    ></i
+                    ><span>1 – 2 beats</span>
+                  </div>
+                  <div class="mod-readout">
+                    <span id="modulator-meter"></span
+                    ><output
+                      id="modulator-value"
+                      aria-label="Current MIDI CC value"
+                      >0</output
+                    >
+                  </div>
+                </div>
               </div>
             </div>
           </div>
+        </article>
+      </section>
+      <section class="download" id="download">
+        <div class="halftone-art" aria-hidden="true">
+          <div class="halftone"></div>
         </div>
-      </article>
-    </section>
-    <section class="download" id="download">
-      <div class="halftone-art" aria-hidden="true"><div class="halftone"></div></div>
-      <div class="wrap download-inner">
-        <h2>Download Keys Assist</h2>
-        <p>All four plug-ins in one macOS installer.</p>
-        <a class="button" href="https://github.com/sethjeffery/keys-assist/releases/download/v1.0.4/Keys-Assist-1.0.4.pkg">Download Keys Assist 1.0.4</a>
-        <p class="compatibility">macOS 11 or later · Intel and Apple silicon</p>
-      </div>
-    </section>
-  </main>
-  <footer class="wrap"><span>Keys Assist</span><a href="https://github.com/sethjeffery/keys-assist">Source &amp; documentation</a></footer>
-</body>
+        <div class="wrap download-inner">
+          <h2>Download Keys Assist</h2>
+          <p>All four plug-ins in one macOS installer.</p>
+          <a
+            class="button"
+            href="https://github.com/sethjeffery/keys-assist/releases/download/v1.0.4/Keys-Assist-1.0.4.pkg"
+            >Download Keys Assist 1.0.4</a
+          >
+          <p class="compatibility">
+            macOS 11 or later · Intel and Apple silicon
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <span>&copy; 2026 Seth Jeffery</span
+      ><a href="https://github.com/sethjeffery/keys-assist"
+        >Source &amp; documentation</a
+      >
+    </footer>
+  </body>
 </html>
