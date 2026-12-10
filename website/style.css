@@ -224,11 +224,6 @@ footer { padding-block: 25px; color: var(--muted); font-size: .875rem; }
 .modulator-chart { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 4px; }
 #modulator-plot { width: 100%; height: auto; display: block; background: #19272f; border: 1px solid var(--line); }
 .modulator-demo { padding: 0; overflow: hidden; background: #19252c; }
-.mod-window-title { padding: 12px 16px; font-size: 1rem; font-weight: 700; background: #121c22; }
-.mod-window-title small { display: block; color: var(--teal); font-size: .5625rem; letter-spacing: .12em; margin-bottom: 3px; }
-.mod-window-tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .75rem; }
-.mod-window-tabs span { padding: 6px 12px; }
-.mod-window-tabs span:first-child { background: #293941; color: var(--ink); }
 .mod-workspace { display: grid; grid-template-columns: minmax(105px, 23%) minmax(0, 1fr); gap: 12px; padding: 12px; font-size: .75rem; }
 .mod-sidebar { background: #152027; }
 .mod-sidebar-actions { display: flex; justify-content: space-between; gap: 4px; margin-bottom: 6px; }
@@ -240,7 +235,13 @@ footer { padding-block: 25px; color: var(--muted); font-size: .875rem; }
 .mod-lfo { grid-template-columns: repeat(2, minmax(0, 2fr)) repeat(2, minmax(0, 1fr)); }
 .mod-envelope { grid-template-columns: 1fr 1fr auto; }
 .mod-fields .mod-field-value, .mod-fields select { display: block; margin-top: 3px; width: 100%; }
-.mod-field-value span { float: right; margin-left: 6px; }
+.mod-field-value, .mod-fields select { min-height: 29px; line-height: 17px; }
+.mod-fields select { appearance: none; font: inherit; line-height: 17px; }
+.mod-chevron, .mod-wave-field { position: relative; }
+.mod-chevron, .mod-fields select { padding-right: 22px; }
+.mod-chevron::after, .mod-wave-field::after { content: ""; position: absolute; right: 9px; bottom: 12px; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); pointer-events: none; }
+.mod-field-row { display: flex; align-items: center; gap: 7px; }
+.mod-field-row > :last-child { white-space: nowrap; }
 .mod-wide { grid-column: span 2; }
 .mod-check { align-self: end; padding-bottom: 6px; }
 .modulator-chart { padding: 5px; background: #152027; border-radius: 5px; }
