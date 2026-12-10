@@ -81,5 +81,37 @@ int main(){
         if(i%100==0){auto image=editor->createComponentSnapshot(editor->getLocalBounds());CHECK(image.isValid());}
     }
     done.store(true);audio.join();CHECK(blocks.load()>0);
+
+    // Reopening after a section selection or with a disabled first slot must bind the pencil immediately.
+    editor.reset();
+    processor->request(2);
+    juce::AudioBuffer<float> buffer(0,128);
+    juce::MidiBuffer midi;
+    processor->processBlock(buffer,midi);
+    auto checkInitialRename=[&](int slot,const juce::String& newName){
+        const auto before=processor->song();
+        editor.reset(processor->createEditor());components.clear();collect(editor.get());
+        juce::Label* name=nullptr;
+        juce::Button* pencil=nullptr;
+        for(auto* child:components){
+            if(auto* label=dynamic_cast<juce::Label*>(child);label && label->getTooltip()=="Rename arrangement")name=label;
+            if(child->getTitle()=="Rename arrangement")pencil=dynamic_cast<juce::Button*>(child);
+        }
+        CHECK(name && pencil && name->getText()==juce::String(before.sections[(size_t)slot].name.data()));
+        pencil->onClick();
+        auto* field=name->getCurrentTextEditor();CHECK(field);
+        field->setText(newName,false);
+        name->hideEditor(false);
+        const auto after=processor->song();
+        CHECK(juce::String(after.sections[(size_t)slot].name.data())==newName);
+        CHECK(after.sections[0].name==before.sections[0].name);
+        editor.reset();
+    };
+    checkInitialRename(2,"Bridge");
+    auto sparse=processor->song();
+    sparse.sections[0].enabled=false;
+    sparse.sections[2].enabled=false;
+    processor->update(sparse);
+    checkInitialRename(1,"Chorus");
     std::printf("Arranger editing stress passed: 3000 note/CC edits during %d audio blocks\n",blocks.load());
 }

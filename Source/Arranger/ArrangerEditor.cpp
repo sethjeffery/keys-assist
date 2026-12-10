@@ -135,14 +135,12 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p)
           globalPage.showHelp(showing);
       }) {
     p.copySong(data,&displayedRevision);
+    selected=p.currentSectionIndex();
     setLookAndFeel(&look);
     look.setColour(juce::ComboBox::backgroundColourId,bg);look.setColour(juce::ComboBox::outlineColourId,line);
     look.setColour(juce::TextButton::buttonColourId,buttonSurface);look.setColour(juce::TextButton::textColourOffId,ink);
     look.setColour(juce::ToggleButton::tickColourId,accent);
     look.setColour(juce::Slider::thumbColourId,accent);look.setColour(juce::Slider::textBoxOutlineColourId,line);
-    currentSection.setTitle("Current Section");
-    currentSection.setJustificationType(juce::Justification::centredRight);
-    addAndMakeVisible(currentSection);
     addAndMakeVisible(play);addAndMakeVisible(help);addAndMakeVisible(tabs);
     tabs.addTab("Arrangements",tabContentColour,&arrangementsPage,false);tabs.addTab("Global",tabContentColour,&globalPage,false);
     setWantsKeyboardFocus(true);
@@ -361,7 +359,6 @@ void ArrangerEditor::paint(juce::Graphics& g){g.fillAll(pluginBackground);drawPl
 void ArrangerEditor::resized(){
     const juce::ScopedValueSetter<bool> resizing(movingViewport,true);
     play.layout(getWidth()-44);help.layout(getWidth());tabs.setBounds(12,72,getWidth()-24,getHeight()-84);
-    currentSection.setBounds(play.getX()-328,19,310,36);
     const int widthChange=getWidth()-980;
     const int controlReduction=std::max(0,-widthChange)/3;
     listHeading.setBounds(sectionLeft,62,sectionWidth-34,26);add.setBounds(sectionLeft+sectionWidth-26,62,26,26);
@@ -418,8 +415,6 @@ void ArrangerEditor::timerCallback(){
     if(arrangerProcessor.revision()!=displayedRevision){arrangerProcessor.copySong(data,&displayedRevision);selected=std::min(selected,data.count-1);if(!data.sections[(size_t)selected].enabled){selected=0;while(!data.sections[(size_t)selected].enabled)++selected;}note=node=-1;lane=0;refresh();}
     const bool playing=arrangerProcessor.running.load();
     const int active=arrangerProcessor.playing.load(),queued=arrangerProcessor.queued.load();
-    const int current=arrangerProcessor.currentSectionIndex();
-    currentSection.setText(juce::String::fromUTF8(data.sections[(size_t)current].name.data()),juce::dontSendNotification);
     if(playing && follow.getToggleState() && active>=0 && active<data.count && data.sections[(size_t)active].enabled) {
         const juce::ScopedValueSetter<bool> tracking(movingViewport,true);
         if(active!=selected)editSection(active);

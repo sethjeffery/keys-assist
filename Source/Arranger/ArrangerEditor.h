@@ -102,7 +102,6 @@ private:
     PluginTabs tabs;
     PlaybackButton play;
     HelpButton help;
-    juce::Label currentSection;
     juce::Label listHeading{"","ARRANGEMENTS"},name;
     juce::Label actionSeparator,velocitySeparator;
     std::array<SectionButton,8> sections;
