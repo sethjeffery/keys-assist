@@ -53,6 +53,7 @@ Set **Next** to another section to chain them. A queued request takes priority. 
 
 - **Learn a MIDI note:** select a section, click **MIDI Learn**, and press the intended key. The trigger is consumed before it reaches the instrument. To clear an assignment, click the **Trigger** button and press Escape.
 - **Request a section from a screen button:** map the button to **Section N Select** in MainStage Edit mode. On requests the slot. It reports the queued section, or the selected section when nothing is queued.
+- **Select by name:** map a control to **Current Section**. Writing a section value requests that section using Arranger’s transition setting. Its value follows playback and reads **Stopped** when the transport stops. Stopped and unavailable values do not request a section.
 - **Show what’s playing:** map an indicator to **Section N Active**. The indicator turns off when playback stops. The slot number stays fixed when you reorder sections.
 
 ![Arranger Global tab with output channel, section transition, playback mode, and timing controls](arranger-global.png)

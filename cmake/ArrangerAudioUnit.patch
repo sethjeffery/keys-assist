@@ -10,42 +10,23 @@
                                  String text;
 
                                  if (LegacyAudioParameter::isLegacy (param))
-@@ -1043,6 +1044,12 @@
+@@ -1043,6 +1044,11 @@
         #endif
      }
 
-+    static bool isNamedReadOnlyIndex (const AudioProcessorParameter& param)
++    static bool hasLiveIndexedNames (const AudioProcessorParameter& param)
 +    {
-+        return param.getCategory() == AudioProcessorParameter::otherMeter
-+            && param.isDiscrete() && ! param.isBoolean() && ! param.isAutomatable();
++        return param.isMetaParameter() && param.isDiscrete() && ! param.isBoolean();
 +    }
 +
      ComponentResult GetParameterInfo (AudioUnitScope inScope,
                                        AudioUnitParameterID inParameterID,
                                        AudioUnitParameterInfo& outParameterInfo) override
-@@ -1087,8 +1094,15 @@
-                 if ((((unsigned int) param->getCategory() & 0xffff0000) >> 16) == 2)
-                 {
-                     outParameterInfo.flags &= ~kAudioUnitParameterFlag_IsWritable;
--                    outParameterInfo.flags |= kAudioUnitParameterFlag_MeterReadOnly | kAudioUnitParameterFlag_DisplayLogarithmic;
--                    outParameterInfo.unit = kAudioUnitParameterUnit_LinearGain;
-+                    if (isNamedReadOnlyIndex (*param))
-+                    {
-+                        outParameterInfo.unit = kAudioUnitParameterUnit_Indexed;
-+                    }
-+                    else
-+                    {
-+                        outParameterInfo.flags |= kAudioUnitParameterFlag_MeterReadOnly | kAudioUnitParameterFlag_DisplayLogarithmic;
-+                        outParameterInfo.unit = kAudioUnitParameterUnit_LinearGain;
-+                    }
-                 }
-                 else
-                 {
-@@ -1125,6 +1139,21 @@
+@@ -1125,6 +1131,21 @@
          {
              if (auto* param = getParameterForAUParameterID (inParameterID))
              {
-+                if (isNamedReadOnlyIndex (*param))
++                if (hasLiveIndexedNames (*param))
 +                {
 +                    // Section names can change on rename or when a concert is restored.
 +                    const auto strings = param->getAllValueStrings();
@@ -63,23 +44,23 @@
                  if (param->isDiscrete())
                  {
                      auto index = LegacyAudioParameter::getParamIndex (*juceFilter, param);
-@@ -1984,6 +2013,10 @@
+@@ -1984,6 +2005,10 @@
 
              if ((flags & parameterInfoChangedFlag) != 0)
              {
 +                for (auto* param : owner.juceParameters)
-+                    if (isNamedReadOnlyIndex (*param))
++                    if (hasLiveIndexedNames (*param))
 +                        owner.PropertyChanged (kAudioUnitProperty_ParameterValueStrings, kAudioUnitScope_Global,
 +                                               owner.getAUParameterIDForIndex (param->getParameterIndex()));
                  owner.PropertyChanged (kAudioUnitProperty_ParameterList, kAudioUnitScope_Global, 0);
                  owner.PropertyChanged (kAudioUnitProperty_ParameterInfo, kAudioUnitScope_Global, 0);
              }
-@@ -2347,7 +2380,7 @@
+@@ -2347,7 +2372,7 @@
              auto initialValue = param->getValue();
              bool paramIsLegacy = dynamic_cast<LegacyAudioParameter*> (param) != nullptr;
 
 -            if (param->isDiscrete() && (! forceUseLegacyParamIDs))
-+            if (param->isDiscrete() && ! isNamedReadOnlyIndex (*param) && (! forceUseLegacyParamIDs))
++            if (param->isDiscrete() && ! hasLiveIndexedNames (*param) && (! forceUseLegacyParamIDs))
              {
                  const auto numSteps = param->getNumSteps();
                  stringValues = new OwnedArray<const __CFString>();

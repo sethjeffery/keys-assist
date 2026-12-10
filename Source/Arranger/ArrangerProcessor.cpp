@@ -10,25 +10,36 @@ class CurrentSectionParameter final : public juce::AudioProcessorParameterWithID
 public:
     explicit CurrentSectionParameter(ArrangerProcessor& p)
         : AudioProcessorParameterWithID({"currentSection",2},"Current Section",
-              juce::AudioProcessorParameterWithIDAttributes{}.withCategory(otherMeter)), processor(p) {}
+              juce::AudioProcessorParameterWithIDAttributes{}.withMeta(true)), processor(p) {}
 
-    float getValue() const override { return (processor.currentSectionIndex()+1)/8.f; }
-    void setValue(float) override {}
-    float getDefaultValue() const override { return 0; }
-    bool isAutomatable() const override { return false; }
+    float getValue() const override { return normalize(stoppedIndex+1+processor.currentSectionIndex()); }
+    void setValue(float value) override {
+        if(!std::isfinite(value) || value<0 || value>1)return;
+        const int slot=juce::roundToInt(value*maxIndex)-stoppedIndex-1;
+        if(slot>=0 && (processor.enabledSections.load() & (1u<<slot)))processor.request(slot);
+    }
+    float getDefaultValue() const override { return normalize(stoppedIndex); }
     bool isDiscrete() const override { return true; }
-    int getNumSteps() const override { return 9; }
-    juce::StringArray getAllValueStrings() const override { return processor.sectionNames(); }
+    int getNumSteps() const override { return maxIndex+1; }
+    juce::StringArray getAllValueStrings() const override {
+        juce::StringArray values{"Reserved","Reserved","Reserved"};
+        values.addArray(processor.sectionNames());
+        return values;
+    }
     juce::String getText(float value,int maxLength) const override {
-        const auto name=processor.sectionName(juce::roundToInt(value*8)-1);
+        const int index=juce::roundToInt(value*maxIndex);
+        const auto name=index<stoppedIndex ? juce::String("Reserved") : processor.sectionName(index-stoppedIndex-1);
         return maxLength>0 ? name.substring(0,maxLength) : name;
     }
     float getValueForText(const juce::String& text) const override {
         const int index=getAllValueStrings().indexOf(text);
-        return index>=0 ? index/8.f : getValue();
+        return index>=stoppedIndex ? normalize(index) : getValue();
     }
 
 private:
+    // MainStage gives MIDI FX values 0–2 its own bypass and channel labels.
+    static constexpr int stoppedIndex=3, maxIndex=stoppedIndex+8;
+    static float normalize(int index) { return (float)index/maxIndex; }
     ArrangerProcessor& processor;
 };
 class SectionParameter final : public juce::AudioProcessorParameterWithID {

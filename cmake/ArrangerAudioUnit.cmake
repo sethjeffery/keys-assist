@@ -1,5 +1,4 @@
-# JUCE 8.0.12 reports read-only feedback as gain meters. Use a named indexed AU
-# parameter for Current Section while keeping the pinned JUCE tree unmodified.
+# Keep the Current Section AU value names live while leaving the pinned JUCE tree unmodified.
 if(TARGET Arranger_AU)
   get_target_property(au_sources juce_audio_plugin_client_AU INTERFACE_SOURCES)
   foreach(source IN LISTS au_sources)
