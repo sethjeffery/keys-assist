@@ -76,7 +76,7 @@ static void testMapping(){
     CHECK(current->isMetaParameter() && current->isAutomatable());
     CHECK(current->getCurrentValueAsText()=="Verse 1");
     CHECK(current->isDiscrete() && !current->isBoolean() && current->getNumSteps()==12);
-    CHECK(current->getAllValueStrings()[3]=="Reserved" && current->getAllValueStrings()[5]=="Verse 2");
+    CHECK(current->getAllValueStrings()[3]=="Verse 1" && current->getAllValueStrings()[5]=="Verse 2");
     CHECK(current->getValue()==current->getDefaultValue());
     auto* select=find("section2Select");auto* active=find("section2Active");
     CHECK(select->isMetaParameter() && active->getCategory()==juce::AudioProcessorParameter::otherMeter);
@@ -109,7 +109,7 @@ static void testMapping(){
     current->setValueNotifyingHost(current->getValueForText("Verse 1"));f.block();
     CHECK(current->getCurrentValueAsText()=="Verse 1");
     song.sections[0].enabled=false;f.p.update(song,false);
-    CHECK(current->getCurrentValueAsText()=="Bridge");
+    CHECK(current->getCurrentValueAsText()=="Bridge" && current->getAllValueStrings()[3]=="Bridge");
     current->setValueNotifyingHost(current->getValueForText("Bridge"));f.block();
     set("clock",1);set("run",1);f.block();CHECK(f.p.running.load() && active->getValue()==1);
     f.p.getStateInformation(state);restored.setStateInformation(state.getData(),(int)state.getSize());CHECK(restored.song().manual && !restored.song().run);

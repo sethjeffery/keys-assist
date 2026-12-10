@@ -69,7 +69,7 @@ int main(int argc,char** argv) {
         CFArrayRef names=nullptr;
         UInt32 bytes=sizeof(names);
         check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterValueStrings,kAudioUnitScope_Global,currentSection,&names,&bytes));
-        if (!names || CFArrayGetCount(names)!=12 || !CFEqual(CFArrayGetValueAtIndex(names,3),CFSTR("Reserved"))
+        if (!names || CFArrayGetCount(names)!=12 || !CFEqual(CFArrayGetValueAtIndex(names,3),CFSTR("Verse 1"))
             || !CFEqual(CFArrayGetValueAtIndex(names,4),CFSTR("Verse 1"))
             || !CFEqual(CFArrayGetValueAtIndex(names,5),second)) std::exit(16);
         CFRelease(names);
