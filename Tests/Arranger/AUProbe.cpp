@@ -57,7 +57,7 @@ int main(int argc,char** argv) {
         if(std::strcmp(name,"Section 1 Active")==0)activeFirst=id;
         if(std::strcmp(name,"Current Section")==0) {
             if(!(info.flags&kAudioUnitParameterFlag_IsWritable) || !(info.flags&kAudioUnitParameterFlag_IsReadable))return 13;
-            if(info.unit!=kAudioUnitParameterUnit_Indexed || info.minValue!=0 || info.maxValue!=10 || info.defaultValue!=3
+            if(info.unit!=kAudioUnitParameterUnit_Indexed || info.minValue!=0 || info.maxValue!=11 || info.defaultValue!=4
                 || (info.flags&kAudioUnitParameterFlag_NonRealTime)
                 || !(info.flags&kAudioUnitParameterFlag_ValuesHaveStrings))return 15;
             currentSection=id;
@@ -69,8 +69,9 @@ int main(int argc,char** argv) {
         CFArrayRef names=nullptr;
         UInt32 bytes=sizeof(names);
         check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterValueStrings,kAudioUnitScope_Global,currentSection,&names,&bytes));
-        if (!names || CFArrayGetCount(names)!=11 || !CFEqual(CFArrayGetValueAtIndex(names,3),CFSTR("Verse 1"))
-            || !CFEqual(CFArrayGetValueAtIndex(names,4),second)) std::exit(16);
+        if (!names || CFArrayGetCount(names)!=12 || !CFEqual(CFArrayGetValueAtIndex(names,3),CFSTR("Reserved"))
+            || !CFEqual(CFArrayGetValueAtIndex(names,4),CFSTR("Verse 1"))
+            || !CFEqual(CFArrayGetValueAtIndex(names,5),second)) std::exit(16);
         CFRelease(names);
     };
     checkNames(CFSTR("Verse 2"));
@@ -108,7 +109,7 @@ int main(int argc,char** argv) {
         if(i==7002)check(MusicDeviceMIDIEvent(unit,0x81,75,0,31));
         render();
     }
-    check(AudioUnitSetParameter(unit,currentSection,kAudioUnitScope_Global,0,4,0));
+    check(AudioUnitSetParameter(unit,currentSection,kAudioUnitScope_Global,0,5,0));
     hostSample+=512;render();
     AudioUnitParameterValue selected=0,active=0,previous=0;
     check(AudioUnitGetParameter(unit,selectSecond,kAudioUnitScope_Global,0,&selected));
@@ -120,7 +121,7 @@ int main(int argc,char** argv) {
     if(active!=1 || previous!=0)return 12;
     AudioUnitParameterValue current=0;
     check(AudioUnitGetParameter(unit,currentSection,kAudioUnitScope_Global,0,&current));
-    if(current!=4)return 18;
+    if(current!=5)return 18;
     auto checkText=[&](const AudioUnitParameterValue* value,CFStringRef expected) {
         AudioUnitParameterStringFromValue sectionText{currentSection,value,nullptr};
         UInt32 textSize=sizeof(sectionText);

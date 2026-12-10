@@ -75,8 +75,8 @@ static void testMapping(){
     auto* current=find("currentSection");
     CHECK(current->isMetaParameter() && current->isAutomatable());
     CHECK(current->getCurrentValueAsText()=="Verse 1");
-    CHECK(current->isDiscrete() && !current->isBoolean() && current->getNumSteps()==11);
-    CHECK(current->getAllValueStrings()[3]=="Verse 1" && current->getAllValueStrings()[4]=="Verse 2");
+    CHECK(current->isDiscrete() && !current->isBoolean() && current->getNumSteps()==12);
+    CHECK(current->getAllValueStrings()[3]=="Reserved" && current->getAllValueStrings()[5]=="Verse 2");
     CHECK(current->getValue()==current->getDefaultValue());
     auto* select=find("section2Select");auto* active=find("section2Active");
     CHECK(select->isMetaParameter() && active->getCategory()==juce::AudioProcessorParameter::otherMeter);
@@ -102,7 +102,7 @@ static void testMapping(){
     std::snprintf(song.sections[1].name.data(),song.sections[1].name.size(),"%s","Bridge");
     f.p.update(song);
     CHECK(f.p.parameters.getRawParameterValue("channel")->load()==9);
-    CHECK(current->getAllValueStrings()[4]=="Bridge" && current->getCurrentValueAsText()=="Bridge");
+    CHECK(current->getAllValueStrings()[5]=="Bridge" && current->getCurrentValueAsText()=="Bridge");
     juce::MemoryBlock state;f.p.getStateInformation(state);ArrangerProcessor restored;restored.setStateInformation(state.getData(),(int)state.getSize());auto saved=restored.song();CHECK(saved.channel==9 && saved.transpose==12 && saved.offsetMs==25 && saved.tempo==99 && saved.transition==1 && !saved.passNotes && !saved.passCC);
     // Host and manual transport both drive feedback; transient run state is never restored.
     f.h.play=false;f.block();CHECK(active->getValue()==0 && current->getCurrentValueAsText()=="Bridge");

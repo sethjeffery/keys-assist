@@ -22,7 +22,7 @@ public:
     bool isDiscrete() const override { return true; }
     int getNumSteps() const override { return maxIndex+1; }
     juce::StringArray getAllValueStrings() const override {
-        juce::StringArray values{"Reserved","Reserved","Reserved"};
+        juce::StringArray values{"Reserved","Reserved","Reserved","Reserved"};
         values.addArray(processor.sectionNames());
         return values;
     }
@@ -38,7 +38,8 @@ public:
 
 private:
     // MainStage gives MIDI FX values 0–2 its own bypass and channel labels.
-    static constexpr int firstSectionIndex=3, maxIndex=firstSectionIndex+7;
+    // Keep the former Stopped index reserved so existing mappings retain their values.
+    static constexpr int firstSectionIndex=4, maxIndex=firstSectionIndex+7;
     static float normalize(int index) { return (float)index/maxIndex; }
     ArrangerProcessor& processor;
 };
