@@ -64,7 +64,7 @@ pkgutil --check-signature "$pkg"
 spctl --assess --type install --verbose "$pkg"
 ```
 
-Before publishing, test the stapled package from a clean account with the checkbox selected and cleared. Open the example concert and play its patches in MainStage to verify that the required instruments and sounds are available. Publish the matching complete source and third-party notices alongside the package, as with the previous release.
+Before publishing, expand the stapled package and verify that it contains all four Audio Units and the optional **Keys Assist Examples** concert. Validate the Audio Units locally using the checks above and record any MainStage checks performed. Publish the matching complete source and third-party notices alongside the package.
 
 ## Publishing Keys Assist
 
