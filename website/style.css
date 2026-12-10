@@ -157,14 +157,15 @@ h2 { font-size: clamp(1.85rem, 3.6vw, 3.35rem); line-height: 1.04; letter-spacin
 .sequence { --piano-width: clamp(38px, 6vw, 60px); }
 .beats { grid-template-columns: repeat(4, 1fr); margin: 9px 0 3px calc(var(--piano-width) + 1px); font-size: .625rem; color: var(--muted); }
 .piano-roll { display: grid; grid-template-columns: var(--piano-width) 1fr; gap: 1px; }
-.note-labels { display: grid; grid-template-rows: repeat(12, 11px); font: .5625rem/11px ui-monospace, monospace; }
+.piano-roll { --key-height: 13px; }
+.note-labels { display: grid; grid-auto-rows: var(--key-height); font: .5625rem/var(--key-height) ui-monospace, monospace; }
 .note-labels span { background: #dce6ea; color: #18272f; padding-left: 6px; border-bottom: 1px solid #34454e; }
 .note-labels .accidental { background: #141e24; color: #dce6ea; }
 .roll-grid {
   position: relative; overflow: hidden;
-  background: repeating-linear-gradient(90deg, #43566180 0 1px, transparent 1px 6.25%), repeating-linear-gradient(#202c33 0 11px, #141e24 11px 22px);
+  background: repeating-linear-gradient(90deg, #43566180 0 1px, transparent 1px 6.25%), repeating-linear-gradient(#202c33 0 var(--key-height), #141e24 var(--key-height) calc(2 * var(--key-height)));
 }
-.midi-note { position: absolute; top: calc(var(--row) * 11px + 1px); left: var(--at); width: var(--length); height: 9px; background: #3a978f; border-radius: 2px; }
+.midi-note { position: absolute; top: calc(var(--row) * var(--key-height) + 1px); left: var(--at); width: var(--length); height: calc(var(--key-height) - 2px); background: #3a978f; border-radius: 2px; }
 .midi-note.active { background: #80f8e2; box-shadow: 0 0 10px #52cdbb88; }
 .playhead { position: absolute; inset: 0 auto 0 0; width: 1px; background: #8bf6e0; z-index: 1; box-shadow: 0 0 6px #52cdbb; }
 .automation-scale { display: flex; flex-direction: column; justify-content: space-between; align-items: end; padding-right: 6px; color: var(--muted); font: .625rem ui-monospace, monospace; }

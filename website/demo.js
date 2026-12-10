@@ -88,10 +88,10 @@ const arrangements = [
 const roll = document.querySelector('#roll');
 const playhead = roll.querySelector('.playhead');
 const noteLabels = document.querySelector('#note-labels');
-['A4', 'A♭4', 'G4', 'G♭4', 'F4', 'E4', 'E♭4', 'D4', 'D♭4', 'C4', 'B3', 'B♭3'].forEach(label => {
+['A4', 'G♯4', 'G4', 'F♯4', 'F4', 'E4', 'E♭4', 'D4', 'C♯4', 'C4', 'B3', 'B♭3', 'A3', 'G♯3', 'G3'].forEach(label => {
   const note = document.createElement('span');
   note.textContent = label;
-  note.classList.toggle('accidental', label.includes('♭'));
+  note.classList.toggle('accidental', /[♭♯]/.test(label));
   noteLabels.append(note);
 });
 let notes = [];
