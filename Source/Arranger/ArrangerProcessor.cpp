@@ -12,13 +12,13 @@ public:
         : AudioProcessorParameterWithID({"currentSection",2},"Current Section",
               juce::AudioProcessorParameterWithIDAttributes{}.withMeta(true)), processor(p) {}
 
-    float getValue() const override { return normalize(stoppedIndex+1+processor.currentSectionIndex()); }
+    float getValue() const override { return normalize(firstSectionIndex+processor.currentSectionIndex()); }
     void setValue(float value) override {
         if(!std::isfinite(value) || value<0 || value>1)return;
-        const int slot=juce::roundToInt(value*maxIndex)-stoppedIndex-1;
+        const int slot=juce::roundToInt(value*maxIndex)-firstSectionIndex;
         if(slot>=0 && (processor.enabledSections.load() & (1u<<slot)))processor.request(slot);
     }
-    float getDefaultValue() const override { return normalize(stoppedIndex); }
+    float getDefaultValue() const override { return normalize(firstSectionIndex); }
     bool isDiscrete() const override { return true; }
     int getNumSteps() const override { return maxIndex+1; }
     juce::StringArray getAllValueStrings() const override {
@@ -28,17 +28,17 @@ public:
     }
     juce::String getText(float value,int maxLength) const override {
         const int index=juce::roundToInt(value*maxIndex);
-        const auto name=index<stoppedIndex ? juce::String("Reserved") : processor.sectionName(index-stoppedIndex-1);
+        const auto name=index<firstSectionIndex ? juce::String("Reserved") : processor.sectionName(index-firstSectionIndex);
         return maxLength>0 ? name.substring(0,maxLength) : name;
     }
     float getValueForText(const juce::String& text) const override {
         const int index=getAllValueStrings().indexOf(text);
-        return index>=stoppedIndex ? normalize(index) : getValue();
+        return index>=firstSectionIndex ? normalize(index) : getValue();
     }
 
 private:
     // MainStage gives MIDI FX values 0–2 its own bypass and channel labels.
-    static constexpr int stoppedIndex=3, maxIndex=stoppedIndex+8;
+    static constexpr int firstSectionIndex=3, maxIndex=firstSectionIndex+7;
     static float normalize(int index) { return (float)index/maxIndex; }
     ArrangerProcessor& processor;
 };
@@ -130,11 +130,16 @@ void ArrangerProcessor::applyMidiLearn() {
 }
 int ArrangerProcessor::currentSectionIndex() const {
     const int slot=playing.load();
-    return running.load() && (enabledSections.load() & (1u<<slot)) ? slot : -1;
+    const auto enabled=enabledSections.load();
+    if(enabled & (1u<<slot))return slot;
+    // Song validation always leaves at least one enabled section.
+    int first=0;
+    while(!(enabled & (1u<<first)))++first;
+    return first;
 }
 namespace {
 juce::String sectionDisplayName(const arranger::Song& song,int slot) {
-    if (slot<0 || slot>=8) return "Stopped";
+    if (slot<0 || slot>=8) return {};
     if (slot>=song.count || !song.sections[(size_t)slot].enabled)
         return "Section "+juce::String(slot+1)+" (unavailable)";
     return juce::String::fromUTF8(song.sections[(size_t)slot].name.data());
@@ -148,7 +153,7 @@ juce::StringArray ArrangerProcessor::sectionNames() const {
     const juce::ScopedLock lock(producerLock);
     const auto& current=(*snapshots)[(size_t)published.load()];
     juce::StringArray names;
-    for (int i=-1;i<(int)current.sections.size();++i) names.add(sectionDisplayName(current,i));
+    for (int i=0;i<(int)current.sections.size();++i) names.add(sectionDisplayName(current,i));
     return names;
 }
 arranger::Song ArrangerProcessor::song() const {

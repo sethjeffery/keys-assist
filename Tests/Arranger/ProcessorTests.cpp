@@ -60,7 +60,7 @@ static void testFadeIn(){
         };
         run(4800,(int)std::lround(full*.375));
         f.h.play=false;f.midi.clear();f.block();
-        CHECK(f.p.currentSectionIndex()==-1);
+        CHECK(f.p.currentSectionIndex()==0);
         for(auto event:f.midi) CHECK(!event.getMessage().isControllerOfType(11));
         f.midi.clear();f.block();CHECK(f.midi.isEmpty());
 
@@ -74,9 +74,9 @@ static void testMapping(){
     auto set=[&](const char* id,float value){auto* p=f.p.parameters.getParameter(id);CHECK(p);p->setValueNotifyingHost(p->convertTo0to1(value));};
     auto* current=find("currentSection");
     CHECK(current->isMetaParameter() && current->isAutomatable());
-    CHECK(current->getCurrentValueAsText()=="Stopped");
-    CHECK(current->isDiscrete() && !current->isBoolean() && current->getNumSteps()==12);
-    CHECK(current->getAllValueStrings()[3]=="Stopped" && current->getAllValueStrings()[5]=="Verse 2");
+    CHECK(current->getCurrentValueAsText()=="Verse 1");
+    CHECK(current->isDiscrete() && !current->isBoolean() && current->getNumSteps()==11);
+    CHECK(current->getAllValueStrings()[3]=="Verse 1" && current->getAllValueStrings()[4]=="Verse 2");
     CHECK(current->getValue()==current->getDefaultValue());
     auto* select=find("section2Select");auto* active=find("section2Active");
     CHECK(select->isMetaParameter() && active->getCategory()==juce::AudioProcessorParameter::otherMeter);
@@ -89,7 +89,6 @@ static void testMapping(){
     select->setValueNotifyingHost(0);while(f.h.beat<4.01){f.midi.clear();f.block();}CHECK(active->getValue()==1 && find("section1Active")->getValue()==0);
     CHECK(current->getCurrentValueAsText()=="Verse 2");
     current->setValueNotifyingHost(0);CHECK(current->getCurrentValueAsText()=="Verse 2");
-    current->setValueNotifyingHost(current->getDefaultValue());
     current->setValueNotifyingHost(1);CHECK(f.p.requested.load()==-1);
     active->setValueNotifyingHost(0);CHECK(active->getValue()==1 && f.p.requested.load()==-1);
     set("transition",1);select->setValueNotifyingHost(1);f.block();CHECK(f.p.playing.load()==1 && f.p.queued.load()==-1);
@@ -103,10 +102,15 @@ static void testMapping(){
     std::snprintf(song.sections[1].name.data(),song.sections[1].name.size(),"%s","Bridge");
     f.p.update(song);
     CHECK(f.p.parameters.getRawParameterValue("channel")->load()==9);
-    CHECK(current->getAllValueStrings()[5]=="Bridge" && current->getCurrentValueAsText()=="Bridge");
+    CHECK(current->getAllValueStrings()[4]=="Bridge" && current->getCurrentValueAsText()=="Bridge");
     juce::MemoryBlock state;f.p.getStateInformation(state);ArrangerProcessor restored;restored.setStateInformation(state.getData(),(int)state.getSize());auto saved=restored.song();CHECK(saved.channel==9 && saved.transpose==12 && saved.offsetMs==25 && saved.tempo==99 && saved.transition==1 && !saved.passNotes && !saved.passCC);
     // Host and manual transport both drive feedback; transient run state is never restored.
-    f.h.play=false;f.block();CHECK(active->getValue()==0);
+    f.h.play=false;f.block();CHECK(active->getValue()==0 && current->getCurrentValueAsText()=="Bridge");
+    current->setValueNotifyingHost(current->getValueForText("Verse 1"));f.block();
+    CHECK(current->getCurrentValueAsText()=="Verse 1");
+    song.sections[0].enabled=false;f.p.update(song,false);
+    CHECK(current->getCurrentValueAsText()=="Bridge");
+    current->setValueNotifyingHost(current->getValueForText("Bridge"));f.block();
     set("clock",1);set("run",1);f.block();CHECK(f.p.running.load() && active->getValue()==1);
     f.p.getStateInformation(state);restored.setStateInformation(state.getData(),(int)state.getSize());CHECK(restored.song().manual && !restored.song().run);
 }

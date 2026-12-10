@@ -418,9 +418,8 @@ void ArrangerEditor::timerCallback(){
     if(arrangerProcessor.revision()!=displayedRevision){arrangerProcessor.copySong(data,&displayedRevision);selected=std::min(selected,data.count-1);if(!data.sections[(size_t)selected].enabled){selected=0;while(!data.sections[(size_t)selected].enabled)++selected;}note=node=-1;lane=0;refresh();}
     const bool playing=arrangerProcessor.running.load();
     const int active=arrangerProcessor.playing.load(),queued=arrangerProcessor.queued.load();
-    const auto sectionName=playing && active>=0 && active<data.count && data.sections[(size_t)active].enabled
-        ? juce::String(data.sections[(size_t)active].name.data()) : juce::String("Stopped");
-    currentSection.setText(sectionName,juce::dontSendNotification);
+    const int current=arrangerProcessor.currentSectionIndex();
+    currentSection.setText(juce::String::fromUTF8(data.sections[(size_t)current].name.data()),juce::dontSendNotification);
     if(playing && follow.getToggleState() && active>=0 && active<data.count && data.sections[(size_t)active].enabled) {
         const juce::ScopedValueSetter<bool> tracking(movingViewport,true);
         if(active!=selected)editSection(active);
