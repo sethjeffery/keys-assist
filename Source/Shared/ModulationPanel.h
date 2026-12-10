@@ -20,12 +20,11 @@ struct RangeDial : juce::Component {
 
 void formatRandomRanges(std::array<RangeDial,3>&, bool synced);
 
-class ModulationPanel final : public juce::Component {
+class ModulationReadout final : public juce::Slider {
 public:
-    ModulationPanel(juce::AudioProcessorValueTreeState&, const ModulationParameters&);
-    ~ModulationPanel() override;
-    void resized() override;
-    void update(bool synced);
+    ModulationReadout();
+    ~ModulationReadout() override { setLookAndFeel(nullptr); }
+    void update(int value);
 
 private:
     struct ReadoutLook : juce::LookAndFeel_V4 {
@@ -33,10 +32,20 @@ private:
         void drawLinearSlider(juce::Graphics&,int,int,int,int,float,float,float,
                               juce::Slider::SliderStyle,juce::Slider&) override;
     } look;
+    int displayed=-2;
+};
+
+class ModulationPanel final : public juce::Component {
+public:
+    ModulationPanel(juce::AudioProcessorValueTreeState&, const ModulationParameters&);
+    void resized() override;
+    void update(bool synced);
+
+private:
     const std::array<std::atomic<int>,4>& readouts;
     bool syncDisplayed=false;
     std::array<juce::ToggleButton,4> lfoEnabled;
-    std::array<juce::Slider,4> lfoReadout;
+    std::array<ModulationReadout,4> lfoReadout;
     std::array<juce::Label,5> lfoLabels;
     std::array<juce::TextButton,4> lfoCC;
     std::array<std::array<RangeDial,3>,4> lfoRanges;

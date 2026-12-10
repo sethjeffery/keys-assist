@@ -32,6 +32,7 @@ private:
         }
         ModulatorPanel& panel;
         int node=-1;
+        float playPosition=-1.f;
     };
 
     GenerativeModulationProcessor& processor;
@@ -42,15 +43,17 @@ private:
     Modulator shown;
     juce::ListBox list{"Modulators",this};
     juce::TextButton add{"+"}, remove{"Remove"}, ccButton;
-    juce::ComboBox type,wave,length,trigger;
+    std::array<juce::TextButton,3> typeButtons;
+    juce::ComboBox wave,length,trigger;
     juce::ToggleButton loop{"Loop"}, lfoSync{"Sync"}, invert{"Invert"};
-    juce::Label empty{"","Add a modulator"}, current;
-    juce::Label waveLabel{"","Waveform"}, periodLabel{"","Length"}, limits{"","Min / max"};
+    juce::Label empty{"","Add a modulator"};
+    juce::Label waveLabel{"","Waveform"}, periodLabel{"","Length"};
     juce::Label phaseLabel{"","Phase"};
     juce::Label envLengthLabel{"","Length"}, triggerLabel{"","Trigger"};
     std::array<juce::Label,3> randomLabels;
     std::array<keys_assist::RangeDial,3> randomRanges;
-    keys_assist::RangeDial lfoRange;
-    juce::Slider period, phase;
+    keys_assist::ModulationReadout readout;
+    juce::Label minLabel{"","Min"}, maxLabel{"","Max"};
+    juce::Slider period, phase, minimum, maximum;
     Graph graph{*this};
 };

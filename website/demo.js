@@ -1,6 +1,6 @@
 const tones = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
-const demos = { playback: true, generative: true, arranger: true };
-const elapsed = { playback: 0, generative: 0, arranger: 0 };
+const demos = { playback: true, generative: true, arranger: true, modulator: true };
+const elapsed = { playback: 0, generative: 0, arranger: 0, modulator: 0 };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let paused = reducedMotion.matches;
 let playbackKey = 0;
@@ -120,6 +120,116 @@ sceneButtons.forEach((button, index) => button.addEventListener('click', () => {
   loadArrangement(index);
 }));
 
+const modulationButtons = [...document.querySelectorAll('[data-modulator]')];
+const modulationWave = document.querySelector('#modulator-wave');
+const modulationNote = document.querySelector('#modulator-note');
+const modulationTarget = document.querySelector('#modulator-target');
+const modulationPlot = document.querySelector('#modulator-plot');
+const modulationValue = document.querySelector('#modulator-value');
+const modulationContext = modulationPlot.getContext('2d');
+const envelope = [[0, .18], [.2, .86], [.45, .65], [.68, .92], [1, .18]];
+let modulationType = 'lfo';
+let randomFrom = .5;
+let randomTo = .85;
+
+function waveAt(phase) {
+  switch (modulationWave.value) {
+    case 'triangle': return 1 - Math.abs(2 * phase - 1);
+    case 'saw': return phase;
+    case 'square': return phase < .5 ? 0 : 1;
+    default: return .5 - .5 * Math.cos(2 * Math.PI * phase);
+  }
+}
+
+function curveAt(progress) {
+  if (modulationType === 'lfo') return waveAt(progress);
+  if (modulationType === 'random') return randomFrom + (randomTo - randomFrom) * progress ** 2 * (3 - 2 * progress);
+  const i = envelope.findIndex(([at]) => at >= progress);
+  if (i <= 0) return envelope[0][1];
+  const [start, from] = envelope[i - 1];
+  const [end, to] = envelope[i];
+  return from + (to - from) * (progress - start) / (end - start);
+}
+
+function renderModulation() {
+  const duration = modulationType === 'lfo' ? 2.5 : 3;
+  const cycles = elapsed.modulator / duration;
+  if (modulationType === 'random' && cycles >= 1) {
+    randomFrom = randomTo;
+    randomTo = Math.random();
+    elapsed.modulator %= duration;
+  }
+  const progress = (elapsed.modulator / duration) % 1;
+  const value = curveAt(progress);
+  modulationValue.value = Math.round(value * 127);
+  if (!modulationContext) return;
+
+  const ctx = modulationContext;
+  const { width, height } = modulationPlot;
+  const y = value => height - 4 - (height - 8) * value;
+  ctx.clearRect(0, 0, width, height);
+  ctx.strokeStyle = '#40515c';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let line = 1; line < 8; line++) {
+    const x = width * line / 8;
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+  }
+  ctx.moveTo(0, height / 2);
+  ctx.lineTo(width, height / 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#59d1bf';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let step = 0; step <= 128; step++) {
+    const position = step / 128;
+    const x = width * position;
+    if (step === 0) ctx.moveTo(x, y(curveAt(position)));
+    else ctx.lineTo(x, y(curveAt(position)));
+  }
+  ctx.stroke();
+  if (modulationType === 'envelope') {
+    ctx.fillStyle = '#59d1bf';
+    for (const [at, level] of envelope) {
+      ctx.beginPath();
+      ctx.arc(at * width, y(level), 4, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+  ctx.strokeStyle = '#ffffffbb';
+  ctx.fillStyle = '#ffffff';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(progress * width, 0);
+  ctx.lineTo(progress * width, height);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(progress * width, y(value), 4, 0, 2 * Math.PI);
+  ctx.fill();
+}
+
+modulationButtons.forEach(button => button.addEventListener('click', () => {
+  modulationType = button.dataset.modulator;
+  modulationButtons.forEach(option => option.setAttribute('aria-pressed', option === button));
+  modulationWave.hidden = modulationType !== 'lfo';
+  modulationNote.hidden = modulationType !== 'envelope';
+  modulationTarget.hidden = modulationType !== 'random';
+  elapsed.modulator = 0;
+  renderModulation();
+}));
+modulationWave.addEventListener('change', renderModulation);
+modulationNote.addEventListener('click', () => {
+  elapsed.modulator = 0;
+  renderModulation();
+});
+modulationTarget.addEventListener('click', () => {
+  randomFrom = curveAt(elapsed.modulator / 3);
+  randomTo = Math.random();
+  elapsed.modulator = 0;
+  renderModulation();
+});
+
 const motion = document.querySelector('#motion');
 function setPaused(value) {
   paused = value;
@@ -143,6 +253,7 @@ document.querySelectorAll('[data-transport]').forEach(button => {
 });
 
 function render(delta = 0) {
+  renderModulation();
   if (delta && elapsed.playback >= nextLevel) {
     level = .52 + Math.random() * .26;
     nextLevel = elapsed.playback + .08 + Math.random() * .48;

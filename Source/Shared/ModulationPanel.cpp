@@ -6,12 +6,12 @@ namespace {
 constexpr float dialStart=juce::MathConstants<float>::pi*1.25f;
 constexpr float dialEnd=juce::MathConstants<float>::pi*2.75f;
 }
-juce::Label* ModulationPanel::ReadoutLook::createSliderTextBox(juce::Slider& slider) {
+juce::Label* ModulationReadout::ReadoutLook::createSliderTextBox(juce::Slider& slider) {
     auto* label=juce::LookAndFeel_V4::createSliderTextBox(slider);
     label->setFont(juce::FontOptions(12.f));
     return label;
 }
-void ModulationPanel::ReadoutLook::drawLinearSlider(juce::Graphics& g,int x,int y,int width,int height,
+void ModulationReadout::ReadoutLook::drawLinearSlider(juce::Graphics& g,int x,int y,int width,int height,
         float position,float,float,juce::Slider::SliderStyle,juce::Slider& slider) {
     const float centre=(float)x+(float)width*.5f;
     g.setColour(juce::Colour(0xff43525c));
@@ -21,6 +21,32 @@ void ModulationPanel::ReadoutLook::drawLinearSlider(juce::Graphics& g,int x,int 
     g.fillRoundedRectangle(centre-2,position,4,std::max(4.f,(float)(y+height)-position),2);
     g.fillEllipse(centre-3,position-3,6,6);
 }
+ModulationReadout::ModulationReadout() {
+    setLookAndFeel(&look);
+    setTitle("Current MIDI CC value (read only)");
+    setSliderStyle(LinearVertical);
+    setRange(0,127,1);
+    setTextBoxStyle(TextBoxBelow,true,48,20);
+    setColour(trackColourId,juce::Colours::white);
+    setColour(textBoxTextColourId,juce::Colours::white);
+    setColour(textBoxOutlineColourId,juce::Colours::transparentBlack);
+    setInterceptsMouseClicks(false,false);
+    setWantsKeyboardFocus(false);
+    setScrollWheelEnabled(false);
+    textFromValueFunction=[this](double value) {
+        return displayed<0 ? juce::String() : juce::String((int)value);
+    };
+    update(-1);
+}
+
+void ModulationReadout::update(int value) {
+    if (value==displayed) return;
+    displayed=value;
+    setColour(thumbColourId,value<0 ? juce::Colours::transparentWhite : juce::Colours::white);
+    setValue(std::max(0,value),juce::dontSendNotification);
+    updateText();
+}
+
 RangeDial::RangeDial() {
     for (auto* endpoint:{&minimum,&maximum}) {
         endpoint->onValueChange=[this] { repaint(); };
@@ -84,21 +110,7 @@ ModulationPanel::ModulationPanel(State& state, const ModulationParameters& modul
         enabled.setButtonText("Modulator "+juce::String((int)slot+1));
         addAndMakeVisible(enabled);
         auto& readout=lfoReadout[slot];
-        readout.setLookAndFeel(&look);
         readout.setTitle("Modulator "+juce::String((int)slot+1)+" current CC value (read only)");
-        readout.setSliderStyle(juce::Slider::LinearVertical);
-        readout.setRange(0,127,1);
-        readout.setTextBoxStyle(juce::Slider::TextBoxBelow,true,48,20);
-        readout.setColour(juce::Slider::thumbColourId,juce::Colours::white);
-        readout.setColour(juce::Slider::trackColourId,juce::Colours::white);
-        readout.setColour(juce::Slider::textBoxTextColourId,juce::Colours::white);
-        readout.setColour(juce::Slider::textBoxOutlineColourId,juce::Colours::transparentBlack);
-        readout.setInterceptsMouseClicks(false,false);
-        readout.setWantsKeyboardFocus(false);
-        readout.setScrollWheelEnabled(false);
-        readout.textFromValueFunction=[this,slot](double value) {
-            return readouts[slot].load()<0 ? juce::String() : juce::String((int)value);
-        };
         addAndMakeVisible(readout);
         buttonAttachments.push_back(std::make_unique<State::ButtonAttachment>(state,ModulationParameters::id((int)slot,0),enabled));
         auto attach=[&](juce::Slider& control,int index) {
@@ -147,10 +159,6 @@ void formatRandomRanges(std::array<RangeDial,3>& row,bool synced) {
     for(auto& dial:row) dial.repaint();
 }
 
-ModulationPanel::~ModulationPanel() {
-    for (auto& slider:lfoReadout) slider.setLookAndFeel(nullptr);
-}
-
 void ModulationPanel::resized() {
     for (size_t i=0;i<lfoLabels.size();++i) {
         lfoLabels[i].setJustificationType(juce::Justification::centred);
@@ -171,12 +179,7 @@ void ModulationPanel::update(bool synced) {
         syncDisplayed=synced;
         for (auto& row:lfoRanges) formatRandomRanges(row,synced);
     }
-    for (size_t slot=0;slot<lfoReadout.size();++slot) {
-        const int value=readouts[slot].load();
-        lfoReadout[slot].setColour(juce::Slider::thumbColourId,
-            value<0 ? juce::Colours::transparentWhite : juce::Colours::white);
-        lfoReadout[slot].setValue(std::max(0,value),juce::dontSendNotification);
-        lfoReadout[slot].updateText();
-    }
+    for (size_t slot=0;slot<lfoReadout.size();++slot)
+        lfoReadout[slot].update(readouts[slot].load());
 }
 }

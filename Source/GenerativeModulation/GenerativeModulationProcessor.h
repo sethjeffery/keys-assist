@@ -30,7 +30,12 @@ public:
     void setModulator(int cc,const modulator::Modulator&);
     bool moveModulator(int from,int to);
     uint64_t modulatorRevision() const { return revision.load(); }
-    int currentValue(int cc) const { return readouts[(size_t)cc].load(std::memory_order_relaxed); }
+    float currentPosition(int cc) const {
+        return running.load(std::memory_order_relaxed) ? positions[(size_t)cc].load(std::memory_order_relaxed) : -1.f;
+    }
+    int currentValue(int cc) const {
+        return running.load(std::memory_order_relaxed) ? readouts[(size_t)cc].load(std::memory_order_relaxed) : -1;
+    }
     std::atomic<bool> running{false};
     std::atomic<int> beatsPerBar{4};
 
@@ -47,6 +52,7 @@ private:
     std::atomic<int> published{0},reader{-1};
     std::atomic<uint64_t> revision{0};
     std::array<std::atomic<int>,modulator::controllerCount> readouts{};
+    std::array<std::atomic<float>,modulator::controllerCount> positions{};
     struct Voice {
         modulator::Type type=modulator::Type::absent;
         modulator::Trigger trigger=modulator::Trigger::start;

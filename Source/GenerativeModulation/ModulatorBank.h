@@ -16,7 +16,7 @@ inline constexpr double barLengths[]={.25,.5,1,2,3,4};
 struct Node { int tick=0,value=0; };
 struct Modulator {
     Type type=Type::absent;
-    int minimum=23,maximum=127,waitMin=25,waitMax=45,glideMin=15,glideMax=35;
+    int minimum=0,maximum=127,waitMin=25,waitMax=45,glideMin=15,glideMax=35;
     Wave waveform=Wave::sine;
     int period=25, phaseDegrees=0;
     bool lfoSync=false, invert=false;
@@ -25,6 +25,8 @@ struct Modulator {
     Trigger trigger=Trigger::start;
     int nodeCount=2;
     std::array<Node,maxNodes> nodes{{{0,0},{envelopeTicks,127}}};
+
+    int waveformAt(double phase) const;
 
     generative::LfoSettings randomSettings(int cc) const {
         return {true,cc,std::min(minimum,maximum),std::max(minimum,maximum),
@@ -48,6 +50,10 @@ inline double lfoValue(const Modulator& mod,double phase) {
     phase+=mod.phaseDegrees/360.;
     const auto value=waveformValue(mod.waveform,phase-std::floor(phase));
     return mod.invert ? 1-value : value;
+}
+inline int Modulator::waveformAt(double phase) const {
+    const auto [low,high]=std::minmax(minimum,maximum);
+    return low+(int)std::lround((high-low)*lfoValue(*this,phase));
 }
 inline double lfoSeconds(int period) {
     const double proportion=period*.01;

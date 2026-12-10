@@ -120,8 +120,32 @@
           <h2>Modulator</h2>
           <p>Shape your instruments with random glides, tempo-synced LFOs, and envelopes that can retrigger as you play.</p>
         </div>
-        <img class="device product-screenshot" src="modulator.png" width="800" height="524" loading="lazy"
-             alt="Modulator editing a two-bar CC 11 expression envelope triggered by the first note">
+        <div class="device modulator-demo" aria-label="Modulator demo">
+          <div class="control-row">
+            <strong>CC 1 · Mod Wheel</strong>
+            <button type="button" class="transport" data-transport="modulator" aria-label="Stop modulator demo" aria-pressed="true">■</button>
+          </div>
+          <div class="plugin-panel">
+            <div class="modulator-options">
+              <div class="modulator-types" role="group" aria-label="Modulator type">
+                <button type="button" data-modulator="random" aria-pressed="false">Random</button>
+                <button type="button" data-modulator="lfo" aria-pressed="true">LFO</button>
+                <button type="button" data-modulator="envelope" aria-pressed="false">Envelope</button>
+              </div>
+              <select id="modulator-wave" aria-label="LFO waveform">
+                <option value="sine">Sine</option><option value="triangle">Triangle</option>
+                <option value="saw">Saw</option><option value="square">Square</option>
+              </select>
+              <button type="button" id="modulator-note" hidden>Trigger note</button>
+              <button type="button" id="modulator-target" hidden>New target</button>
+            </div>
+            <div class="modulator-chart">
+              <div class="automation-scale" aria-hidden="true"><span>127</span><span>0</span></div>
+              <canvas id="modulator-plot" width="600" height="160" aria-label="Modulation curve and play position"></canvas>
+            </div>
+            <output id="modulator-value" aria-label="Current MIDI CC value" aria-live="off">0</output>
+          </div>
+        </div>
       </article>
     </section>
     <section class="download" id="download">

@@ -4,15 +4,15 @@ Add **Modulator** as a MIDI FX on a MainStage software instrument strip. It pass
 
 ## Add a modulator
 
-Open **Modulation**. New instances start with a Random modulator on **CC 1 (Mod Wheel)**. Use **+** to add a controller, or select a row and use **Remove**. Click the CC name to change the controller. **Current** shows the latest value sent.
+Open **Modulation**. New instances start with a Random modulator on **CC 1 (Mod Wheel)**. Use **+** to add a controller, or select a row and use **Remove**. Click the CC name to change the controller. Choose **Random**, **LFO**, or **Envelope** using the buttons at the top.
 
 | Type | Controls |
 | --- | --- |
-| Random | Choose the value range, how long to wait between targets, and how slowly to glide toward them. |
+| Random | Choose the value range, how long to wait between targets, and how slowly to glide toward them. The white slider shows the latest CC value. |
 | LFO | Choose a waveform, cycle length, and value range. **Sync** sets the length in beats. **Phase** shifts the waveform within the cycle, and **Invert** flips it within the value range. |
 | Envelope | Click to add a point, drag to move it, and press Delete or right-click to remove it. Set the length from ¼ to four bars. The ruler follows the host time signature. |
 
-An envelope can start with playback, restart on **Every note**, or trigger on **First note** when the number of held notes goes from zero to one. Turn on **Loop** to repeat the envelope after it triggers.
+An LFO or envelope can start with playback, restart on **Every note**, or trigger on **First note** when the number of held notes goes from zero to one. The moving line shows the oscillator or envelope position. Turn on **Loop** to repeat the envelope after it triggers.
 
 ## Set playback and routing
 

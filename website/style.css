@@ -215,4 +215,13 @@ footer { padding-block: 25px; color: var(--muted); font-size: .875rem; }
   .knobs span { font-size: .5625rem; }
 }
 
-.device.product-screenshot { display: block; width: 100%; height: auto; padding: 0; }
+
+.modulator-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.modulator-types { display: flex; gap: 2px; }
+.modulator-options button, .modulator-options select {
+  background: #253741; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px;
+}
+.modulator-types button[aria-pressed="true"] { background: var(--teal); color: #102027; border-color: var(--teal); }
+.modulator-chart { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 4px; }
+#modulator-plot { width: 100%; height: auto; display: block; background: #19272f; border: 1px solid var(--line); }
+#modulator-value { display: block; margin: 6px 0 0 32px; color: var(--muted); font: .75rem ui-monospace, monospace; }

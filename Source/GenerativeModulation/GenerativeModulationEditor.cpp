@@ -74,12 +74,12 @@ private:
     keys_assist::FadeInControl fade{global,modulationProcessor.parameters};
     HelpPage modulationHelp{modulation,{
         {"Modulators","Use + to add a modulator. Select a row to edit it or choose Remove to delete it."},
-        {"MIDI CC","Choose the controller to send. Current shows the latest value sent."},
-        {"Random","Glides between random targets. Set the value, wait, and glide ranges."},
+        {"MIDI CC","Choose the controller to send, then select Random, LFO, or Envelope."},
+        {"Random","Glides between random targets. Set the value, wait, and glide ranges. The white slider shows the latest CC value."},
         {"LFO","Repeats a waveform. Set its length and value range. Sync follows host tempo, Phase shifts the cycle, and Invert flips it vertically."},
         {"Envelope","Click to add a node. Drag to move it. Use Delete or right-click to remove a node."},
         {"Envelope Length and Loop","Set the length in bars using the host meter. Loop repeats the curve after it has been triggered."},
-        {"Envelope Trigger","Start follows playback. First note starts when the held-note count goes from zero to one. Every note restarts on each note-on."}
+        {"Trigger","For LFO and Envelope, Start follows playback. First note starts when the held-note count goes from zero to one. Every note restarts on each note-on."}
     }};
     HelpPage globalHelp{global,{
         {"Playback Mode","Follow the host transport or start and stop manually with Run or Play."},

@@ -137,12 +137,13 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
         if (holdFade && interrupted) heldExpression.hold(activeChannel,resting);
         for (int cc=0;cc<controllerCount;++cc) {
             const auto& voice=voices[(size_t)cc];
-            if (voice.type==Type::random || voice.type==Type::lfo) {
+            if (voice.triggered && (voice.type==Type::random || voice.type==Type::lfo)) {
                 if (cc!=expression || !keepExpression) send(activeChannel,cc,voice.rest,0);
             } else if (cc==expression && interrupted && !keepExpression && expressionValue!=resting) {
                 send(activeChannel,cc,resting,0);
             }
             publishValue(cc,-1);
+            positions[(size_t)cc].store(-1,std::memory_order_relaxed);
         }
         playing=false;
     }
@@ -169,16 +170,17 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
     if (playing) for (int cc=0;cc<controllerCount;++cc) {
         const auto& mod=bank[(size_t)cc];
         auto& voice=voices[(size_t)cc];
-        if (voice.type!=mod.type || (mod.type==Type::envelope && voice.trigger!=mod.trigger)) {
-            if (voice.type==Type::random || voice.type==Type::lfo) {
+        if (voice.type!=mod.type || (mod.type!=Type::random && voice.trigger!=mod.trigger)) {
+            if (voice.triggered && (voice.type==Type::random || voice.type==Type::lfo)) {
                 if (cc!=expression || clock>fadeEnd) send(activeChannel,cc,voice.rest,0);
             }
             if (cc==expression) expressionValue=-1;
             publishValue(cc,-1);
+            positions[(size_t)cc].store(-1,std::memory_order_relaxed);
             voice={};
             voice.type=mod.type;
             voice.trigger=mod.trigger;
-            voice.triggered=mod.type!=Type::absent && (mod.type!=Type::envelope || mod.trigger==Trigger::start);
+            voice.triggered=mod.type==Type::random || (mod.type!=Type::absent && mod.trigger==Trigger::start);
             voice.next=voice.phaseTime=clock;
             if (cc==expression && clock<=fadeEnd) nextFadeUpdate=clock;
         }
@@ -227,7 +229,7 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
                 for (auto at=std::max(first,voice.next);at<limit;at=voice.next) {
                     advance(at);
                     const int raw=envelope ? envelopeValue(mod,voice.phase)
-                        : low+(int)std::lround((high-low)*lfoValue(mod,voice.phase));
+                        : mod.waveformAt(voice.phase);
                     voice.rest=envelope ? raw : (low+high+1)/2;
                     output(cc,raw,at);
                     voice.next=at+samples(.005);
@@ -265,14 +267,17 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
                     for (int i=0;i<count;++i) {
                         const int cc=active[(size_t)i];
                         auto& voice=voices[(size_t)cc];
-                        if (voice.type!=Type::envelope || voice.trigger==Trigger::start ||
+                        if (voice.type==Type::random || voice.trigger==Trigger::start ||
                             (voice.trigger==Trigger::firstNote && !firstNote)) continue;
                         voice.triggered=true;
                         voice.phase=0;
                         voice.next=clock+at+samples(.005);
                         voice.phaseTime=clock+at;
-                        voice.rest=envelopeValue(bank[(size_t)cc],0);
-                        output(cc,voice.rest,clock+at);
+                        const auto& mod=bank[(size_t)cc];
+                        const bool envelope=mod.type==Type::envelope;
+                        const int raw=envelope ? envelopeValue(mod,0) : mod.waveformAt(0);
+                        voice.rest=envelope ? raw : (mod.minimum+mod.maximum+1)/2;
+                        output(cc,raw,clock+at);
                     }
                 }
             } else if (kind==0x80 || kind==0x90) {
@@ -285,6 +290,12 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
     }
     render(cursor,frames);
     if (playing) clock+=frames;
+    for (int i=0;i<count;++i) {
+        const auto cc=(size_t)active[(size_t)i];
+        const auto& voice=voices[cc];
+        if (voice.type!=Type::random && voice.triggered)
+            positions[cc].store((float)voice.phase,std::memory_order_relaxed);
+    }
     reader.store(-1);
     running.store(playing,std::memory_order_relaxed);
 }
@@ -351,7 +362,7 @@ void GenerativeModulationProcessor::setStateInformation(const void* data,int siz
             if (!entry.hasType("Modulator") || cc<0 || cc>=controllerCount || type<1 || type>3) continue;
             auto& mod=bank[(size_t)cc];
             mod.type=(Type)type;
-            mod.minimum=read("min",23,127);
+            mod.minimum=read("min",0,127);
             mod.maximum=read("max",127,127);
             mod.waitMin=read("waitMin",25,100);
             mod.waitMax=read("waitMax",45,100);
