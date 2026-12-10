@@ -122,8 +122,6 @@ sceneButtons.forEach((button, index) => button.addEventListener('click', () => {
 
 const modulationButtons = [...document.querySelectorAll('[data-modulator]')];
 const modulationWave = document.querySelector('#modulator-wave');
-const modulationNote = document.querySelector('#modulator-note');
-const modulationTarget = document.querySelector('#modulator-target');
 const modulationPlot = document.querySelector('#modulator-plot');
 const modulationValue = document.querySelector('#modulator-value');
 const modulationContext = modulationPlot.getContext('2d');
@@ -151,6 +149,8 @@ function curveAt(progress) {
   return from + (to - from) * (progress - start) / (end - start);
 }
 
+const modulationMeter = document.querySelector("#modulator-meter");
+
 function renderModulation() {
   const duration = modulationType === 'lfo' ? 2.5 : 3;
   const cycles = elapsed.modulator / duration;
@@ -162,7 +162,8 @@ function renderModulation() {
   const progress = (elapsed.modulator / duration) % 1;
   const value = curveAt(progress);
   modulationValue.value = Math.round(value * 127);
-  if (!modulationContext) return;
+  modulationMeter.style.height = `${value * 100}%`;
+  if (!modulationContext || modulationType === "random") return;
 
   const ctx = modulationContext;
   const { width, height } = modulationPlot;
@@ -211,24 +212,13 @@ function renderModulation() {
 
 modulationButtons.forEach(button => button.addEventListener('click', () => {
   modulationType = button.dataset.modulator;
+  button.closest(".mod-workspace").dataset.mode = modulationType;
   modulationButtons.forEach(option => option.setAttribute('aria-pressed', option === button));
   modulationWave.hidden = modulationType !== 'lfo';
-  modulationNote.hidden = modulationType !== 'envelope';
-  modulationTarget.hidden = modulationType !== 'random';
   elapsed.modulator = 0;
   renderModulation();
 }));
 modulationWave.addEventListener('change', renderModulation);
-modulationNote.addEventListener('click', () => {
-  elapsed.modulator = 0;
-  renderModulation();
-});
-modulationTarget.addEventListener('click', () => {
-  randomFrom = curveAt(elapsed.modulator / 3);
-  randomTo = Math.random();
-  elapsed.modulator = 0;
-  renderModulation();
-});
 
 const motion = document.querySelector('#motion');
 function setPaused(value) {
