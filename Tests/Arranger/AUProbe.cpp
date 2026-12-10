@@ -10,6 +10,7 @@
 static double hostSample=0;
 static bool hostPlaying=true;
 static int ons=0, offs=0, cc=0, transportCalls=0,inputOns=0,inputOffs=0;
+static int sectionNameUpdates=0;
 static void checked(OSStatus s, int line) { if (s) { std::fprintf(stderr,"AU error %d at line %d\n",(int)s,line); std::exit(1); } }
 #define check(s) checked((s), __LINE__)
 static OSStatus output(void*, const AudioTimeStamp*, UInt32, const MIDIPacketList* list) {
@@ -56,11 +57,25 @@ int main(int argc,char** argv) {
         if(std::strcmp(name,"Section 1 Active")==0)activeFirst=id;
         if(std::strcmp(name,"Current Section")==0) {
             if((info.flags&kAudioUnitParameterFlag_IsWritable) || !(info.flags&kAudioUnitParameterFlag_IsReadable))return 13;
+            if(info.unit!=kAudioUnitParameterUnit_Indexed || info.minValue!=0 || info.maxValue!=8
+                || !(info.flags&kAudioUnitParameterFlag_NonRealTime)
+                || !(info.flags&kAudioUnitParameterFlag_ValuesHaveStrings))return 15;
             currentSection=id;
         }
         if(info.flags&kAudioUnitParameterFlag_CFNameRelease)CFRelease(info.cfNameString);
     }
     if(selects!=8 || actives!=8)return 10;
+    auto checkNames=[&](CFStringRef second) {
+        CFArrayRef names=nullptr;
+        UInt32 bytes=sizeof(names);
+        check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterValueStrings,kAudioUnitScope_Global,currentSection,&names,&bytes));
+        if (!names || CFArrayGetCount(names)!=9 || !CFEqual(CFArrayGetValueAtIndex(names,0),CFSTR("Stopped"))
+            || !CFEqual(CFArrayGetValueAtIndex(names,2),second)) std::exit(16);
+        CFRelease(names);
+    };
+    checkNames(CFSTR("Verse 2"));
+    check(AudioUnitAddPropertyListener(unit,kAudioUnitProperty_ParameterValueStrings,
+        [](void*,AudioUnit,AudioUnitPropertyID,AudioUnitScope,AudioUnitElement) { ++sectionNameUpdates; },nullptr));
     CFPropertyListRef state{};UInt32 size=sizeof(state);
     check(AudioUnitGetProperty(unit,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&state,&size));
     auto dictionary=CFDictionaryCreateMutableCopy(nullptr,0,(CFDictionaryRef)state);CFRelease(state);
@@ -68,6 +83,9 @@ int main(int argc,char** argv) {
     std::vector<UInt8> storageBytes((size_t)bytes);if(std::fread(storageBytes.data(),1,(size_t)bytes,file)!=(size_t)bytes)return 6;std::fclose(file);
     auto stateData=CFDataCreate(nullptr,storageBytes.data(),bytes);CFDictionarySetValue(dictionary,CFSTR("jucePluginState"),stateData);CFRelease(stateData);
     check(AudioUnitSetProperty(unit,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&dictionary,sizeof(dictionary)));CFRelease(dictionary);
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode,.05,false);
+    checkNames(CFSTR("Bridge"));
+    if(sectionNameUpdates==0)return 17;
     AUMIDIOutputCallbackStruct cb{output,nullptr};
     check(AudioUnitSetProperty(unit,kAudioUnitProperty_MIDIOutputCallback,kAudioUnitScope_Global,0,&cb,sizeof(cb)));
     HostCallbackInfo host{}; host.transportStateProc=transport;
@@ -102,11 +120,18 @@ int main(int argc,char** argv) {
     if(active!=1 || previous!=0)return 12;
     AudioUnitParameterValue current=0;
     check(AudioUnitGetParameter(unit,currentSection,kAudioUnitScope_Global,0,&current));
-    AudioUnitParameterStringFromValue sectionText{currentSection,&current,nullptr};
-    UInt32 textSize=sizeof(sectionText);
-    check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterStringFromValue,kAudioUnitScope_Global,0,&sectionText,&textSize));
-    if(!sectionText.outString || !CFEqual(sectionText.outString,CFSTR("Bridge")))return 14;
-    CFRelease(sectionText.outString);
+    if(current!=2)return 18;
+    auto checkText=[&](const AudioUnitParameterValue* value,CFStringRef expected) {
+        AudioUnitParameterStringFromValue sectionText{currentSection,value,nullptr};
+        UInt32 textSize=sizeof(sectionText);
+        check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterStringFromValue,kAudioUnitScope_Global,0,&sectionText,&textSize));
+        if(!sectionText.outString || !CFEqual(sectionText.outString,expected))std::exit(14);
+        CFRelease(sectionText.outString);
+    };
+    checkText(&current,CFSTR("Bridge"));
+    checkText(nullptr,CFSTR("Bridge"));
+    hostPlaying=false;hostSample+=512;render();
+    checkText(nullptr,CFSTR("Stopped"));
     std::printf("AU mapping: %zu parameters, %d selection controls, %d read-only active indicators; host selection/feedback passed\n",parameters.size(),selects,actives);
     check(AudioUnitUninitialize(unit)); check(AudioComponentInstanceDispose(unit));
     std::printf("Arranger AU probe: generated note-ons=%d note-offs=%d CC11=%d transport queries=%d stopped MIDI input=%d/%d\n",ons,offs,cc,transportCalls,inputOns,inputOffs);

@@ -15,6 +15,7 @@ public:
     arranger::Song song() const;
     int currentSectionIndex() const;
     juce::String sectionName(int slot) const;
+    juce::StringArray sectionNames() const;
     void copySong(arranger::Song&,uint64_t* revision=nullptr) const;
     uint64_t revision() const { return stateRevision.load(); }
     void update(const arranger::Song&,bool syncControls=true);

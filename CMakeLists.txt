@@ -59,6 +59,7 @@ juce_add_plugin(Arranger
 configure_keys_assist_plugin(Arranger
   Source/Arranger/ArrangerProcessor.cpp Source/Arranger/ArrangerEditor.cpp
   Source/Arranger/SongState.cpp)
+include(cmake/ArrangerAudioUnit.cmake)
 
 if(BUILD_TESTING)
   juce_add_console_app(MultitrackPlaybackTests PRODUCT_NAME "Multitrack Playback Tests")

@@ -75,6 +75,8 @@ static void testMapping(){
     auto* current=find("currentSection");
     CHECK(current->getCategory()==juce::AudioProcessorParameter::otherMeter && !current->isAutomatable());
     CHECK(current->getCurrentValueAsText()=="Stopped");
+    CHECK(current->isDiscrete() && !current->isBoolean() && current->getNumSteps()==9);
+    CHECK(current->getAllValueStrings()[2]=="Verse 2");
     auto* select=find("section2Select");auto* active=find("section2Active");
     CHECK(select->isMetaParameter() && active->getCategory()==juce::AudioProcessorParameter::otherMeter);
     f.block();CHECK(find("section1Active")->getValue()==1 && active->getValue()==0);
@@ -93,7 +95,11 @@ static void testMapping(){
     auto song=f.p.song();CHECK(song.channel==7 && song.transpose==12 && song.offsetMs==25 && song.tempo==99 && !song.passNotes && !song.passCC);
     // A section edit from a stale editor snapshot must not undo host automation.
     auto stale=song;set("channel",8);stale.sections[0].bars=3;f.p.update(stale,false);CHECK(f.p.song().channel==8);
-    song.channel=9;f.p.update(song);CHECK(f.p.parameters.getRawParameterValue("channel")->load()==9);
+    song.channel=9;
+    std::snprintf(song.sections[1].name.data(),song.sections[1].name.size(),"%s","Bridge");
+    f.p.update(song);
+    CHECK(f.p.parameters.getRawParameterValue("channel")->load()==9);
+    CHECK(current->getAllValueStrings()[2]=="Bridge" && current->getCurrentValueAsText()=="Bridge");
     juce::MemoryBlock state;f.p.getStateInformation(state);ArrangerProcessor restored;restored.setStateInformation(state.getData(),(int)state.getSize());auto saved=restored.song();CHECK(saved.channel==9 && saved.transpose==12 && saved.offsetMs==25 && saved.tempo==99 && saved.transition==1 && !saved.passNotes && !saved.passCC);
     // Host and manual transport both drive feedback; transient run state is never restored.
     f.h.play=false;f.block();CHECK(active->getValue()==0);

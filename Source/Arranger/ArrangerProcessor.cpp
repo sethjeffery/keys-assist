@@ -16,12 +16,17 @@ public:
     void setValue(float) override {}
     float getDefaultValue() const override { return 0; }
     bool isAutomatable() const override { return false; }
-    // AU caches strings for discrete parameters, whereas section names can change.
+    bool isDiscrete() const override { return true; }
+    int getNumSteps() const override { return 9; }
+    juce::StringArray getAllValueStrings() const override { return processor.sectionNames(); }
     juce::String getText(float value,int maxLength) const override {
         const auto name=processor.sectionName(juce::roundToInt(value*8)-1);
         return maxLength>0 ? name.substring(0,maxLength) : name;
     }
-    float getValueForText(const juce::String&) const override { return getValue(); }
+    float getValueForText(const juce::String& text) const override {
+        const int index=getAllValueStrings().indexOf(text);
+        return index>=0 ? index/8.f : getValue();
+    }
 
 private:
     ArrangerProcessor& processor;
@@ -116,11 +121,24 @@ int ArrangerProcessor::currentSectionIndex() const {
     const int slot=playing.load();
     return running.load() && (enabledSections.load() & (1u<<slot)) ? slot : -1;
 }
+namespace {
+juce::String sectionDisplayName(const arranger::Song& song,int slot) {
+    if (slot<0 || slot>=8) return "Stopped";
+    if (slot>=song.count || !song.sections[(size_t)slot].enabled)
+        return "Section "+juce::String(slot+1)+" (unavailable)";
+    return juce::String::fromUTF8(song.sections[(size_t)slot].name.data());
+}
+}
 juce::String ArrangerProcessor::sectionName(int slot) const {
     const juce::ScopedLock lock(producerLock);
+    return sectionDisplayName((*snapshots)[(size_t)published.load()],slot);
+}
+juce::StringArray ArrangerProcessor::sectionNames() const {
+    const juce::ScopedLock lock(producerLock);
     const auto& current=(*snapshots)[(size_t)published.load()];
-    if(slot<0 || slot>=current.count || !current.sections[(size_t)slot].enabled) return "Stopped";
-    return current.sections[(size_t)slot].name.data();
+    juce::StringArray names;
+    for (int i=-1;i<(int)current.sections.size();++i) names.add(sectionDisplayName(current,i));
+    return names;
 }
 arranger::Song ArrangerProcessor::song() const {
     arranger::Song result;copySong(result);return result;
@@ -130,14 +148,23 @@ void ArrangerProcessor::copySong(arranger::Song& result,uint64_t* revisionNumber
     result=(*snapshots)[(size_t)published.load()];readParameters(result);if(revisionNumber)*revisionNumber=stateRevision.load();
 }
 void ArrangerProcessor::update(const arranger::Song& incomingSong,bool syncControls) {
-    const juce::ScopedLock lock(producerLock);
-    int slot=0;while(slot==published.load() || slot==reader.load())++slot;
-    // Validate in the unpublished fixed slot instead of copying entire songs on the GUI stack.
-    auto& s=(*snapshots)[(size_t)slot];s=incomingSong;
-    arranger::validateSong(s);
-    unsigned enabled=0;for(int i=0;i<s.count;++i)if(s.sections[(size_t)i].enabled)enabled|=1u<<i;
-    enabledSections.store(enabled);if(syncControls)writeParameters(s);else readParameters(s);
-    published.store(slot);stateRevision.fetch_add(1);
+    bool namesChanged=false;
+    {
+        const juce::ScopedLock lock(producerLock);
+        const auto& previous=(*snapshots)[(size_t)published.load()];
+        int slot=0;while(slot==published.load() || slot==reader.load())++slot;
+        // Validate in the unpublished fixed slot instead of copying entire songs on the GUI stack.
+        auto& s=(*snapshots)[(size_t)slot];s=incomingSong;
+        arranger::validateSong(s);
+        namesChanged=s.count!=previous.count || !std::equal(s.sections.begin(),s.sections.begin()+s.count,
+            previous.sections.begin(),[](const auto& next,const auto& old) {
+                return next.enabled==old.enabled && (!next.enabled || next.name==old.name);
+            });
+        unsigned enabled=0;for(int i=0;i<s.count;++i)if(s.sections[(size_t)i].enabled)enabled|=1u<<i;
+        enabledSections.store(enabled);if(syncControls)writeParameters(s);else readParameters(s);
+        published.store(slot);stateRevision.fetch_add(1);
+    }
+    if (namesChanged) updateHostDisplay(ChangeDetails{}.withParameterInfoChanged(true));
 }
 void ArrangerProcessor::prepareToPlay(double sampleRate,int block) {
     stopAudition();rate=sampleRate; input.ensureSize((size_t)std::max(65536,block*32)); reset.store(true);

@@ -86,6 +86,8 @@ Use this workflow for every public installer release.
 | Modulator | Shares Generative Pad’s Random curve and range controls. The processor publishes edits to a bank of MIDI controllers and renders Random, LFO, and Envelope data alongside incoming performance notes. | `GenerativeModulationTests` and `GenerativeModulationAUProbe` cover controller edits, envelope triggers, state migration, MIDI routing, fade-in, and native MIDI output. |
 | Arranger | `Source/Arranger/Engine.h` schedules notes, sections, and CC on a 960 PPQ grid. `Source/Arranger/SongState.cpp` validates edits and handles saved state. The processor publishes edits through three fixed snapshots. Section transitions use the host meter and global bar or beat boundaries. Each section can store up to 256 notes and eight automation lanes of 128 nodes. | `ArrangerTests`, `ArrangerEditingTests`, and `ArrangerAUProbe` cover scheduling, state, concurrent edits, editor controls, and native MIDI output. |
 
+Arranger builds with [a patch to the pinned JUCE AU wrapper](../cmake/ArrangerAudioUnit.patch) so hosts can read Current Section as a named index and refresh its names after edits. The build applies the patch to a generated copy of the wrapper.
+
 For extra Arranger diagnostics, configure with `-DARRANGER_SANITIZERS=ON`, rebuild `ArrangerTests` and `ArrangerEditingTests`, and run `ctest --test-dir build -R '^Arranger' --output-on-failure`. Disable the setting and rebuild before packaging.
 
 Keep the Generative Pad AU identity and version 12 state import compatible with the bundled MainStage concert.
