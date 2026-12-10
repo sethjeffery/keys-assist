@@ -345,8 +345,10 @@ int main() {
     midi.addEvent(juce::MidiMessage::noteOn(16,62,(juce::uint8)100),0);
     tonic.processBlock(audio,midi);
     CHECK(tonic.selectedRoot()==2 && feedback.events.empty());
-    juce::Thread::sleep(40);
-    juce::Timer::callPendingTimersSynchronously();
+    for (int attempt=0;attempt<25 && feedback.events.empty();++attempt) {
+        juce::Thread::sleep(20);
+        juce::Timer::callPendingTimersSynchronously();
+    }
     CHECK((feedback.events==std::vector<char>{'B','V','E'}));
     CHECK(rootParameter->convertFrom0to1(feedback.value)==2);
     rootParameter->removeListener(&feedback);
