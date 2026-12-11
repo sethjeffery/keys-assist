@@ -220,56 +220,114 @@ modulationButtons.forEach(button => button.addEventListener('click', () => {
 }));
 modulationWave.addEventListener('change', renderModulation);
 
-// Draw the dots directly to avoid filtering and blending animated backgrounds on iOS.
-const halftones = [...document.querySelectorAll('.halftone')].map(canvas => ({
-  canvas,
-  context: canvas.getContext('2d'),
-  spacing: canvas.closest('.download') ? 14 : 24,
-  color: getComputedStyle(canvas).color,
-  visible: false
-})).filter(({ context }) => context);
+// Bake the original blur into one repeating tile, keeping filters off the animated layer.
+function halftoneTile(spacing, dark, flat) {
+  const weights = Array.from({ length: 37 }, (_, index) => Math.exp(-((index - 18) ** 2) / 72));
+  const weightSum = weights.reduce((sum, weight) => sum + weight, 0);
+  const tile = Array.from({ length: spacing * spacing }, (_, index) => {
+    const x = index % spacing + .5 - spacing / 2;
+    const y = Math.floor(index / spacing) + .5 - spacing / 2;
+    const ramp = (Math.hypot(x, y) / (spacing / 2) - flat) / (1 - flat);
+    return dark + (1 - dark) * Math.max(0, Math.min(1, ramp));
+  });
+  const blur = (samples, stride) => samples.map((_, index) => {
+    const at = stride === 1 ? index % spacing : Math.floor(index / spacing);
+    const origin = index - at * stride;
+    return weights.reduce((sum, weight, offset) => {
+      const wrapped = (at + offset - 18 + spacing * 2) % spacing;
+      return sum + weight * samples[origin + wrapped * stride];
+    }, 0) / weightSum;
+  });
+  return blur(blur(tile, 1), spacing);
+}
+
+const halftoneLevels = 2048;
+const halftones = [...document.querySelectorAll('.halftone')].map(canvas => {
+  const download = Boolean(canvas.closest('.download'));
+  const spacing = download ? 14 : 24;
+  const background = getComputedStyle(canvas.parentElement).backgroundColor.match(/\d+/g).map(Number);
+  const panel = getComputedStyle(canvas).color.match(/\d+/g).map(Number);
+  // Match the reference contrast and keep the download's blue edge through the transition.
+  const map = download ? [210, 210, 202] : [219, 219, 219];
+  const colors = new Uint8ClampedArray(halftoneLevels * 4);
+  for (let level = 0; level < halftoneLevels; level++) {
+    for (let channel = 0; channel < 3; channel++) {
+      const light = 30 * (.5 - level / (halftoneLevels - 1) * map[channel] / 255) + .5;
+      colors[level * 4 + channel] = Math.max(background[channel], panel[channel] * Math.min(1, light));
+    }
+    colors[level * 4 + 3] = 255;
+  }
+  return {
+    canvas,
+    context: canvas.getContext('2d', { alpha: false }),
+    spacing,
+    tile: halftoneTile(spacing, (download ? 96 : 112) / 255, download ? .66 : .5),
+    opacity: download ? .1 : .25,
+    palette: new Uint32Array(colors.buffer),
+    visible: false
+  };
+}).filter(({ context }) => context);
 const orbits = [
-  { duration: 11, turn: .52, start: [.19, .27], middle: [.31, .17], end: [.12, .43] },
-  { duration: 9, turn: .60, start: [.85, .69], middle: [.94, .38], end: [.74, .72] },
-  { duration: 5, turn: .42, start: [.49, .59], middle: [.61, .74], end: [.40, .43] }
+  { duration: 11, turn: .52, start: [.19, .27], middle: [.31, .17], end: [.12, .43], radius: [.43, .69] },
+  { duration: 9, turn: .60, start: [.85, .69], middle: [.94, .38], end: [.74, .72], radius: [.41, .65] },
+  { duration: 5, turn: .42, start: [.49, .59], middle: [.61, .74], end: [.40, .43], radius: [.42, .67] }
 ];
 let halftoneTime = 0;
 let halftoneFrame = 0;
 let lastHalftoneFrame;
 
-function drawHalftone({ canvas, context, spacing, color }) {
-  const { clientWidth: width, clientHeight: height } = canvas;
+function drawHalftone(halftone) {
+  const { canvas, context, spacing, tile, opacity, palette } = halftone;
+  // The blurred tile needs one sample per CSS pixel, even on Retina screens.
+  const scale = Math.min(1, 1440 / canvas.clientWidth);
+  const width = Math.round(canvas.clientWidth * scale);
+  const height = Math.round(canvas.clientHeight * scale);
   if (!width || !height) return;
-  const pixelRatio = Math.min(devicePixelRatio, 2);
-  const pixelWidth = Math.round(width * pixelRatio);
-  const pixelHeight = Math.round(height * pixelRatio);
-  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
-  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
-  const centers = orbits.map(({ duration, turn, start, middle, end }) => {
+  if (!halftone.image || canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+    halftone.image = context.createImageData(width, height);
+    halftone.pixels = new Uint32Array(halftone.image.data.buffer);
+    const phases = size => {
+      const repeat = Math.max(1, Math.floor(size / (spacing * scale)));
+      return Uint8Array.from({ length: size }, (_, index) => Math.floor(index * repeat * spacing / size) % spacing);
+    };
+    halftone.columns = phases(width);
+    halftone.rows = phases(height);
+  }
+  const { image, pixels, columns, rows } = halftone;
+  const centers = orbits.map(({ duration, turn, start, middle, end, radius }) => {
     const progress = 1 - Math.abs(1 - (halftoneTime / duration) % 2);
     const [from, to, fraction] = progress < turn
       ? [start, middle, progress / turn]
       : [middle, end, (progress - turn) / (1 - turn)];
     const eased = (1 - Math.cos(fraction * Math.PI)) / 2;
-    return from.map((value, index) => value + (to[index] - value) * eased);
+    const [x, y] = from.map((value, index) => value + (to[index] - value) * eased);
+    return { x: x * width, y: y * height, rx: radius[0] * width, ry: radius[1] * height };
   });
-  context.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
-  context.clearRect(0, 0, width, height);
-  context.fillStyle = color;
-  context.beginPath();
-  for (let y = spacing / 2; y < height; y += spacing) {
-    for (let x = spacing / 2; x < width; x += spacing) {
-      let influence = 0;
-      for (const [cx, cy] of centers) {
-        const distance = Math.hypot((x / width - cx) / .42, (y / height - cy) / .67);
-        influence += Math.max(0, 1 - distance);
+  function density(x, y) {
+    let value = halftoneLevels - 1;
+    for (const center of centers) {
+      const distance = Math.sqrt(((x - center.x) / center.rx) ** 2 + ((y - center.y) / center.ry) ** 2);
+      value *= 1 - opacity * Math.max(0, 1 - distance);
+    }
+    return value;
+  }
+  for (let y = 0; y < height; y++) {
+    const tileRow = rows[y] * spacing;
+    let amount = density(0, y);
+    for (let x = 0; x < width;) {
+      // The orbit field varies slowly, so interpolate between samples across the row.
+      const end = Math.min(x + 8, width);
+      const next = density(end, y);
+      const step = (next - amount) / (end - x);
+      for (; x < end; x++, amount += step) {
+        pixels[y * width + x] = palette[Math.round(amount * tile[tileRow + columns[x]])];
       }
-      const radius = spacing * Math.min(.44, .055 + influence * .24);
-      context.moveTo(x + radius, y);
-      context.arc(x, y, radius, 0, 2 * Math.PI);
+      amount = next;
     }
   }
-  context.fill();
+  context.putImageData(image, 0, 0);
 }
 
 function updateHalftoneAnimation() {
@@ -284,9 +342,11 @@ function updateHalftoneAnimation() {
 
 function animateHalftones(now) {
   halftoneFrame = 0;
-  halftoneTime += (now - (lastHalftoneFrame ?? now)) / 1000;
-  lastHalftoneFrame = now;
-  halftones.filter(({ visible }) => visible).forEach(drawHalftone);
+  if (lastHalftoneFrame === undefined || now - lastHalftoneFrame >= 30) {
+    halftoneTime += (now - (lastHalftoneFrame ?? now)) / 1000;
+    lastHalftoneFrame = now;
+    halftones.filter(({ visible }) => visible).forEach(drawHalftone);
+  }
   updateHalftoneAnimation();
 }
 
