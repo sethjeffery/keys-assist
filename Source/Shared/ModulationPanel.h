@@ -23,7 +23,7 @@ struct RangeDial : juce::Component, juce::SettableTooltipClient, private juce::V
     bool keyPressed(const juce::KeyPress&) override;
 
 private:
-    bool variationEnabled=true;
+    bool variationEnabled=true, variationOnUpperSide=true;
     int syncSteps=0;
     juce::Slider* dragged=nullptr;
     std::unique_ptr<juce::Slider::ScopedDragNotification> gesture;
@@ -33,6 +33,8 @@ private:
     juce::Point<float> centre() const;
     float angleAt(juce::Point<float>) const;
     float position(double);
+    float variationHandleAngle(double value,double low,double high);
+    double valueAtAngle(float);
     double snappedBase(double);
 };
 

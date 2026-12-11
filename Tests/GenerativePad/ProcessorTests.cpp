@@ -28,24 +28,59 @@ static void testVariationDial() {
     dial.base.setRange(0,100,.5);
     dial.base.setValue(50);
     dial.variation.setRange(0,100,.5);
-    auto mouse=[&](float x,float y) {
+    auto mouse=[&](double proportion) {
         const auto time=juce::Time::getCurrentTime();
-        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},
-            juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,&dial,&dial,time,{56,3},time,1,true);
+        const auto angle=juce::MathConstants<double>::pi*(1.25+1.5*proportion);
+        const juce::Point<float> point{56+29*(float)std::sin(angle),32-29*(float)std::cos(angle)};
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),point,
+            juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,&dial,&dial,time,point,time,1,true);
     };
-    dial.mouseDown(mouse(56,3)); // Outer handle at the top of a centred dial.
-    dial.mouseDrag(mouse(85,32));
-    const auto clockwise=dial.variation.getValue();
-    CHECK(clockwise>0 && dial.base.getValue()==50);
-    dial.mouseUp(mouse(85,32));
+    dial.mouseDown(mouse(.5));
+    dial.mouseDrag(mouse(.75));
+    CHECK(dial.variation.getValue()==25 && dial.base.getValue()==50);
+    dial.mouseUp(mouse(.75));
 
-    dial.mouseDown(mouse(56,3));
-    dial.mouseDrag(mouse(27,32));
-    CHECK(dial.variation.getValue()==clockwise);
-    dial.mouseDrag(mouse(54,3));
+    // The handle stays at the selected arc endpoint after release and can cross the base.
+    dial.mouseDown(mouse(.75));
+    dial.mouseDrag(mouse(.25));
+    CHECK(dial.variation.getValue()==25 && dial.base.getValue()==50);
+    dial.mouseUp(mouse(.25));
+
+    dial.mouseDown(mouse(.25));
+    dial.mouseDrag(mouse(.49));
     CHECK(dial.variation.getValue()==0 && dial.base.getValue()==50);
-    dial.mouseUp(mouse(54,3));
+    dial.mouseUp(mouse(.49));
 
+    // Movement's cube-root dial positions are inverted before measuring variation.
+    dial.expandLowValues=true;
+    dial.base.setRange(.1,60,.05);
+    dial.variation.setRange(0,59.9,.05);
+    dial.base.setValue(10);
+    dial.variation.setValue(5);
+    auto position=[](double seconds) { return std::cbrt((seconds-.1)/59.9); };
+    // The previous drag left the dial on the lower side.
+    dial.mouseDown(mouse(position(5)));
+    dial.mouseDrag(mouse(position(25)));
+    CHECK(std::abs(dial.variation.getValue()-15)<.001 && std::abs(dial.base.getValue()-10)<.001);
+    dial.mouseUp(mouse(position(25)));
+
+    dial.mouseDown(mouse(position(25)));
+    dial.mouseDrag(mouse(position(40)));
+    CHECK(std::abs(dial.variation.getValue()-30)<.001 && std::abs(dial.base.getValue()-10)<.001);
+    dial.mouseUp(mouse(position(40)));
+
+    // A clipped endpoint remains the visible and interactive handle.
+    dial.mouseDown(mouse(position(40)));
+    dial.mouseDrag(mouse(1));
+    CHECK(std::abs(dial.variation.getValue()-50)<.001 && std::abs(dial.base.getValue()-10)<.001);
+    dial.mouseUp(mouse(1));
+    dial.variation.setValue(55);
+    dial.mouseDown(mouse(1));
+    dial.mouseDrag(mouse(position(30)));
+    CHECK(std::abs(dial.variation.getValue()-20)<.001 && std::abs(dial.base.getValue()-10)<.001);
+    dial.mouseUp(mouse(position(30)));
+
+    dial.variation.setRange(0,100,.5);
     dial.variation.setValue(10);
     dial.setSyncSteps(generative::divisionCount-1);
     const juce::KeyPress adjustVariation(juce::KeyPress::rightKey,juce::ModifierKeys::shiftModifier,0);
