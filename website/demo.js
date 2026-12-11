@@ -259,7 +259,8 @@ const halftones = [...document.querySelectorAll('.halftone')].map(canvas => {
   }
   return {
     canvas,
-    context: canvas.getContext('2d', { alpha: false }),
+    // Frames are computed on the CPU. Keep pixel uploads and readback in software where supported.
+    context: canvas.getContext('2d', { willReadFrequently: true }),
     spacing,
     tile: halftoneTile(spacing, (download ? 96 : 112) / 255, download ? .66 : .5),
     opacity: download ? .1 : .25,
@@ -282,8 +283,9 @@ function drawHalftone(halftone) {
   const scale = Math.min(1, 1440 / canvas.clientWidth);
   const width = Math.round(canvas.clientWidth * scale);
   const height = Math.round(canvas.clientHeight * scale);
-  if (!width || !height) return;
+  if (!width || !height || context.isContextLost?.()) return;
   if (!halftone.image || canvas.width !== width || canvas.height !== height) {
+    canvas.classList.remove('is-drawn');
     canvas.width = width;
     canvas.height = height;
     halftone.image = context.createImageData(width, height);
@@ -328,6 +330,10 @@ function drawHalftone(halftone) {
     }
   }
   context.putImageData(image, 0, 0);
+  if (!canvas.classList.contains('is-drawn')) {
+    const pixel = context.getImageData(0, 0, 1, 1).data;
+    if (pixel[0] === image.data[0] && pixel[3] === 255) canvas.classList.add('is-drawn');
+  }
 }
 
 function updateHalftoneAnimation() {
@@ -363,7 +369,10 @@ const halftoneSize = new ResizeObserver(entries => {
     drawHalftone(halftones.find(({ canvas }) => canvas === target));
   }
 });
-for (const { canvas } of halftones) {
+for (const halftone of halftones) {
+  const { canvas } = halftone;
+  canvas.addEventListener('contextlost', () => canvas.classList.remove('is-drawn'));
+  canvas.addEventListener('contextrestored', () => drawHalftone(halftone));
   halftoneVisibility.observe(canvas);
   halftoneSize.observe(canvas);
 }
