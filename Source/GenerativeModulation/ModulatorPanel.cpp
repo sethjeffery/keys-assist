@@ -4,10 +4,6 @@
 using namespace modulator;
 namespace {
 constexpr juce::uint32 teal=0xff59d1bf, grid=0xff40515c, text=0xffe9f0f2;
-void configureRange(keys_assist::RangeDial& range,int maximum) {
-    range.minimum.setRange(0,maximum,1);
-    range.maximum.setRange(0,maximum,1);
-}
 int index(const juce::ComboBox& selector) { return std::max(0,selector.getSelectedItemIndex()); }
 }
 
@@ -65,10 +61,16 @@ ModulatorPanel::ModulatorPanel(GenerativeModulationProcessor& p) : processor(p)
     loop.onClick=[this] { edit([&](Modulator& mod) { mod.loop=loop.getToggleState(); }); };
 
     const char* rangeNames[]={"Value","Wait","Glide"};
-    auto setupRange=[&](keys_assist::RangeDial& range,int max,int Modulator::* low,int Modulator::* high) {
-        configureRange(range,max);
-        range.minimum.onValueChange=[this,&range,low] { edit([&](Modulator& mod) { mod.*low=(int)range.minimum.getValue(); }); };
-        range.maximum.onValueChange=[this,&range,high] { edit([&](Modulator& mod) { mod.*high=(int)range.maximum.getValue(); }); };
+    auto setupRange=[&](size_t i,int max,keys_assist::Variation Modulator::* member) {
+        auto& range=randomRanges[i];
+        range.setTitle(rangeNames[i]);
+        range.base.setRange(0,max,.5);
+        range.variation.setRange(0,max,.5);
+        auto updateRange=[this,&range,member] {
+            edit([&](Modulator& mod) { mod.*member={range.base.getValue(),range.variation.getValue()}; });
+        };
+        range.base.onValueChange=updateRange;
+        range.variation.onValueChange=updateRange;
     };
     for (size_t i=0;i<randomRanges.size();++i) {
         randomLabels[i].setText(rangeNames[i],juce::dontSendNotification);
@@ -76,9 +78,9 @@ ModulatorPanel::ModulatorPanel(GenerativeModulationProcessor& p) : processor(p)
         addAndMakeVisible(randomLabels[i]);
         addAndMakeVisible(randomRanges[i]);
     }
-    setupRange(randomRanges[0],127,&Modulator::minimum,&Modulator::maximum);
-    setupRange(randomRanges[1],100,&Modulator::waitMin,&Modulator::waitMax);
-    setupRange(randomRanges[2],100,&Modulator::glideMin,&Modulator::glideMax);
+    setupRange(0,127,&Modulator::value);
+    setupRange(1,100,&Modulator::wait);
+    setupRange(2,100,&Modulator::glide);
     for (auto* endpoint:{&minimum,&maximum}) {
         endpoint->setRange(0,127,1);
         endpoint->setSliderStyle(juce::Slider::IncDecButtons);
@@ -86,8 +88,17 @@ ModulatorPanel::ModulatorPanel(GenerativeModulationProcessor& p) : processor(p)
     }
     minimum.setTitle("Minimum MIDI CC value");
     maximum.setTitle("Maximum MIDI CC value");
-    minimum.onValueChange=[this] { edit([&](Modulator& mod) { mod.minimum=std::min((int)minimum.getValue(),(int)maximum.getValue()); }); };
-    maximum.onValueChange=[this] { edit([&](Modulator& mod) { mod.maximum=std::max((int)maximum.getValue(),(int)minimum.getValue()); }); };
+    auto setBounds=[this](double low,double high) {
+        edit([&](Modulator& mod) { mod.value=keys_assist::Variation::fromEndpoints(low,high); });
+    };
+    minimum.onValueChange=[this,setBounds] {
+        const auto high=maximum.getValue();
+        setBounds(std::min(minimum.getValue(),high),high);
+    };
+    maximum.onValueChange=[this,setBounds] {
+        const auto low=minimum.getValue();
+        setBounds(low,std::max(maximum.getValue(),low));
+    };
     keys_assist::formatRandomRanges(randomRanges,false);
     period.setTitle("LFO cycle length");
     period.setSliderStyle(juce::Slider::LinearHorizontal);
@@ -184,16 +195,15 @@ void ModulatorPanel::update(bool synced)
         lfoSync.setToggleState(shown.lfoSync,juce::dontSendNotification);
         invert.setToggleState(shown.invert,juce::dontSendNotification);
         phase.setValue(shown.phaseDegrees,juce::dontSendNotification);
-        auto values=[](keys_assist::RangeDial& range,int a,int b) {
-            const auto [low,high]=std::minmax(a,b);
-            range.minimum.setValue(low,juce::dontSendNotification);
-            range.maximum.setValue(high,juce::dontSendNotification);
+        auto values=[](keys_assist::RangeDial& range,keys_assist::Variation setting) {
+            range.base.setValue(setting.base,juce::dontSendNotification);
+            range.variation.setValue(setting.amount,juce::dontSendNotification);
             range.repaint();
         };
-        values(randomRanges[0],shown.minimum,shown.maximum);
-        values(randomRanges[1],shown.waitMin,shown.waitMax);
-        values(randomRanges[2],shown.glideMin,shown.glideMax);
-        const auto [low,high]=std::minmax(shown.minimum,shown.maximum);
+        values(randomRanges[0],shown.value);
+        values(randomRanges[1],shown.wait);
+        values(randomRanges[2],shown.glide);
+        const auto [low,high]=shown.valueBounds();
         minimum.setValue(low,juce::dontSendNotification);
         maximum.setValue(high,juce::dontSendNotification);
         remove.setEnabled(selected>=0);
@@ -316,8 +326,9 @@ void ModulatorPanel::Graph::paint(juce::Graphics& g)
         g.drawLine(x,bounds.getY(),x,bounds.getBottom(),1.5f);
     };
     if(mod.type==Type::lfo) {
-        const float low=std::min(mod.minimum,mod.maximum)/127.f;
-        const float amplitude=std::abs(mod.maximum-mod.minimum)/127.f;
+        const auto [lowCC,highCC]=mod.valueBounds();
+        const float low=lowCC/127.f;
+        const float amplitude=(highCC-lowCC)/127.f;
         g.setColour(juce::Colour(grid));
         for (int guide=0;guide<=4;++guide) {
             const float distance=guide*.25f;

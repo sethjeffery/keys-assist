@@ -21,12 +21,27 @@ static std::vector<Timed> sequence(Settings settings,int block,int seconds=600) 
 }
 static int noteCount(const std::vector<Timed>& events) { int n=0; for (auto [t,s,p,v]:events) n+=(s&0xf0)==0x90; return n; }
 int main() {
+    {
+        LfoSettings settings;
+        settings.value={5,10};
+        settings.wait={1./12,.5};
+        settings.glide={4./12,.5};
+        RandomCurve curve;
+        RandomGenerator rng, expected;
+        rng.reset(42);
+        expected.reset(42);
+        const auto samples=[](double seconds) { return std::llround(seconds*1000); };
+        CHECK(curve.valueAt(0,settings,true,120,rng,samples)==5);
+        CHECK(curve.target==15*expected.next());
+        CHECK(curve.retarget==250 && curve.end==500);
+    }
+
     for (bool modulated : {false,true}) {
         Settings fade;
         fade.fadeIn=.2;
         fade.pitches=fade.locked=1;
         fade.lfos[0].enabled=modulated;
-        fade.lfos[0].minimum=fade.lfos[0].maximum=80;
+        fade.lfos[0].value={80,0};
         GenerativeEngine engine;
         engine.prepare(1000);
         std::vector<Timed> events;
@@ -167,7 +182,7 @@ int main() {
     e.input(0x80,36,0,0,sink); e.process(64,0,s,true,sink); CHECK(e.activeCount()==1);
     e.prepare(48000); e.process(64,0,s,false,sink); CHECK(e.activeCount()==0);
     for (int base:{10,117}) {
-        s=Settings{}; s.lfos[0]={true,11,base-10,base+10,0.1f,.5f,.1f,.5f}; s.lfos[1]={true,1,base-10,base+10,0.1f,.5f,.1f,.5f};
+        s=Settings{}; s.lfos[0]={true,11,{(double)base,10},{.3,.2},{.3,.2}}; s.lfos[1]={true,1,{(double)base,10},{.3,.2},{.3,.2}};
         int last11=-1,last7=-1;
         auto events=sequence(s,127);
         for (auto [t,status,controller,value]:events) if ((status&0xf0)==0xb0) {
@@ -182,7 +197,7 @@ int main() {
     s.lfos={};
     for (auto [t,status,n,v]:sequence(s,127)) CHECK((status&0xf0)!=0xb0);
     s=Settings{}; s.pitches=(uint64_t{1}<<4)|(uint64_t{1}<<25); s.locked=s.pitches;
-    for (int i=0;i<4;++i) s.lfos[(size_t)i]={true,i+1,40,100};
+    for (int i=0;i<4;++i) s.lfos[(size_t)i]={true,i+1,{70,30}};
     const auto drone=sequence(s,127,120);
     CHECK(noteCount(drone)==2);
     bool controllers[5]{};

@@ -4,19 +4,37 @@
 #include "ModulationParameters.h"
 
 namespace keys_assist {
-struct RangeDial : juce::Component {
-        RangeDial();
-        juce::Slider minimum, maximum;
-        juce::String unit;
-        bool expandLowValues=false, singleValue=false;
-        std::function<juce::String(double)> format;
-        void paint(juce::Graphics&) override;
-        void mouseDown(const juce::MouseEvent&) override;
-        void mouseDrag(const juce::MouseEvent&) override;
-    private:
-        juce::Slider* dragged=nullptr;
-        double valueAt(juce::Point<float>);
-    };
+struct RangeDial : juce::Component, juce::SettableTooltipClient, private juce::Value::Listener {
+    RangeDial();
+    juce::Slider base, variation;
+    juce::String unit;
+    bool expandLowValues=false;
+    std::function<juce::String(double)> format;
+    void setVariationEnabled(bool);
+    void setSyncSteps(int);
+    void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseEnter(const juce::MouseEvent&) override { repaint(); }
+    void mouseExit(const juce::MouseEvent&) override { repaint(); }
+    void focusGained(FocusChangeType) override { repaint(); }
+    void focusLost(FocusChangeType) override { repaint(); }
+    bool keyPressed(const juce::KeyPress&) override;
+
+private:
+    bool variationEnabled=true;
+    int syncSteps=0;
+    juce::Slider* dragged=nullptr;
+    std::unique_ptr<juce::Slider::ScopedDragNotification> gesture;
+    float previousAngle=0, dragAngle=0;
+    void valueChanged(juce::Value&) override { repaint(); }
+    bool canVary() const { return variationEnabled && syncSteps==0; }
+    juce::Point<float> centre() const;
+    float angleAt(juce::Point<float>) const;
+    float position(double);
+    double snappedBase(double);
+};
 
 void formatRandomRanges(std::array<RangeDial,3>&, bool synced);
 

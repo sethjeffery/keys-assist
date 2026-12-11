@@ -8,7 +8,7 @@ Open **Modulation**. New instances start with a Random modulator on **CC 1 (Mod 
 
 | Type | Controls |
 | --- | --- |
-| Random | Choose the value range, how long to wait between targets, and how slowly to glide toward them. The white slider shows the latest CC value. |
+| Random | Choose the base Value, Wait, and Glide. Hover over or focus a dial, then drag its outer handle in either direction to set variation. The white slider shows the latest CC value. |
 | LFO | Choose a waveform, cycle length, and value range. **Sync** sets the length in beats. **Phase** shifts the waveform within the cycle, and **Invert** flips it within the value range. |
 | Envelope | Click to add a point, drag to move it, and press Delete or right-click to remove it. Set the length from ¼ to four bars. The ruler follows the host time signature. |
 
@@ -16,6 +16,6 @@ An LFO or envelope can start with playback, restart on **Every note**, or trigge
 
 ## Set playback and routing
 
-Use the **Global** tab to choose host transport or manual playback, set the output MIDI channel, and control incoming CC pass-through. **Random Tempo Sync** applies to the Random wait and glide controls. **Fade In** ramps CC11 from zero on each start. If the transport stops during the fade, Modulator holds the last expression value until playback restarts.
+Use the **Global** tab to choose host transport or manual playback, set the output MIDI channel, and control incoming CC pass-through. **Random Tempo Sync** gives Wait and Glide a fixed musical division at the host tempo. Turn it off to use their stored variation again. **Fade In** ramps CC11 from zero on each start. If the transport stops during the fade, Modulator holds the last expression value until playback restarts.
 
 Click **?** for help on either tab.

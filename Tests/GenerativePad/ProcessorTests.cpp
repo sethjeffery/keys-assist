@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "GenerativePadProcessor.h"
+#include "GenerativePadEditor.h"
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -21,8 +22,41 @@ struct Playhead:juce::AudioPlayHead {
         PositionInfo p; p.setIsPlaying(playing); p.setTimeInSamples(sample); p.setBpm(90); return p;
     }
 };
+static void testVariationDial() {
+    keys_assist::RangeDial dial;
+    dial.setSize(112,80);
+    dial.base.setRange(0,100,.5);
+    dial.base.setValue(50);
+    dial.variation.setRange(0,100,.5);
+    auto mouse=[&](float x,float y) {
+        const auto time=juce::Time::getCurrentTime();
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},
+            juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,&dial,&dial,time,{56,3},time,1,true);
+    };
+    dial.mouseDown(mouse(56,3)); // Outer handle at the top of a centred dial.
+    dial.mouseDrag(mouse(85,32));
+    const auto clockwise=dial.variation.getValue();
+    CHECK(clockwise>0 && dial.base.getValue()==50);
+    dial.mouseUp(mouse(85,32));
+
+    dial.mouseDown(mouse(56,3));
+    dial.mouseDrag(mouse(27,32));
+    CHECK(dial.variation.getValue()==clockwise);
+    dial.mouseDrag(mouse(54,3));
+    CHECK(dial.variation.getValue()==0 && dial.base.getValue()==50);
+    dial.mouseUp(mouse(54,3));
+
+    dial.variation.setValue(10);
+    dial.setSyncSteps(generative::divisionCount-1);
+    const juce::KeyPress adjustVariation(juce::KeyPress::rightKey,juce::ModifierKeys::shiftModifier,0);
+    CHECK(!dial.keyPressed(adjustVariation) && dial.variation.getValue()==10);
+    dial.setSyncSteps(0);
+    CHECK(dial.keyPressed(adjustVariation) && dial.variation.getValue()==10.5);
+}
+
 int main() {
     juce::ScopedJuceInitialiser_GUI init;
+    testVariationDial();
     GenerativePadProcessor p; p.prepareToPlay(1000,128);
     juce::AudioBuffer<float> audio(0,128); juce::MidiBuffer midi; midi.ensureSize(65536);
     p.processBlock(audio,midi); CHECK(midi.isEmpty()); CHECK(!p.running.load());
@@ -33,8 +67,8 @@ int main() {
         CHECK(p.parameters.getRawParameterValue(Slots::id(i,1))->load()==defaultCCs[i]);
     }
     set(p,"mode",1); set(p,"run",1); p.processBlock(audio,midi); CHECK(p.running.load());
-    CHECK(p.parameters.getRawParameterValue("velocityMin")->load()==90);
-    CHECK(p.parameters.getRawParameterValue("velocityMax")->load()==110);
+    CHECK(p.parameters.getRawParameterValue("velocityBase")->load()==100);
+    CHECK(p.parameters.getRawParameterValue("velocityVariation")->load()==10);
     int pitch=-1;
     for (auto m:midi) if (m.getMessage().isNoteOn()) pitch=m.getMessage().getNoteNumber();
     CHECK(pitch>=0);
@@ -58,13 +92,13 @@ int main() {
     // State restores settings and always disables saved manual Run.
     set(p,"root",7); set(p,"lfo2_enabled",1); p.togglePitch(36); p.toggleLock(36);
     const auto savedPitches=p.selectedPitches(); set(p,"run",1);
-    set(p,"velocityMin",42); set(p,"velocityMax",73);
+    set(p,"velocityBase",57.5); set(p,"velocityVariation",15.5);
     juce::MemoryBlock state; p.getStateInformation(state);
     GenerativePadProcessor restored; restored.prepareToPlay(1000,128); restored.setStateInformation(state.getData(),(int)state.getSize());
     CHECK(restored.parameters.getRawParameterValue("root")->load()==7);
     CHECK(restored.parameters.getRawParameterValue("lfo2_enabled")->load()==1);
-    CHECK(restored.parameters.getRawParameterValue("velocityMin")->load()==42);
-    CHECK(restored.parameters.getRawParameterValue("velocityMax")->load()==73);
+    CHECK(restored.parameters.getRawParameterValue("velocityBase")->load()==57.5);
+    CHECK(restored.parameters.getRawParameterValue("velocityVariation")->load()==15.5);
     CHECK(restored.selectedPitches()==savedPitches);
     CHECK(restored.lockedPitches()==1);
     CHECK(restored.parameters.getRawParameterValue("run")->load()==0);
@@ -72,10 +106,23 @@ int main() {
     auto unsupported = juce::AudioProcessor::getXmlFromBinary(state.getData(), (int) state.getSize());
     unsupported->setAttribute("version", 12);
     unsupported->setAttribute("program", 3);
+    auto renameParameter=[&](const char* current,const char* legacy,double value) {
+        auto* parameter=unsupported->getChildByAttribute("id",current);
+        parameter->setAttribute("id",legacy);
+        parameter->setAttribute("value",value);
+    };
+    renameParameter("velocityBase","velocityMin",73);
+    renameParameter("velocityVariation","velocityMax",42);
+    renameParameter("lfo2_valueBase","lfo2_valueMin",66);
+    renameParameter("lfo2_valueVariation","lfo2_valueMax",127);
     juce::AudioProcessor::copyXmlToBinary(*unsupported, state);
     restored.setStateInformation(state.getData(), (int) state.getSize());
     CHECK(restored.getProgramName(restored.getCurrentProgram())=="Texture");
     CHECK(restored.parameters.getRawParameterValue("lfo2_enabled")->load()==1);
+    CHECK(restored.parameters.getRawParameterValue("velocityBase")->load()==57.5);
+    CHECK(restored.parameters.getRawParameterValue("velocityVariation")->load()==15.5);
+    CHECK(restored.parameters.getRawParameterValue("lfo2_valueBase")->load()==96.5);
+    CHECK(restored.parameters.getRawParameterValue("lfo2_valueVariation")->load()==30.5);
     unsupported->setAttribute("version", 11);
     juce::AudioProcessor::copyXmlToBinary(*unsupported, state);
     set(restored, "root", 5);
@@ -200,8 +247,8 @@ int main() {
     CHECK(presets.lockedPitches()==((uint64_t{1}<<16)|(uint64_t{1}<<23)));
     presets.setCurrentProgram(4);
     CHECK(presets.lockedPitches()==0);
-    CHECK((int)presets.parameters.getRawParameterValue("densityMin")->load()==2);
-    CHECK((int)presets.parameters.getRawParameterValue("densityMax")->load()==4);
+    CHECK((int)presets.parameters.getRawParameterValue("densityBase")->load()==3);
+    CHECK((int)presets.parameters.getRawParameterValue("densityVariation")->load()==1);
     for (int program=4;program<presets.getNumPrograms();++program) {
         presets.setCurrentProgram(program);
         const bool minor=program>=8;

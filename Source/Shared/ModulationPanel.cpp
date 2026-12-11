@@ -5,6 +5,13 @@ namespace keys_assist {
 namespace {
 constexpr float dialStart=juce::MathConstants<float>::pi*1.25f;
 constexpr float dialEnd=juce::MathConstants<float>::pi*2.75f;
+constexpr float dialSweep=dialEnd-dialStart;
+constexpr float baseRadius=21, variationRadius=29;
+constexpr float cycle=juce::MathConstants<float>::twoPi;
+
+juce::Point<float> dialPoint(juce::Point<float> centre,float radius,float angle) {
+    return centre+juce::Point<float>{radius*std::sin(angle),-radius*std::cos(angle)};
+}
 }
 juce::Label* ModulationReadout::ReadoutLook::createSliderTextBox(juce::Slider& slider) {
     auto* label=juce::LookAndFeel_V4::createSliderTextBox(slider);
@@ -48,54 +55,134 @@ void ModulationReadout::update(int value) {
 }
 
 RangeDial::RangeDial() {
-    for (auto* endpoint:{&minimum,&maximum}) {
-        endpoint->onValueChange=[this] { repaint(); };
-    }
+    setWantsKeyboardFocus(true);
+    base.getValueObject().addListener(this);
+    variation.getValueObject().addListener(this);
 }
+
+void RangeDial::setVariationEnabled(bool enabled) {
+    variationEnabled=enabled;
+    if (!canVary() && dragged==&variation) {
+        gesture.reset();
+        dragged=nullptr;
+    }
+    repaint();
+}
+
+void RangeDial::setSyncSteps(int steps) {
+    syncSteps=steps;
+    if (!canVary() && dragged==&variation) {
+        gesture.reset();
+        dragged=nullptr;
+    }
+    repaint();
+}
+
+juce::Point<float> RangeDial::centre() const {
+    return {(float)getWidth()*.5f,32};
+}
+
+float RangeDial::angleAt(juce::Point<float> point) const {
+    const auto offset=point-centre();
+    return std::atan2(offset.x,-offset.y);
+}
+
+float RangeDial::position(double value) {
+    const auto proportion=(float)base.valueToProportionOfLength(value);
+    return dialStart+dialSweep*(expandLowValues ? std::cbrt(proportion) : proportion);
+}
+
+double RangeDial::snappedBase(double value) {
+    if (syncSteps==0) return value;
+    const auto proportion=base.valueToProportionOfLength(value);
+    return base.proportionOfLengthToValue(std::round(proportion*syncSteps)/syncSteps);
+}
+
 void RangeDial::paint(juce::Graphics& g) {
-    auto arc=[&](float start,float end,juce::Colour colour) {
+    const auto origin=centre();
+    auto arc=[&](float radius,float start,float end,float width,juce::Colour colour) {
         if (end<=start) return;
         juce::Path path;
-        path.addCentredArc((float)getWidth()*.5f,28,23,23,0,start,end,true);
+        path.addCentredArc(origin.x,origin.y,radius,radius,0,start,end,true);
         g.setColour(colour);
-        g.strokePath(path,juce::PathStrokeType(4,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+        g.strokePath(path,juce::PathStrokeType(width,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
     };
-    const auto position=[&](juce::Slider& slider) {
-        const auto proportion=(float)slider.valueToProportionOfLength(slider.getValue());
-        return dialStart+(dialEnd-dialStart)*(expandLowValues ? std::cbrt(proportion) : proportion);
-    };
-    const auto [low,high]=std::minmax({position(minimum),position(maximum)});
-    arc(dialStart,dialEnd,juce::Colour(0xff43525c));
+    const auto value=snappedBase(base.getValue());
+    const auto amount=canVary() ? variation.getValue() : 0.;
+    const auto angle=position(value);
+    const auto [low,high]=Variation{value,amount}.bounds(base.getMinimum(),base.getMaximum());
     const juce::Colour yellow(0xfff3cc57);
-    arc(singleValue ? dialStart : low,singleValue ? position(minimum) : high,yellow);
+    arc(baseRadius,dialStart,dialEnd,4,juce::Colour(0xff43525c));
+    arc(baseRadius,dialStart,angle,4,yellow);
+    if (amount>0) arc(variationRadius,position(low),position(high),3,juce::Colour(0xff68b9ff));
+
     g.setColour(yellow);
     g.setFont(juce::FontOptions(12.f));
-    auto text=[&](double value) { return format ? format(value) : juce::String((int)value); };
-    g.drawText(singleValue ? text(minimum.getValue())+unit :
-               text(std::min(minimum.getValue(),maximum.getValue()))+" - "+
-               text(std::max(minimum.getValue(),maximum.getValue()))+unit,
-               getLocalBounds().withTop(56).withHeight(21),juce::Justification::centred);
-    for (float angle: singleValue ? std::initializer_list<float>{position(minimum)} : std::initializer_list<float>{low,high})
-        g.fillEllipse((float)getWidth()*.5f+23*std::sin(angle)-3,28-23*std::cos(angle)-3,6,6);
+    auto text=[&](double number) { return format ? format(number) : juce::String(juce::roundToInt(number)); };
+    const auto label=amount>0 ? text(low)+juce::String::fromUTF8(" – ")+text(high) : text(value);
+    g.drawText(label+unit,getLocalBounds().withTop(58).withHeight(21),juce::Justification::centred);
+    if (isMouseOverOrDragging() || hasKeyboardFocus(false)) {
+        auto dot=[&](float radius,float at) {
+            const auto point=dialPoint(origin,radius,at);
+            g.fillEllipse(point.x-3,point.y-3,6,6);
+        };
+        g.setColour(juce::Colours::white);
+        dot(baseRadius,angle);
+        if (canVary()) dot(variationRadius,angle+(dragged==&variation ? dragAngle : 0.f));
+    }
 }
-double RangeDial::valueAt(juce::Point<float> point) {
-    float angle=std::atan2(point.x-(float)getWidth()*.5f,28-point.y);
-    const float cycle=juce::MathConstants<float>::twoPi;
-    if (angle<juce::MathConstants<float>::pi) angle+=cycle;
-    const auto proportion=juce::jlimit(0.f,1.f,(angle-dialStart)/(dialEnd-dialStart));
-    return minimum.proportionOfLengthToValue(expandLowValues ? proportion*proportion*proportion : proportion);
-}
+
 void RangeDial::mouseDown(const juce::MouseEvent& e) {
-    const auto value=valueAt(e.position);
-    const double low=minimum.getValue(), high=maximum.getValue();
-    dragged=singleValue ? &minimum : (std::abs(low-high)<.5 ? value<low : std::abs(value-low)<std::abs(value-high)) ? &minimum : &maximum;
-    mouseDrag(e);
+    if (!e.mods.isLeftButtonDown()) return;
+    const auto handle=dialPoint(centre(),variationRadius,position(base.getValue()));
+    dragged=canVary() && handle.getDistanceFrom(e.position)<=5 ? &variation : &base;
+    gesture=std::make_unique<juce::Slider::ScopedDragNotification>(*dragged);
+    previousAngle=angleAt(e.position);
+    dragAngle=0;
+    if (dragged==&base) mouseDrag(e);
+    repaint();
 }
+
 void RangeDial::mouseDrag(const juce::MouseEvent& e) {
     if (dragged==nullptr) return;
-    const double value=valueAt(e.position);
-    dragged->setValue(singleValue ? value : dragged==&minimum ? std::min(value,maximum.getValue())
-                                        : std::max(value,minimum.getValue()),juce::sendNotificationSync);
+    auto angle=angleAt(e.position);
+    if (dragged==&variation) {
+        if (e.position.getDistanceFrom(centre())<8) return;
+        dragAngle=juce::jlimit(-dialSweep,dialSweep,dragAngle+std::remainder(angle-previousAngle,cycle));
+        previousAngle=angle;
+        constexpr float snapAngle=4/variationRadius;
+        auto proportion=std::max(0.f,std::abs(dragAngle)-snapAngle)/(dialSweep-snapAngle);
+        if (expandLowValues) proportion=proportion*proportion*proportion;
+        variation.setValue(proportion*variation.getMaximum(),juce::sendNotificationSync);
+    } else {
+        if (angle<0) angle+=cycle;
+        if (angle<juce::MathConstants<float>::pi) angle+=cycle;
+        auto proportion=juce::jlimit(0.f,1.f,(angle-dialStart)/dialSweep);
+        if (expandLowValues) proportion=proportion*proportion*proportion;
+        base.setValue(snappedBase(base.proportionOfLengthToValue(proportion)),juce::sendNotificationSync);
+    }
+    repaint();
+}
+
+void RangeDial::mouseUp(const juce::MouseEvent&) {
+    gesture.reset();
+    dragged=nullptr;
+    repaint();
+}
+
+bool RangeDial::keyPressed(const juce::KeyPress& key) {
+    const auto code=key.getKeyCode();
+    const bool increase=code==juce::KeyPress::upKey || code==juce::KeyPress::rightKey;
+    if (!increase && code!=juce::KeyPress::downKey && code!=juce::KeyPress::leftKey) return false;
+
+    const bool editVariation=key.getModifiers().isShiftDown();
+    if (editVariation && !canVary()) return false;
+    auto& control=editVariation ? variation : base;
+    const auto step=syncSteps>0 ? (base.getMaximum()-base.getMinimum())/syncSteps : control.getInterval();
+    const auto current=editVariation ? control.getValue() : snappedBase(control.getValue());
+    const juce::Slider::ScopedDragNotification keyGesture(control);
+    control.setValue(current+(increase ? step : -step),juce::sendNotificationSync);
+    return true;
 }
 
 ModulationPanel::ModulationPanel(State& state, const ModulationParameters& modulation)
@@ -142,8 +229,8 @@ ModulationPanel::ModulationPanel(State& state, const ModulationParameters& modul
         for (size_t i=0;i<lfoRanges[slot].size();++i) {
             auto& dial=lfoRanges[slot][i];
             addAndMakeVisible(dial);
-            attach(dial.minimum,(int)i*2+2);
-            attach(dial.maximum,(int)i*2+3);
+            attach(dial.base,(int)i*2+2);
+            attach(dial.variation,(int)i*2+3);
         }
     }
     for (auto& row:lfoRanges) formatRandomRanges(row,false);
@@ -156,7 +243,8 @@ void formatRandomRanges(std::array<RangeDial,3>& row,bool synced) {
     };
     row[1].format=[time](double value) { return time(generative::randomWaitSeconds(value/100),value/100); };
     row[2].format=[time](double value) { return time(generative::randomGlideSeconds(value/100),value/100); };
-    for(auto& dial:row) dial.repaint();
+    row[1].setSyncSteps(synced ? generative::divisionCount-1 : 0);
+    row[2].setSyncSteps(synced ? generative::divisionCount-1 : 0);
 }
 
 void ModulationPanel::resized() {

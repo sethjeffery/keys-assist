@@ -16,7 +16,7 @@ inline constexpr double barLengths[]={.25,.5,1,2,3,4};
 struct Node { int tick=0,value=0; };
 struct Modulator {
     Type type=Type::absent;
-    int minimum=0,maximum=127,waitMin=25,waitMax=45,glideMin=15,glideMax=35;
+    keys_assist::Variation value{63.5,63.5}, wait{35,10}, glide{25,10};
     Wave waveform=Wave::sine;
     int period=25, phaseDegrees=0;
     bool lfoSync=false, invert=false;
@@ -28,10 +28,13 @@ struct Modulator {
 
     int waveformAt(double phase) const;
 
+    std::pair<int,int> valueBounds() const {
+        const auto [low,high]=value.bounds(0,127);
+        return {(int)std::lround(low),(int)std::lround(high)};
+    }
+
     generative::LfoSettings randomSettings(int cc) const {
-        return {true,cc,std::min(minimum,maximum),std::max(minimum,maximum),
-            std::min(waitMin,waitMax)*.01f,std::max(waitMin,waitMax)*.01f,
-            std::min(glideMin,glideMax)*.01f,std::max(glideMin,glideMax)*.01f};
+        return {true,cc,value,{wait.base*.01,wait.amount*.01},{glide.base*.01,glide.amount*.01}};
     }
 };
 
@@ -52,7 +55,7 @@ inline double lfoValue(const Modulator& mod,double phase) {
     return mod.invert ? 1-value : value;
 }
 inline int Modulator::waveformAt(double phase) const {
-    const auto [low,high]=std::minmax(minimum,maximum);
+    const auto [low,high]=valueBounds();
     return low+(int)std::lround((high-low)*lfoValue(*this,phase));
 }
 inline double lfoSeconds(int period) {

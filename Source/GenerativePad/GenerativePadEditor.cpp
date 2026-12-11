@@ -150,36 +150,36 @@ GenerativePadEditor::GenerativePadEditor(GenerativePadProcessor& p)
         globalPanel.addAndMakeVisible(label);
         choiceAttachments.push_back(std::make_unique<State::ComboBoxAttachment>(p.parameters,p.ids[choiceIds[i]],choices[i]));
     }
-    const int endpoints[][2]={{p.movementMin,p.movementMax},{p.densityMin,p.densityMax},{p.spaceMin,p.spaceMax}};
+    const int parameterPairs[][2]={{p.movementBase,p.movementVariation},{p.densityBase,p.densityVariation},{p.spaceBase,p.spaceVariation}};
     const char* names[]={"Movement","Density","Space"};
     for (size_t i=0;i<playbackRanges.size();++i) {
         auto& dial=playbackRanges[i];
+        dial.setTitle(names[i]);
         dial.unit=i==1 ? " notes" : "";
         dial.expandLowValues=i!=1;
         playbackPanel.addAndMakeVisible(dial);
         labels[i+1].setText(names[i],juce::dontSendNotification);
         labels[i+1].setJustificationType(juce::Justification::centred);
         playbackPanel.addAndMakeVisible(labels[i+1]);
-        sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[endpoints[i][0]],dial.minimum));
-        sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[endpoints[i][1]],dial.maximum));
+        sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[parameterPairs[i][0]],dial.base));
+        sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[parameterPairs[i][1]],dial.variation));
     }
     playbackPanel.addAndMakeVisible(velocity);
     velocityLabel.setText("Velocity",juce::dontSendNotification);
     velocityLabel.setJustificationType(juce::Justification::centred);
     playbackPanel.addAndMakeVisible(velocityLabel);
-    velocity.minimum.setTitle("Velocity Min");
-    velocity.maximum.setTitle("Velocity Max");
-    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.velocityMin],velocity.minimum));
-    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.velocityMax],velocity.maximum));
-    jumpBias.singleValue=true;
+    velocity.setTitle("Velocity");
+    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.velocityBase],velocity.base));
+    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.velocityVariation],velocity.variation));
+    jumpBias.setVariationEnabled(false);
     jumpBias.unit="%";
-    jumpBias.minimum.setTitle("Jump Bias");
-    jumpBias.minimum.setTooltip("Allowed pitch jump: low for close melody lines, middle for texture chords, high for sparkle. Sparse selections use the nearest available note.");
+    jumpBias.setTitle("Jump Bias");
+    jumpBias.setTooltip("Allowed pitch jump: low for close melody lines, middle for texture chords, high for sparkle. Sparse selections use the nearest available note.");
     playbackPanel.addAndMakeVisible(jumpBias);
     jumpBiasLabel.setText("Jump Bias",juce::dontSendNotification);
     jumpBiasLabel.setJustificationType(juce::Justification::centred);
     playbackPanel.addAndMakeVisible(jumpBiasLabel);
-    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.jumpBias],jumpBias.minimum));
+    sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(p.parameters,p.ids[p.jumpBias],jumpBias.base));
     midiChannel.setTitle("Output MIDI Channel");
     midiChannel.setSliderStyle(juce::Slider::IncDecButtons);
     midiChannel.setTextBoxStyle(juce::Slider::TextBoxLeft,false,52,24);
@@ -334,7 +334,8 @@ void GenerativePadEditor::timerCallback() {
         syncDisplayed=synced;
         playbackRanges[0].expandLowValues=!synced;
         playbackRanges[2].expandLowValues=!synced;
-        for (auto& dial:playbackRanges) dial.repaint();
+        playbackRanges[0].setSyncSteps(synced ? generative::divisionCount-1 : 0);
+        playbackRanges[2].setSyncSteps(synced ? generative::divisionCount : 0);
     }
     const bool manual=padProcessor.parameters.getRawParameterValue("mode")->load()>.5f;
     toggles[0].setVisible(manual);

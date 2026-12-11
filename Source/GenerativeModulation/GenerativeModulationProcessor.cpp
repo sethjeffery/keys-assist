@@ -202,7 +202,6 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
             auto& voice=voices[(size_t)cc];
             if (!voice.triggered) continue;
             const auto& mod=bank[(size_t)cc];
-            const int low=std::min(mod.minimum,mod.maximum), high=std::max(mod.minimum,mod.maximum);
             if (mod.type==Type::random) {
                 const auto settings=mod.randomSettings(cc);
                 voice.rest=settings.restingValue();
@@ -216,6 +215,7 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
                 }
             } else {
                 const bool envelope=mod.type==Type::envelope;
+                const auto [low,high]=mod.valueBounds();
                 const auto period=envelope ? host.barBeats*barLengths[mod.envelopeLength]/beatsPerSecond
                     : mod.lfoSync ? lfoBeats(mod.period)/beatsPerSecond : lfoSeconds(mod.period);
                 const double speed=1/(period*sampleRate);
@@ -276,7 +276,8 @@ void GenerativeModulationProcessor::process(juce::AudioBuffer<float>& audio,juce
                         const auto& mod=bank[(size_t)cc];
                         const bool envelope=mod.type==Type::envelope;
                         const int raw=envelope ? envelopeValue(mod,0) : mod.waveformAt(0);
-                        voice.rest=envelope ? raw : (mod.minimum+mod.maximum+1)/2;
+                        const auto [low,high]=mod.valueBounds();
+                        voice.rest=envelope ? raw : (low+high+1)/2;
                         output(cc,raw,clock+at);
                     }
                 }
@@ -312,12 +313,13 @@ void GenerativeModulationProcessor::getStateInformation(juce::MemoryBlock& data)
         auto write=[&](const char* key,int value) { entry.setProperty(key,value,nullptr); };
         write("cc",cc);
         write("type",(int)mod.type);
-        write("min",mod.minimum);
-        write("max",mod.maximum);
-        write("waitMin",mod.waitMin);
-        write("waitMax",mod.waitMax);
-        write("glideMin",mod.glideMin);
-        write("glideMax",mod.glideMax);
+        auto writeVariation=[&](const char* base,const char* amount,keys_assist::Variation setting) {
+            entry.setProperty(base,setting.base,nullptr);
+            entry.setProperty(amount,setting.amount,nullptr);
+        };
+        writeVariation("valueBase","valueVariation",mod.value);
+        writeVariation("waitBase","waitVariation",mod.wait);
+        writeVariation("glideBase","glideVariation",mod.glide);
         write("wave",(int)mod.waveform);
         write("period",mod.period);
         write("lfoSync",mod.lfoSync);
@@ -362,12 +364,19 @@ void GenerativeModulationProcessor::setStateInformation(const void* data,int siz
             if (!entry.hasType("Modulator") || cc<0 || cc>=controllerCount || type<1 || type>3) continue;
             auto& mod=bank[(size_t)cc];
             mod.type=(Type)type;
-            mod.minimum=read("min",0,127);
-            mod.maximum=read("max",127,127);
-            mod.waitMin=read("waitMin",25,100);
-            mod.waitMax=read("waitMax",45,100);
-            mod.glideMin=read("glideMin",15,100);
-            mod.glideMax=read("glideMax",35,100);
+            auto readVariation=[&](const char* base,const char* amount,const char* low,const char* high,
+                                   int initialLow,int initialHigh,int maximum) {
+                if (!entry.hasProperty(base))
+                    return keys_assist::Variation::fromEndpoints(read(low,initialLow,maximum),
+                                                                 read(high,initialHigh,maximum));
+                auto readHalfStep=[&](const char* property) {
+                    return std::round(2*juce::jlimit(0.,(double)maximum,(double)entry.getProperty(property,0.)))*.5;
+                };
+                return keys_assist::Variation{readHalfStep(base),readHalfStep(amount)};
+            };
+            mod.value=readVariation("valueBase","valueVariation","min","max",0,127,127);
+            mod.wait=readVariation("waitBase","waitVariation","waitMin","waitMax",25,45,100);
+            mod.glide=readVariation("glideBase","glideVariation","glideMin","glideMax",15,35,100);
             mod.waveform=(Wave)read("wave",0,3);
             mod.period=read("period",25,100);
             mod.lfoSync=read("lfoSync",legacySync,1)!=0;
@@ -391,7 +400,7 @@ void GenerativeModulationProcessor::setStateInformation(const void* data,int siz
     } else {
         for (int slot=0;slot<4;++slot) {
             auto legacy=[&](int control,int fallback) {
-                auto child=state.getChildWithProperty("id",keys_assist::ModulationParameters::id(slot,control));
+                auto child=state.getChildWithProperty("id",keys_assist::ModulationParameters::legacyID(slot,control));
                 return (int)child.getProperty("value",fallback);
             };
             if (legacy(0,0)==0) continue;
@@ -399,12 +408,13 @@ void GenerativeModulationProcessor::setStateInformation(const void* data,int siz
             auto& mod=bank[(size_t)cc];
             if (mod.type!=Type::absent) continue;
             mod.type=Type::random;
-            mod.minimum=juce::jlimit(0,127,legacy(2,23));
-            mod.maximum=juce::jlimit(0,127,legacy(3,127));
-            mod.waitMin=juce::jlimit(0,100,legacy(4,25));
-            mod.waitMax=juce::jlimit(0,100,legacy(5,45));
-            mod.glideMin=juce::jlimit(0,100,legacy(6,15));
-            mod.glideMax=juce::jlimit(0,100,legacy(7,35));
+            auto range=[&](int control,int low,int high,int maximum) {
+                return keys_assist::Variation::fromEndpoints(juce::jlimit(0,maximum,legacy(control,low)),
+                                                             juce::jlimit(0,maximum,legacy(control+1,high)));
+            };
+            mod.value=range(2,23,127,127);
+            mod.wait=range(4,25,45,100);
+            mod.glide=range(6,15,35,100);
         }
         for (int index=state.getNumChildren()-1;index>=0;--index)
             if (state.getChild(index)["id"].toString().startsWith("lfo")) state.removeChild(index,nullptr);

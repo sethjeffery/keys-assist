@@ -6,10 +6,10 @@
 class GenerativePadProcessor : public juce::AudioProcessor, private juce::Timer,
                              private juce::AudioProcessorValueTreeState::Listener {
 public:
-    enum Parameter { root,movementMin,movementMax,densityMin,densityMax,spaceMin,spaceMax,sync,chordMovement,
-                     channel,mode,run,passThrough,ccPassThrough,tonicFromMidi,tonicChannel,tonicOctave,consumeTonic,jumpBias,velocityMin,velocityMax,fadeIn,parameterCount };
-    static constexpr const char* ids[]={"root","movementMin","movementMax","densityMin","densityMax","spaceMin","spaceMax","sync","chordMovement",
-        "channel","mode","run","passThrough","ccPassThrough","tonicFromMidi","tonicChannel","tonicOctave","consumeTonic","jumpBias","velocityMin","velocityMax","fadeIn"};
+    enum Parameter { root,movementBase,movementVariation,densityBase,densityVariation,spaceBase,spaceVariation,sync,chordMovement,
+                     channel,mode,run,passThrough,ccPassThrough,tonicFromMidi,tonicChannel,tonicOctave,consumeTonic,jumpBias,velocityBase,velocityVariation,fadeIn,parameterCount };
+    static constexpr const char* ids[]={"root","movementBase","movementVariation","densityBase","densityVariation","spaceBase","spaceVariation","sync","chordMovement",
+        "channel","mode","run","passThrough","ccPassThrough","tonicFromMidi","tonicChannel","tonicOctave","consumeTonic","jumpBias","velocityBase","velocityVariation","fadeIn"};
     GenerativePadProcessor();
     ~GenerativePadProcessor() override;
     void requestRoot(int key);

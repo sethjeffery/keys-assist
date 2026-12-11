@@ -78,18 +78,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout GenerativePadProcessor::crea
     for (int i=0;i<roots.size();++i)
         layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{keyIds[i],2},
             "Root "+roots[i],i==2,juce::AudioParameterBoolAttributes{}.withMeta(true)));
-    auto time=[&](int id,const char* name,float minimum,float initial) {
-        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{ids[id],1},name,
-            juce::NormalisableRange<float>{minimum,60.f,.1f},initial));
-    };
-    time(movementMin,"Movement Min",.1f,5);
-    time(movementMax,"Movement Max",.1f,15);
-    time(spaceMin,"Space Min",0,0);
-    time(spaceMax,"Space Max",0,0);
+    keys_assist::addVariationParameters(layout,ids[movementBase],ids[movementVariation],
+        "Movement",.1f,60.f,.05f,{10,5});
+    keys_assist::addVariationParameters(layout,ids[spaceBase],ids[spaceVariation],
+        "Space",0,60.f,.05f,{0,0});
     boolean(sync,"Tempo Sync",false);
     boolean(chordMovement,"Chord Movement",true);
-    integer(densityMin,"Density Min (notes)",0,8,1);
-    integer(densityMax,"Density Max (notes)",0,8,3);
+    keys_assist::addVariationParameters(layout,ids[densityBase],ids[densityVariation],
+        "Density",0,8,.5f,{2,1});
     integer(jumpBias,"Jump Bias",0,100,50);
     integer(channel,"MIDI Channel",1,16,1);
     choice(mode,"Playback Mode",{"Transport","Manual"},0);
@@ -112,8 +108,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout GenerativePadProcessor::crea
         "Tonic from MIDI",false));
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{ids[consumeTonic],3},
         "Consume Tonic Notes",true));
-    integer(velocityMin,"Velocity Min",1,127,90);
-    integer(velocityMax,"Velocity Max",1,127,110);
+    keys_assist::addVariationParameters(layout,ids[velocityBase],ids[velocityVariation],
+        "Velocity",1,127,.5f,{100,10});
     layout.add(keys_assist::fadeInParameter(4));
     return layout;
 }
@@ -214,9 +210,14 @@ void GenerativePadProcessor::setCurrentProgram(int index) {
         return space ? 60.f*(float)(nearest+1)/(float)generative::divisionCount
                      : .1f+59.9f*(float)nearest/(float)(generative::divisionCount-1);
     };
-    set(movementMin,presetTime(preset.durationMin,false)); set(movementMax,presetTime(preset.durationMax,false));
-    set(spaceMin,presetTime(preset.restMin,true)); set(spaceMax,presetTime(preset.restMax,true));
-    set(densityMin,(float)preset.densityMin); set(densityMax,(float)preset.densityMax);
+    auto setVariation=[&](int base,int amount,double first,double second) {
+        const auto range=keys_assist::Variation::fromEndpoints(first,second);
+        set(base,(float)range.base);
+        set(amount,(float)range.amount);
+    };
+    setVariation(movementBase,movementVariation,presetTime(preset.durationMin,false),presetTime(preset.durationMax,false));
+    setVariation(spaceBase,spaceVariation,presetTime(preset.restMin,true),presetTime(preset.restMax,true));
+    setVariation(densityBase,densityVariation,preset.densityMin,preset.densityMax);
 }
 generative::Settings GenerativePadProcessor::settings() const {
     auto v=[&](int id) { return values[(size_t)id]->load(std::memory_order_relaxed); };
@@ -230,16 +231,22 @@ generative::Settings GenerativePadProcessor::settings() const {
     s.chordMovement=v(chordMovement)>.5f;
     s.jumpBias=v(jumpBias)*.01;
     s.fadeIn=v(fadeIn);
-    const auto velocity=std::minmax({v(velocityMin),v(velocityMax)});
-    s.velocityMin=(int)velocity.first;
-    s.velocityMax=(int)velocity.second;
-    const auto space=std::minmax({v(spaceMin),v(spaceMax)});
-    s.spaceMin=space.first; s.spaceMax=space.second;
+    auto bounds=[&](int base,int amount,double minimum,double maximum) {
+        return keys_assist::Variation{v(base),v(amount)}.bounds(minimum,maximum);
+    };
+    const auto [velocityLow,velocityHigh]=bounds(velocityBase,velocityVariation,1,127);
+    s.velocityMin=(int)std::lround(velocityLow);
+    s.velocityMax=(int)std::lround(velocityHigh);
+    const auto [densityLow,densityHigh]=bounds(densityBase,densityVariation,0,8);
+    s.densityMin=(int)std::lround(densityLow);
+    s.densityMax=(int)std::lround(densityHigh);
     s.seed=0;
-    const auto movement=std::minmax({v(movementMin),v(movementMax)});
-    const auto density=std::minmax({v(densityMin),v(densityMax)});
-    s.movementMin=movement.first; s.movementMax=movement.second;
-    s.densityMin=(int)density.first; s.densityMax=(int)density.second;
+    const auto [movementLow,movementHigh]=bounds(movementBase,movementVariation,.1,60);
+    const auto [spaceLow,spaceHigh]=bounds(spaceBase,spaceVariation,0,60);
+    s.movementMin=s.sync ? v(movementBase) : movementLow;
+    s.movementMax=s.sync ? s.movementMin : movementHigh;
+    s.spaceMin=s.sync ? v(spaceBase) : spaceLow;
+    s.spaceMax=s.sync ? s.spaceMin : spaceHigh;
     modulation.readInto(s);
     return s;
 }
@@ -335,7 +342,7 @@ void GenerativePadProcessor::process(juce::AudioBuffer<float>& audio,juce::MidiB
     }
 }
 void GenerativePadProcessor::getStateInformation(juce::MemoryBlock& dest) {
-    auto state=parameters.copyState(); state.setProperty("version",13,nullptr);
+    auto state=parameters.copyState(); state.setProperty("version",14,nullptr);
     const int selected=selectedRoot();
     state.getChildWithProperty("id",ids[root]).setProperty("value",selected,nullptr);
     for (size_t i=0;i<keyParameters.size();++i)
@@ -354,13 +361,24 @@ void GenerativePadProcessor::setStateInformation(const void* data, int size) {
         return;
 
     const int version = xml->getIntAttribute("version");
-    if (version != 12 && version != 13) return;
+    if (version != 12 && version != 13 && version != 14) return;
     const auto saved = juce::ValueTree::fromXml(*xml);
     // Restore only registered parameters. Some bundled patches carry unused preset metadata.
     juce::ValueTree state(parameters.state.getType());
     for (auto child : saved)
         if (child.hasType("PARAM") && parameters.getParameter(child["id"].toString()) != nullptr)
             state.appendChild(child.createCopy(), nullptr);
+
+    if (version<14) {
+        auto migrate=[&](const char* low,const char* high,int base,int amount,double defaultLow,double defaultHigh) {
+            keys_assist::migrateVariation(saved,state,low,high,ids[base],ids[amount],defaultLow,defaultHigh);
+        };
+        migrate("movementMin","movementMax",movementBase,movementVariation,5,15);
+        migrate("spaceMin","spaceMax",spaceBase,spaceVariation,0,0);
+        migrate("densityMin","densityMax",densityBase,densityVariation,1,3);
+        migrate("velocityMin","velocityMax",velocityBase,velocityVariation,90,110);
+        keys_assist::ModulationParameters::migrate(saved,state);
+    }
 
     const auto rootValue = state.getChildWithProperty("id", ids[root]);
     auto manualRun = state.getChildWithProperty("id", ids[run]);

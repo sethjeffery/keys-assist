@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "../Shared/ExpressionFade.h"
+#include "../Shared/Variation.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -22,9 +23,9 @@ inline int divisionIndex(double proportion,bool allowZero=false) {
 }
 struct LfoSettings {
     bool enabled=false;
-    int cc=11, minimum=23, maximum=127;
-    float waitMin=.25f, waitMax=.45f, glideMin=.15f, glideMax=.35f;
-    int restingValue() const { return (minimum+maximum+1)/2; }
+    int cc=11;
+    keys_assist::Variation value{75,52}, wait{.35,.1}, glide{.25,.1};
+    int restingValue() const { return (int)std::lround(value.base); }
 };
 struct Settings {
     int channel=1, tonic=2, seed=1, densityMin=1, densityMax=3;
@@ -60,8 +61,7 @@ public:
 private:
     uint32_t state=1;
 };
-inline double syncedDuration(int low,int high,double bpm,RandomGenerator& rng) {
-    const int index=low+(int)(rng.next()*(high-low+1));
+inline double syncedDuration(int index,double bpm) {
     return index<0 ? 0.0 : divisions[index].beats*60/bpm;
 }
 inline double randomWaitSeconds(double value) { return .25+59.75*value*value; }
@@ -77,21 +77,22 @@ struct RandomCurve {
                 RandomGenerator& rng,Samples samples) {
         const double t=std::clamp((double)(clock-start)/(double)std::max<int64_t>(1,end-start),0.,1.);
         const double level=last<0 ? settings.restingValue() : from+(target-from)*t*t*(3-2*t);
+        const auto [low,high]=settings.value.bounds(0,127);
         if (clock>=retarget) {
             from=level;
-            auto choose=[&](double low,double high) { return low+(high-low)*rng.next(); };
-            target=choose(settings.minimum,settings.maximum);
-            const double glide=choose(settings.glideMin,settings.glideMax);
-            const double wait=choose(settings.waitMin,settings.waitMax);
+            auto choose=[&](std::pair<double,double> bounds) {
+                return bounds.first+(bounds.second-bounds.first)*rng.next();
+            };
+            target=choose({low,high});
             start=clock;
             end=clock+samples(sync
-                ? syncedDuration(divisionIndex(settings.glideMin),divisionIndex(settings.glideMax),bpm,rng)
-                : randomGlideSeconds(glide));
+                ? syncedDuration(divisionIndex(settings.glide.base),bpm)
+                : randomGlideSeconds(choose(settings.glide.bounds(0,1))));
             retarget=clock+samples(sync
-                ? syncedDuration(divisionIndex(settings.waitMin),divisionIndex(settings.waitMax),bpm,rng)
-                : randomWaitSeconds(wait));
+                ? syncedDuration(divisionIndex(settings.wait.base),bpm)
+                : randomWaitSeconds(choose(settings.wait.bounds(0,1))));
         }
-        return std::clamp((int)std::lround(level),settings.minimum,settings.maximum);
+        return std::clamp((int)std::lround(level),(int)std::lround(low),(int)std::lround(high));
     }
 
     void rescale(int64_t clock,double ratio) {
@@ -259,17 +260,14 @@ private:
     bool running=false,restartPending=true,notesOn=false;
     int64_t samples(double seconds) const { return std::max<int64_t>(1,(int64_t)std::llround(seconds*sampleRate)); }
     double between(double low,double high) { return low+(high-low)*random.next(); }
-    double syncedTime(int low,int high,RandomGenerator& rng) const {
-        return syncedDuration(low,high,config.bpm,rng);
-    }
     double duration() {
         return config.sync
-            ? syncedTime(divisionIndex((config.movementMin-.1)/59.9),divisionIndex((config.movementMax-.1)/59.9),random)
+            ? syncedDuration(divisionIndex((config.movementMin-.1)/59.9),config.bpm)
             : between(config.movementMin,config.movementMax);
     }
     double rest() {
         return config.sync
-            ? syncedTime(divisionIndex(config.spaceMin/60,true),divisionIndex(config.spaceMax/60,true),random)
+            ? syncedDuration(divisionIndex(config.spaceMin/60,true),config.bpm)
             : between(config.spaceMin,config.spaceMax);
     }
     int density() {
@@ -305,7 +303,7 @@ private:
                 && held[(size_t)(config.channel-1)][(size_t)(firstPitch+i)]==0)
                 candidates[(size_t)count++]=i;
         }
-        const bool noSpace=config.sync ? divisionIndex(config.spaceMax/60,true)<0 : config.spaceMax<=0;
+        const bool noSpace=config.sync ? divisionIndex(config.spaceMin/60,true)<0 : config.spaceMax<=0;
         if (count>1 && config.densityMax==1 && noSpace) {
             for (int i=0;i<count;++i) if (candidates[(size_t)i]+firstPitch==lastMovingPitch) {
                 candidates[(size_t)i]=candidates[(size_t)--count];

@@ -25,10 +25,12 @@ Choose **Host Transport** in **Global** to follow MainStage’s transport. Use *
 | **Keyboard** | Click keys to choose the pitches that can play. Blue keys are available, teal keys are sounding. Scroll horizontally to reach more octaves. |
 | **Locks** | Click a lock above a selected note to hold it as a drone. Unlock it to return it to the moving pool. |
 | **Movement** and **Space** | Set the duration of moving notes and the rest after they release. Locked notes continue through rests. |
-| **Density** | Set the number of moving notes. Use **0–0** with one or more locked notes for a drone-only patch. |
+| **Density** | Set the number of moving notes. Use **0 notes** with one or more locked notes for a drone-only patch. |
 | **Chord Movement** | Keep moving notes together as a chord, or turn it off to stagger their durations and rests. |
-| **Jump Bias** and **Velocity** | Use lower Jump Bias for closer pitches and higher values for wider movement. Set Velocity’s two endpoints equal for a fixed velocity. |
-| **Sync** | Show musical divisions for Movement, Space, and modulator timing, using host tempo when available. |
+| **Jump Bias** and **Velocity** | Use lower Jump Bias for closer pitches and higher values for wider movement. Set Velocity’s variation to zero for a fixed velocity. |
+| **Sync** | Choose a fixed musical division for Movement, Space, and modulator timing, using host tempo when available. |
+
+Hover over or focus a dial to reveal its handles. Drag the inner dot to change the base value. Drag the outer dot in either direction to set variation, shown by the blue arc. Bring the outer dot back to the base position to reset variation to zero. With **Sync** enabled, timing dials use just the base division. Their variation settings return when you turn **Sync** off.
 
 **Try three layers.** Put a low **Drone**, a middle-register **Texture**, and a high **Sprinkle** on separate software instrument strips. Choose the same root on all three, then balance their strip faders.
 

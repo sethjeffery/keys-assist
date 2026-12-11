@@ -80,8 +80,7 @@ static void testDynamicBank() {
     lfo.type=Type::lfo;
     lfo.waveform=Wave::square;
     lfo.period=0;
-    lfo.minimum=10;
-    lfo.maximum=100;
+    lfo.value={55,45};
     for (int cc:{6,7,8,9,10,12}) processor.setModulator(cc,lfo);
     CHECK(processor.moveModulator(7,119));
     CHECK(!processor.moveModulator(8,119));
@@ -118,6 +117,16 @@ static void testDynamicBank() {
     CHECK(bank[14].envelopeLength==4 && bank[14].nodes[0].tick==32 && bank[14].nodes[0].value==60);
 
     auto legacy=juce::AudioProcessor::getXmlFromBinary(state.getData(),(int)state.getSize());
+    auto* legacyEntry=legacy->getChildByName("Modulators")->getChildByAttribute("cc","119");
+    CHECK(legacyEntry);
+    legacyEntry->removeAttribute("valueBase");
+    legacyEntry->removeAttribute("valueVariation");
+    legacyEntry->setAttribute("min",10);
+    legacyEntry->setAttribute("max",101);
+    juce::AudioProcessor::copyXmlToBinary(*legacy,state);
+    restored.setStateInformation(state.getData(),(int)state.getSize());
+    CHECK(restored.modulators()[119].value.base==55.5 && restored.modulators()[119].value.amount==45.5);
+
     legacy->removeChildElement(legacy->getChildByName("Modulators"),true);
     auto param=[&](const char* id,int value) {
         auto* item=legacy->createNewChildElement("PARAM");
@@ -127,7 +136,8 @@ static void testDynamicBank() {
     param("lfo2_enabled",1); param("lfo2_cc",11); param("lfo2_valueMin",66);
     juce::AudioProcessor::copyXmlToBinary(*legacy,state);
     restored.setStateInformation(state.getData(),(int)state.getSize());
-    CHECK(restored.modulators()[11].type==Type::random && restored.modulators()[11].minimum==66);
+    CHECK(restored.modulators()[11].type==Type::random && restored.modulators()[11].value.base==96.5 &&
+          restored.modulators()[11].value.amount==30.5);
     CHECK(restored.modulators()[1].type==Type::absent);
 }
 
@@ -144,7 +154,7 @@ static void testLfoControls() {
     lfo.lfoSync=true;
     lfo.phaseDegrees=90;
     lfo.invert=true;
-    lfo.minimum=10; lfo.maximum=100;
+    lfo.value={55,45};
     processor.setModulator(1,lfo);
     juce::AudioBuffer<float> audio(0,70);
     juce::MidiBuffer midi;
@@ -230,7 +240,7 @@ static void testEditor() {
     CHECK(add->getParentComponent()->isVisible());
     add->onClick();
     CHECK(processor.modulators()[2].type==modulator::Type::random);
-    CHECK(processor.modulators()[2].minimum==0 && processor.modulators()[2].maximum==127);
+    CHECK(processor.modulators()[2].value.base==63.5 && processor.modulators()[2].value.amount==63.5);
     lfo->onClick();
     CHECK(lfo->getToggleState() && !random->getToggleState());
     CHECK(trigger->isVisible() && !current->isVisible());
@@ -284,7 +294,7 @@ int main() {
     for (int cc=0;cc<modulator::controllerCount;++cc)
         CHECK(defaults[(size_t)cc].type==(cc==1 ? modulator::Type::random : modulator::Type::absent));
     auto fixed=defaults[1];
-    fixed.minimum=fixed.maximum=80;
+    fixed.value={80,0};
     processor.setModulator(1,fixed);
     set(processor,"fadeIn",.2f);
     auto addInput=[&] {
@@ -344,6 +354,7 @@ int main() {
     restored.setStateInformation(state.getData(),(int)state.getSize());
     CHECK(restored.parameters.getRawParameterValue("run")->load()==0);
     CHECK(restored.parameters.getRawParameterValue("channel")->load()==3);
-    CHECK(restored.modulators()[1].type==modulator::Type::random && restored.modulators()[1].minimum==80);
+    CHECK(restored.modulators()[1].type==modulator::Type::random && restored.modulators()[1].value.base==80 &&
+          restored.modulators()[1].value.amount==0);
     CHECK(std::abs(restored.parameters.getRawParameterValue("fadeIn")->load()-.2f)<.001f);
 }
