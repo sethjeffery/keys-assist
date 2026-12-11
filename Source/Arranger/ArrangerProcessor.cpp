@@ -83,10 +83,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout ArrangerProcessor::createPar
     integer("channel","Output MIDI Channel",1,16,1);integer("transpose","Transpose",-12,12,0);
     layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"offset",1},"Offset",juce::NormalisableRange<float>{-300,300,1},0,juce::AudioParameterFloatAttributes{}.withLabel("ms")));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"transition",1},"Transition",juce::StringArray{"Live: early / next bar","Immediate","Next beat","Next bar"},0));
-    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"clock",1},"Clock",juce::StringArray{"Host transport","Manual"},0));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"clock",1},"Clock",juce::StringArray{"Host Transport","Manual"},0));
     integer("tempo","Manual BPM",20,300,120);
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"run",1},"Manual Run",false));
-    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"passNotes",1},"Pass Notes",true));
+    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"passNotes",1},"Pass MIDI Notes",false));
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"passCC",1},"Pass CC",true));
     layout.add(keys_assist::fadeInParameter(2));
     return layout;

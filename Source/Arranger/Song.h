@@ -6,6 +6,7 @@
 
 namespace arranger {
 constexpr int ppq=960, maxNotes=256, maxNodes=128, maxLanes=8, ccCount=120;
+inline constexpr int64_t maxPatternTicks=64*32*ppq;
 struct Note { int pitch=60,velocity=100; int64_t start=0,duration=240; };
 struct Node { int64_t tick=0; int value=64; };
 struct CCLane {
@@ -25,7 +26,7 @@ struct Song {
     std::array<Section,8> sections{};
     std::array<int,8> order{{0,1,2,3,4,5,6,7}};
     int count=1,grid=240,transition=0,transpose=0,channel=1;
-    bool passNotes=true,passCC=true,manual=false,run=false;
+    bool passNotes=false,passCC=true,manual=false,run=false;
     double offsetMs=0,tempo=120,fadeIn=0;
 };
 

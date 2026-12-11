@@ -34,6 +34,7 @@ int main(int argc, char** argv) {
         check(writer->writeFromAudioSampleBuffer(fixture, 0, fixture.getNumSamples()), "WAV write");
         writer.reset();
         MultitrackPlaybackProcessor p;
+        check(p.isTransportMode(), "Host Transport must be the default");
         for (int attempt = 0; attempt < 3; ++attempt) {
             std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
             check(editor != nullptr, "editor missing");
@@ -130,12 +131,14 @@ int main(int argc, char** argv) {
         p.parameters.getParameter("fade")->setValueNotifyingHost(0);
         p.parameters.getParameter("crossfade")->setValueNotifyingHost(0);
         p.parameters.getParameter("midiTrigger")->setValueNotifyingHost(1);
+        p.parameters.getParameter("playbackMode")->setValueNotifyingHost(0);
         p.setPlaying(true);
         midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100), 64);
         p.processBlock(audio, midi);
         check(audio.getSample(0, 127) > 0, "no audio after MIDI");
         {
             MultitrackPlaybackProcessor timing;
+            timing.parameters.getParameter("playbackMode")->setValueNotifyingHost(0);
             timing.loadFile(4, file); waitForLoad(timing, 4);
             timing.prepareToPlay(48000, 128);
             timing.parameters.getParameter("fade")->setValueNotifyingHost(0);
@@ -165,6 +168,7 @@ int main(int argc, char** argv) {
             loopWriter.reset();
 
             MultitrackPlaybackProcessor player;
+            player.parameters.getParameter("playbackMode")->setValueNotifyingHost(0);
             player.loadFile(0, loopFile); waitForLoad(player, 0);
             player.loadFile(4, file); waitForLoad(player, 4);
             constexpr int period = 4410; // 2400 source frames at 24 kHz, rendered at 44.1 kHz.
@@ -241,6 +245,7 @@ int main(int argc, char** argv) {
             overlapWriter.reset();
 
             MultitrackPlaybackProcessor player;
+            player.parameters.getParameter("playbackMode")->setValueNotifyingHost(0);
             player.loadFile(0, overlapFile); waitForLoad(player, 0);
             player.prepareToPlay(24000, 12001);
             player.parameters.getParameter("fade")->setValueNotifyingHost(0);
@@ -313,6 +318,7 @@ int main(int argc, char** argv) {
         p.releaseResources();
         {
             MultitrackPlaybackProcessor live;
+            live.parameters.getParameter("playbackMode")->setValueNotifyingHost(0);
             live.loadFile(0, file); waitForLoad(live, 0);
             live.prepareToPlay(48000, 128);
             auto* fade = live.parameters.getParameter("fade");
@@ -411,6 +417,7 @@ int main(int argc, char** argv) {
             check(meterWriter->writeFromAudioSampleBuffer(signal, 0, 48000), "meter fixture write");
             meterWriter.reset();
             MultitrackPlaybackProcessor meter;
+            meter.parameters.getParameter("playbackMode")->setValueNotifyingHost(0);
             meter.loadFile(0, meterFile); waitForLoad(meter, 0);
             meter.prepareToPlay(48000, 480);
             meter.parameters.getParameter("fade")->setValueNotifyingHost(0);
@@ -437,6 +444,7 @@ int main(int argc, char** argv) {
         }
         {
             MultitrackPlaybackProcessor controlled;
+            controlled.parameters.getParameter("playbackMode")->setValueNotifyingHost(0);
             check(controlled.getParameters().size() == 19, "host controls not exposed");
             for (int k : {0, 4, 9}) { controlled.loadFile(k, file); waitForLoad(controlled, k); }
             controlled.prepareToPlay(48000, 128);
@@ -599,6 +607,7 @@ int main(int argc, char** argv) {
         diskStream.setDemand(-1);
         {
             MultitrackPlaybackProcessor stalledPlayer;
+            stalledPlayer.parameters.getParameter("playbackMode")->setValueNotifyingHost(0);
             stalledPlayer.loadFile(0, diskFile); waitForLoad(stalledPlayer, 0);
             stalledPlayer.prepareToPlay(48000, 128);
             stalledPlayer.pauseStreamsForTesting(true);
@@ -652,6 +661,7 @@ int main(int argc, char** argv) {
         }
         if (argc == 2) {
             MultitrackPlaybackProcessor longPad;
+            longPad.parameters.getParameter("playbackMode")->setValueNotifyingHost(0);
             for (int k = 0; k < 12; ++k) {
                 longPad.loadFile(k, juce::File(argv[1])); waitForLoad(longPad, k, 12000);
                 check(longPad.getLoadStatus(k).startsWith("Ready"), "long audio bank import failed");

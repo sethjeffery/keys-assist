@@ -19,8 +19,11 @@ Draw MIDI parts as sections, then loop them or switch between them live. Arrange
 
 | To do this | Use this control |
 | --- | --- |
-| Draw a note | Click an empty cell and drag right to set its length. **Quantize** sets the editing grid. |
-| Move or resize a note | Drag its body to move it or its right edge to resize it. |
+| Draw a note | In **Draw** mode, click an empty cell and drag right to set its length. **Quantize** sets the editing grid. |
+| Move or resize a note | Drag its body to move it or either edge to resize it in **Draw** mode. |
+| Select and edit several notes | In **Select** mode, drag a box over the notes. Drag the selection to move it, or press Delete to remove it. |
+| Copy notes | Command-drag a note or selection. Use Command-C and Command-V to paste at the copied positions. Copies are blocked if they would overlap an existing note on the same pitch. |
+| Move beyond the current section | Drag notes past the right edge. Increase the number of bars to reveal them again. |
 | Adjust velocity | Select a note and adjust **Velocity**. With no selection, use **New Note Velocity** to set the value for notes you draw next. |
 | Delete a note | Select it and press Delete or Backspace, or right-click it. |
 | See another pitch or bar | Scroll vertically for pitch and horizontally for time. Pinch over the editor to zoom in time. |

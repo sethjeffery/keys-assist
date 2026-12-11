@@ -17,10 +17,10 @@ Play a backing track once, repeat a drum loop, or crossfade between pad recordin
 
 | Goal | Settings |
 | --- | --- |
-| Play a backing track once | Clear **Loop**. Playback ends at the end of the file. Set **Fade** to **0 s** if the opening needs to play at full level immediately. |
-| Repeat a drum loop | Leave **Loop** checked. Use a file trimmed to the intended loop length, with the first beat at the start. Set **Fade** and **Crossfade** to **0 s** for immediate starts and switches. |
+| Play a backing track once | Clear **Loop**. Playback ends at the end of the file. Set **Fade In** to **0 s** if the opening needs to play at full level immediately. |
+| Repeat a drum loop | Leave **Loop** checked. Use a file trimmed to the intended loop length, with the first beat at the start. Set **Fade In** and **Crossfade** to **0 s** for immediate starts and switches. |
 | Layer transitions between ambient pads | Leave **Loop** checked and set **Crossfade** long enough for the recordings to overlap smoothly. |
-| Start and stop with MainStage | Set **Playback** to **Transport** and use MainStage’s transport. In this mode the plug-in’s Play button follows the host. |
+| Start and stop with MainStage | Set **Playback** to **Host Transport** and use MainStage’s transport. In this mode the plug-in’s Play button follows the host. |
 
 **Loop** is on by default and applies to the instance. With **Crossfade** at **0 s**, the repeat uses the file’s full length, including any silence at either end. For tempo-critical loops, export a WAV, AIFF, or FLAC at the intended tempo and test it against your click.
 
@@ -29,7 +29,7 @@ Play a backing track once, repeat a drum loop, or crossfade between pad recordin
 Assign a second recording to a different pad. While the first is playing, click the second pad to switch. The white outline shows the selected pad. The teal fills show each recording’s audio level, so both pads can light during a crossfade.
 
 - **Crossfade** controls overlap when you switch pads or when a loop repeats. A 2 s loop crossfade blends the opening 2 seconds into the final 2 seconds, then continues from 2 seconds into the file. Each repeat is shortened by the overlap. **0 s** switches or wraps immediately.
-- **Fade** controls the level ramp when starting and stopping. **0 s** starts or stops immediately.
+- **Fade In** controls the level ramp when starting and stopping. **0 s** starts or stops immediately.
 
 Fade and Crossfade use at most half the recording’s duration. When switching pads, the shorter recording sets that limit. Your dial settings carry over when you select a longer recording.
 - **Volume** controls the plug-in output before the MainStage channel-strip fader.
@@ -50,7 +50,7 @@ The concert stores file paths and settings. Keep the audio together in a fixed l
 | Symptom | Check |
 | --- | --- |
 | Plug-in missing | Confirm you’re using the instrument slot. In MainStage’s **Plug-In Manager**, select **Multitrack Playback** and choose **Reset & Rescan Selection**. |
-| Play is unavailable | Switch to **Manual**, or start MainStage’s transport if **Transport** is selected. |
+| Play is unavailable | Switch to **Manual**, or start MainStage’s transport if **Host Transport** is selected. |
 | A recording stays silent | Hover over its filename for a load error, then check **Volume**, channel-strip mute, and the MainStage output. |
 | A loop clicks or lands late against the beat | Check the file’s start and end, tempo, and any encoder padding. Compare against a lossless export trimmed to the exact loop. |
 | A file is missing after reopening | Reassign it from its new location and save the concert again. |

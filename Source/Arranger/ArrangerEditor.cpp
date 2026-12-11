@@ -9,9 +9,9 @@ juce::String noteName(int pitch) { return pitch<0 ? juce::String("-") : juce::Mi
 }
 void ArrangerEditor::FlatLook::drawButtonBackground(juce::Graphics& g,juce::Button& b,const juce::Colour& c,bool over,bool pressed) {
     const auto* icon=dynamic_cast<IconButton*>(&b);
-    if(icon==nullptr || icon->icon!=IconButton::Icon::pencil || over || pressed)
+    if(icon==nullptr || (icon->icon!=IconButton::Icon::pencil || b.getRadioGroupId()!=0) || over || pressed)
         PluginTabLook::drawButtonBackground(g,b,c,over,pressed);
-    if(icon!=nullptr && icon->icon==IconButton::Icon::follow && b.getToggleState()) {
+    if(icon!=nullptr && b.getToggleState() && (icon->icon==IconButton::Icon::follow || b.getRadioGroupId()!=0)) {
         g.setColour(accent.withAlpha(.3f));g.fillRect(b.getLocalBounds());
     }
     if(auto* section=dynamic_cast<SectionButton*>(&b))if(section->dropTarget){g.setColour(accent);g.fillRect(0,section->dropAfter ? b.getHeight()-3:0,b.getWidth(),3);}
@@ -67,6 +67,15 @@ void ArrangerEditor::FlatLook::drawButtonText(juce::Graphics& g,juce::TextButton
                 g.strokePath(path,juce::PathStrokeType(1.2f));
                 break;
             }
+            case Icon::selection: {
+                for (float edge:{-6.f,6.f}) {
+                    for (float dash:{-6.f,-1.f,4.f}) {
+                        g.drawLine(x+dash,y+edge,x+dash+2.f,y+edge,1.2f);
+                        g.drawLine(x+edge,y+dash,x+edge,y+dash+2.f,1.2f);
+                    }
+                }
+                break;
+            }
             case Icon::follow: {
                 if(b.getToggleState())g.setColour(accent);
                 juce::Path marker;
@@ -114,7 +123,7 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p)
           {"Velocity", "Sets the velocity of the selected note and new notes."},
           {"MIDI Learn", "Click, then play a MIDI note to assign it as a trigger. Press Escape to clear the trigger while learning."},
           {"Follow Playback", "Keeps the playhead and playing arrangement in view."},
-          {"Piano roll", "Click to add a note. Drag to move it or resize its right edge. Press Delete to remove it."},
+          {"Piano roll", "Draw notes or resize either edge. In Select mode, drag a box to select notes for moving, copying or deletion. Command-drag copies notes."},
           {"Keyboard and timeline", "Click a key to audition it. Scroll to see more pitches or bars. Pinch to zoom in time."},
           {"CC Automation", "Add or select a CC lane. Click to add points, drag to edit, or press Delete to remove. Drag the divider to resize the editor."}
       }),
@@ -144,12 +153,18 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p)
     addAndMakeVisible(play);addAndMakeVisible(help);addAndMakeVisible(tabs);
     tabs.addTab("Arrangements",tabContentColour,&arrangementsPage,false);tabs.addTab("Global",tabContentColour,&globalPage,false);
     setWantsKeyboardFocus(true);
-    for(auto* c:std::initializer_list<juce::Component*>{&name,&pencil,&listHeading,&add,&duplicate,&overflow,&length,&next,&velocity,&grid,&learn,&follow,&ccSelector,&addCC,&removeCC,&viewport,&keyboardView,&ccView,&divider,&ruler,&ccAxis,&actionSeparator,&velocitySeparator})performancePanel.addAndMakeVisible(c);
+    for(auto* c:std::initializer_list<juce::Component*>{&name,&pencil,&listHeading,&add,&duplicate,&overflow,&length,&next,&velocity,&grid,&learn,&follow,&drawMode,&selectMode,&ccSelector,&addCC,&removeCC,&viewport,&keyboardView,&ccView,&divider,&ruler,&ccAxis,&actionSeparator,&velocitySeparator})performancePanel.addAndMakeVisible(c);
     for(auto* c:std::initializer_list<juce::Component*>{&channel,&transition,&mode,&offset,&tempo,&transpose,&notesPass,&ccPass,&run})globalPanel.addAndMakeVisible(c);
     for(auto* separator:{&actionSeparator,&velocitySeparator}) {
         separator->setInterceptsMouseClicks(false,false);
         separator->setColour(juce::Label::backgroundColourId,line);
     }
+    for (auto* button:{&drawMode,&selectMode}) {
+        button->setRadioGroupId(1);
+        button->setClickingTogglesState(true);
+        button->onClick=[this] { roll.clearSelection(); roll.grabKeyboardFocus(); };
+    }
+    drawMode.setToggleState(true,juce::dontSendNotification);
     follow.setClickingTogglesState(true);
     follow.setTooltip("Follow Playback: keep the playhead and playing section in view.");
     styleControlLabel(listHeading);
@@ -189,7 +204,7 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p)
         arranger::nameVerse(section,free+1);
         follow.setToggleState(false,juce::dontSendNotification);
         selected=free;data.count=std::max(data.count,free+1);
-        note=node=-1;lane=0;commit();refresh();
+        roll.clearSelection();note=node=-1;lane=0;commit();refresh();
     };
     add.onClick=[createSection]{createSection(false);};
     duplicate.onClick=[createSection]{createSection(true);};
@@ -253,7 +268,15 @@ ArrangerEditor::ArrangerEditor(ArrangerProcessor& p)
 }
 ArrangerEditor::~ArrangerEditor(){stopTimer();viewport.onScroll={};arrangerProcessor.stopAudition();arrangerProcessor.learnSlot.store(-1);setLookAndFeel(nullptr);}
 void ArrangerEditor::clearLearn(){arrangerProcessor.cancelMidiLearn();data.sections[(size_t)selected].trigger=-1;commit();refreshNames();}
-bool ArrangerEditor::keyPressed(const juce::KeyPress& key){if(key!=juce::KeyPress::escapeKey)return false;clearLearn();return true;}
+bool ArrangerEditor::keyPressed(const juce::KeyPress& key) {
+    if (key==juce::KeyPress::escapeKey) {
+        clearLearn();
+        return true;
+    }
+    if (tabs.getCurrentTabIndex()==0 && key.getModifiers().isCommandDown())
+        return roll.keyPressed(key);
+    return false;
+}
 void ArrangerEditor::setGlobal(const char* id,float value){
     auto* parameter=arrangerProcessor.parameters.getParameter(id);
     keys_assist::sendParameterGesture(*parameter, parameter->convertTo0to1(value));
@@ -282,6 +305,7 @@ void ArrangerEditor::showSectionMenu(){
                 while(!editor->data.sections[(size_t)editor->selected].enabled)++editor->selected;
                 editor->lane=0;
             }
+            editor->roll.clearSelection();
             editor->note=editor->node=-1;
             editor->commit();editor->refresh();
         });
@@ -342,7 +366,7 @@ void ArrangerEditor::refreshControllers(){
     resized();
 }
 void ArrangerEditor::editSection(int slot){
-    selected=slot;note=node=-1;lane=0;
+    selected=slot;roll.clearSelection();note=node=-1;lane=0;
     arrangerProcessor.learnSlot.store(-1);
     refresh();
 }
@@ -376,6 +400,8 @@ void ArrangerEditor::resized(){
     labels[5].setBounds(editorLeft+292-controlReduction,62,112,18);grid.setBounds(editorLeft+292-controlReduction,84,112,30);
     velocitySeparator.setBounds(editorLeft+416-controlReduction,66,1,48);
     labels[2].setBounds(editorLeft+428-controlReduction,62,140,18);velocity.setBounds(editorLeft+428-controlReduction,84,140,30);
+    drawMode.setBounds(editorLeft,124,28,26);
+    selectMode.setBounds(editorLeft+29,124,28,26);
     const int noteY=156;
     const bool hasCC=data.sections[(size_t)selected].laneCount>0;
     const int bottomHeight=hasCC ? 66+controllerHeight : 54;
@@ -414,7 +440,7 @@ void ArrangerEditor::resized(){
 }
 void ArrangerEditor::timerCallback(){
     arrangerProcessor.applyMidiLearn();
-    if(arrangerProcessor.revision()!=displayedRevision){arrangerProcessor.copySong(data,&displayedRevision);selected=std::min(selected,data.count-1);if(!data.sections[(size_t)selected].enabled){selected=0;while(!data.sections[(size_t)selected].enabled)++selected;}note=node=-1;lane=0;refresh();}
+    if(arrangerProcessor.revision()!=displayedRevision){arrangerProcessor.copySong(data,&displayedRevision);selected=std::min(selected,data.count-1);if(!data.sections[(size_t)selected].enabled){selected=0;while(!data.sections[(size_t)selected].enabled)++selected;}roll.clearSelection();note=node=-1;lane=0;refresh();}
     const bool playing=arrangerProcessor.running.load();
     const int active=arrangerProcessor.playing.load(),queued=arrangerProcessor.queued.load();
     if(playing && follow.getToggleState() && active>=0 && active<data.count && data.sections[(size_t)active].enabled) {
@@ -502,7 +528,10 @@ int ArrangerEditor::Roll::hit(juce::Point<int> p)const{
         for(int i=automation.nodeCount-1;i>=0;--i)
             if(std::abs(p.x-tickX(automation.nodes[(size_t)i].tick))<9 && std::abs(p.y-valueY(automation.nodes[(size_t)i].value))<9)return i;
     }
-    else if(!controller)for(int i=s.count-1;i>=0;--i){auto& n=s.notes[(size_t)i];if(juce::Rectangle<float>(tickX(n.start),(float)((127-n.pitch)*row),std::max(4.f,tickX(n.duration)),(float)row).contains(p.toFloat()))return i;}
+    else if (!controller && getLocalBounds().contains(p)) {
+        for (int i=s.count-1;i>=0;--i)
+            if (noteBounds(s.notes[(size_t)i]).contains(p.toFloat())) return i;
+    }
     return -1;
 }
 void ArrangerEditor::Roll::paint(juce::Graphics& g){
@@ -546,10 +575,18 @@ void ArrangerEditor::Roll::paint(juce::Graphics& g){
         for(int i=0;i<s.count;++i) {
             const auto& n=s.notes[(size_t)i];
             const bool sounding=head>=n.start && head<n.start+n.duration;
-            const auto colour=sounding ? juce::Colour(0xffffcf74) : i==owner.note ? ink : accent;
+            const auto colour=sounding ? juce::Colour(0xffffcf74) : selection.test((size_t)i) ? ink : accent;
             const float opacity=sounding ? 1.f : .5f+.5f*(n.velocity-1)/126.f;
             g.setColour(colour.withAlpha(opacity));
-            g.fillRect(tickX(n.start),(float)((127-n.pitch)*row+1),std::max(4.f,tickX(n.duration)-1),(float)(row-2));
+            g.fillRect(noteBounds(n).reduced(0.f,1.f));
+        }
+        g.setColour(ink.withAlpha(.58f));
+        for (const auto& n:preview) g.fillRect(noteBounds(n).reduced(0.f,1.f));
+        if (drag==Drag::box) {
+            g.setColour(accent.withAlpha(.17f));
+            g.fillRect(marquee);
+            g.setColour(accent);
+            g.drawRect(marquee);
         }
     }
     g.setColour(accent);g.drawVerticalLine(getWidth()-1,0,(float)getHeight());
@@ -558,7 +595,57 @@ void ArrangerEditor::Roll::paint(juce::Graphics& g){
         g.drawVerticalLine((int)tickX(head),0,(float)getHeight());
     }
 }
-void ArrangerEditor::Roll::mouseMove(const juce::MouseEvent& e){int i=hit(e.getPosition());bool edge=false;if(!controller && i>=0){auto& n=owner.data.sections[(size_t)owner.selected].notes[(size_t)i];edge=e.x>tickX(n.start+n.duration)-8;}setMouseCursor(edge?juce::MouseCursor::LeftRightResizeCursor:juce::MouseCursor::NormalCursor);}
+juce::Rectangle<float> ArrangerEditor::Roll::noteBounds(const arranger::Note& n) const {
+    return {tickX(n.start),(float)((127-n.pitch)*row),std::max(4.f,tickX(n.duration)),(float)row};
+}
+
+void ArrangerEditor::Roll::syncSelection() {
+    const auto& section=owner.data.sections[(size_t)owner.selected];
+    owner.note=-1;
+    if (selection.count()==1) {
+        for (int i=0;i<section.count;++i)
+            if (selection.test((size_t)i)) { owner.note=i; break; }
+        if (owner.note>=0) {
+            owner.noteVelocity=section.notes[(size_t)owner.note].velocity;
+            owner.velocity.setValue(owner.noteVelocity,juce::dontSendNotification);
+        }
+    }
+    owner.refreshVelocity();
+    repaint();
+}
+
+void ArrangerEditor::Roll::clearSelection() {
+    drag=Drag::none;
+    selection.reset();
+    preview.clear();
+    originals.clear();
+    syncSelection();
+}
+
+void ArrangerEditor::Roll::selectNotes(juce::Rectangle<int> area) {
+    selection.reset();
+    const auto& section=owner.data.sections[(size_t)owner.selected];
+    const auto visibleArea=area.getIntersection(getLocalBounds()).toFloat();
+    for (int i=0;i<section.count;++i)
+        if (noteBounds(section.notes[(size_t)i]).intersects(visibleArea)) selection.set((size_t)i);
+    syncSelection();
+}
+
+ArrangerEditor::Roll::Drag ArrangerEditor::Roll::edge(const arranger::Note& n,float x) const {
+    const auto bounds=noteBounds(n);
+    const auto grip=std::min(8.f,bounds.getWidth()/3);
+    if (x<bounds.getX()+grip) return Drag::left;
+    if (x>bounds.getRight()-grip) return Drag::right;
+    return Drag::move;
+}
+
+void ArrangerEditor::Roll::mouseMove(const juce::MouseEvent& e) {
+    bool resize=false;
+    if (!controller && !owner.selectMode.getToggleState() && !e.mods.isCommandDown())
+        if (const int i=hit(e.getPosition());i>=0)
+            resize=edge(owner.data.sections[(size_t)owner.selected].notes[(size_t)i],e.position.x)!=Drag::move;
+    setMouseCursor(resize ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+}
 void ArrangerEditor::Roll::mouseDown(const juce::MouseEvent& e){
     grabKeyboardFocus();auto& s=owner.data.sections[(size_t)owner.selected];int i=hit(e.getPosition());
     if(controller) {
@@ -576,11 +663,38 @@ void ArrangerEditor::Roll::mouseDown(const juce::MouseEvent& e){
         repaint();
         return;
     }
-    creating=false;owner.note=i;if(e.mods.isPopupMenu()){keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));return;}
-    if(i<0 && s.count<arranger::maxNotes){creating=true;owner.note=s.count++;s.notes[(size_t)owner.note]={juce::jlimit(0,127,127-e.y/row),owner.noteVelocity,(int64_t)(xTick((float)e.x)/owner.data.grid)*owner.data.grid,owner.data.grid};}
-    if(owner.note>=0){original=s.notes[(size_t)owner.note];resize=creating || (i>=0 && e.x>tickX(original.start+original.duration)-8);dragX=e.x;dragY=e.y;if(creating)owner.commit();owner.noteVelocity=original.velocity;owner.velocity.setValue(original.velocity,juce::dontSendNotification);}
-    owner.refreshVelocity();repaint();
+    drag=Drag::none;
+    preview.clear();
+    originals.clear();
+    anchor=e.getPosition();
+    if (i<0 || !selection.test((size_t)i) || !owner.selectMode.getToggleState()) {
+        selection.reset();
+        if (i>=0) selection.set((size_t)i);
+    }
+    if (e.mods.isPopupMenu()) {
+        keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
+        return;
+    }
+    if (!e.mods.isLeftButtonDown()) return;
+    if (i>=0) {
+        drag=e.mods.isCommandDown() ? Drag::copy
+             : owner.selectMode.getToggleState() ? Drag::move : edge(s.notes[(size_t)i],e.position.x);
+    } else if (owner.selectMode.getToggleState()) {
+        drag=Drag::box;
+        marquee={};
+    } else if (!e.mods.isCommandDown() && s.count<arranger::maxNotes) {
+        drag=Drag::create;
+        i=s.count++;
+        const auto start=(int64_t)(xTick(e.position.x)/owner.data.grid)*owner.data.grid;
+        s.notes[(size_t)i]={juce::jlimit(0,127,127-e.y/row),owner.noteVelocity,start,owner.data.grid};
+        selection.set((size_t)i);
+        owner.commit();
+    }
+    for (int index=0;index<s.count;++index)
+        if (selection.test((size_t)index)) originals.push_back({index,s.notes[(size_t)index]});
+    syncSelection();
 }
+
 void ArrangerEditor::Roll::mouseDrag(const juce::MouseEvent& e){auto& s=owner.data.sections[(size_t)owner.selected];
     if(controller){
         if(s.laneCount==0)return;
@@ -594,30 +708,136 @@ void ArrangerEditor::Roll::mouseDrag(const juce::MouseEvent& e){auto& s=owner.da
         for(int i=0;i<automation.nodeCount;++i)if(automation.nodes[(size_t)i].tick==tick){owner.node=i;break;}
         return;
     }
-    if(owner.note<0 || owner.note>=s.count)return;auto& n=s.notes[(size_t)owner.note];int64_t delta=(int64_t)std::llround(xTick((float)(e.x-dragX))/owner.data.grid)*owner.data.grid;
-    if(creating)n.duration=std::max<int64_t>(owner.data.grid,((int64_t)std::floor(xTick((float)e.x)/owner.data.grid)+1)*owner.data.grid-original.start);else if(resize)n.duration=std::max<int64_t>(owner.data.grid,original.duration+delta);else{n.start=juce::jlimit<int64_t>(0,std::max<int64_t>(0,(int64_t)(s.bars*owner.barTicks())-owner.data.grid),original.start+delta);n.pitch=juce::jlimit(0,127,original.pitch-(e.y-dragY)/row);}owner.commit();
+    if (drag==Drag::box) {
+        marquee=juce::Rectangle<int>(anchor,e.getPosition());
+        selectNotes(marquee);
+        return;
+    }
+    if (originals.empty()) return;
+    const auto gridTicks=owner.data.grid;
+    const int64_t delta=(int64_t)std::llround(xTick(e.position.x-anchor.x)/gridTicks)*gridTicks;
+    if (drag==Drag::move || drag==Drag::copy) {
+        moveNotes(delta,-(e.y-anchor.y)/row);
+        return;
+    }
+
+    const auto& [index,original]=originals.front();
+    auto& n=s.notes[(size_t)index];
+    const auto minDuration=std::min<int64_t>(gridTicks,original.duration);
+    if (drag==Drag::left) {
+        const auto end=original.start+original.duration;
+        n.start=std::clamp<int64_t>(original.start+delta,0,std::min(end-minDuration,arranger::maxPatternTicks));
+        n.duration=end-n.start;
+    } else if (drag==Drag::right) {
+        n.duration=std::max(minDuration,original.duration+delta);
+    } else if (drag==Drag::create) {
+        n.duration=std::max<int64_t>(gridTicks,((int64_t)std::floor(xTick(e.position.x)/gridTicks)+1)*gridTicks-original.start);
+    } else return;
+    owner.commit();
 }
-bool ArrangerEditor::Roll::keyPressed(const juce::KeyPress& k){
-    if(k!=juce::KeyPress::deleteKey && k!=juce::KeyPress::backspaceKey)return false;
+
+void ArrangerEditor::Roll::moveNotes(int64_t ticks,int pitches) {
+    // Clamp the shared offset so a group keeps its spacing at MIDI and timeline limits.
+    for (const auto& item:originals) {
+        ticks=std::clamp(ticks,-item.original.start,arranger::maxPatternTicks-item.original.start);
+        pitches=std::clamp(pitches,-item.original.pitch,127-item.original.pitch);
+    }
+    auto& section=owner.data.sections[(size_t)owner.selected];
+    preview.clear();
+    for (const auto& [index,original]:originals) {
+        auto n=original;
+        n.start+=ticks;
+        n.pitch+=pitches;
+        if (drag==Drag::copy) preview.push_back(n);
+        else section.notes[(size_t)index]=n;
+    }
+    if (drag==Drag::copy) {
+        if (!canInsert(preview)) preview.clear();
+        repaint();
+    } else owner.commit();
+}
+
+bool ArrangerEditor::Roll::canInsert(const std::vector<arranger::Note>& notes) const {
+    const auto& section=owner.data.sections[(size_t)owner.selected];
+    if (notes.empty() || notes.size()>(size_t)(arranger::maxNotes-section.count)) return false;
+    for (const auto& n:notes)
+        for (int i=0;i<section.count;++i) {
+            const auto& existing=section.notes[(size_t)i];
+            if (n.pitch==existing.pitch && n.start<existing.start+existing.duration &&
+                existing.start<n.start+n.duration) return false;
+        }
+    return true;
+}
+
+bool ArrangerEditor::Roll::insert(const std::vector<arranger::Note>& notes) {
+    if (!canInsert(notes)) return false;
+    auto& section=owner.data.sections[(size_t)owner.selected];
+    selection.reset();
+    for (const auto& n:notes) {
+        selection.set((size_t)section.count);
+        section.notes[(size_t)section.count++]=n;
+    }
+    syncSelection();
+    owner.commit();
+    return true;
+}
+
+void ArrangerEditor::Roll::mouseUp(const juce::MouseEvent&) {
+    if (controller) return;
+    if (drag==Drag::copy) insert(preview);
+    drag=Drag::none;
+    preview.clear();
+    originals.clear();
+    const auto& section=owner.data.sections[(size_t)owner.selected];
+    for (int i=0;i<section.count;++i)
+        if (tickX(section.notes[(size_t)i].start)>=getWidth()) selection.reset((size_t)i);
+    syncSelection();
+}
+
+bool ArrangerEditor::Roll::keyPressed(const juce::KeyPress& k) {
     auto& s=owner.data.sections[(size_t)owner.selected];
-    auto eraseItem=[](auto& items,int& count,int& index){
-        if(index<0 || index>=count)return false;
-        std::move(items.begin()+index+1,items.begin()+count,items.begin()+index);
-        --count;index=-1;return true;
-    };
-    auto& automation=s.lanes[(size_t)owner.lane];
-    const bool changed=controller ? s.laneCount>0 && eraseItem(automation.nodes,automation.nodeCount,owner.node)
-                                  : eraseItem(s.notes,s.count,owner.note);
-    if(changed)owner.commit();
-    return changed;
+    const int code=k.getKeyCode();
+    if (!controller && k.getModifiers().isCommandDown()) {
+        if (code=='c' || code=='C') {
+            if (selection.none()) return false;
+            clipboard.clear();
+            for (int i=0;i<s.count;++i)
+                if (selection.test((size_t)i)) clipboard.push_back(s.notes[(size_t)i]);
+            return true;
+        }
+        if (code=='v' || code=='V') {
+            if (clipboard.empty()) return false;
+            insert(clipboard);
+            return true;
+        }
+    }
+    if (code!=juce::KeyPress::deleteKey && code!=juce::KeyPress::backspaceKey) return false;
+    if (controller) {
+        if (s.laneCount==0 || owner.node<0) return false;
+        auto& automation=s.lanes[(size_t)owner.lane];
+        if (owner.node>=automation.nodeCount) return false;
+        auto at=automation.nodes.begin()+owner.node;
+        std::move(at+1,automation.nodes.begin()+automation.nodeCount,at);
+        --automation.nodeCount;
+        owner.node=-1;
+    } else {
+        if (selection.none()) return false;
+        int kept=0;
+        for (int i=0;i<s.count;++i)
+            if (!selection.test((size_t)i)) s.notes[(size_t)kept++]=s.notes[(size_t)i];
+        s.count=kept;
+        clearSelection();
+    }
+    owner.commit();
+    return true;
 }
 void ArrangerEditor::Roll::mouseMagnify(const juce::MouseEvent& e,float factor){
     if(!std::isfinite(factor) || factor<=0)return;
     owner.follow.setToggleState(false,juce::dontSendNotification);
     juce::Viewport& view=controller ? owner.ccView : static_cast<juce::Viewport&>(owner.viewport);
-    double anchor=xTick(e.position.x);int screenX=e.x-view.getViewPositionX();
+    double anchorTick=xTick(e.position.x);int screenX=e.x-view.getViewPositionX();
     owner.zoom=juce::jlimit(.25,8.0,owner.zoom*factor);owner.resized();
-    owner.viewport.setViewPosition(std::max(0,(int)tickX(anchor)-screenX),owner.viewport.getViewPositionY());
+    owner.viewport.setViewPosition(std::max(0,(int)tickX(anchorTick)-screenX),owner.viewport.getViewPositionY());
     owner.ccView.setViewPosition(owner.viewport.getViewPositionX(),0);owner.roll.repaint();owner.curve.repaint();owner.ruler.repaint();
 }
 int ArrangerEditor::freeSlot() const {for(int i=0;i<8;++i)if(i>=data.count || !data.sections[(size_t)i].enabled)return i;return -1;}

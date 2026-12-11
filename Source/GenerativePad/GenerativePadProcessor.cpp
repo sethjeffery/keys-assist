@@ -83,15 +83,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout GenerativePadProcessor::crea
     keys_assist::addVariationParameters(layout,ids[spaceBase],ids[spaceVariation],
         "Space",0,60.f,.05f,{0,0});
     boolean(sync,"Tempo Sync",false);
-    boolean(chordMovement,"Chord Movement",true);
+    boolean(chordMovement,"Chord Movement",false);
     keys_assist::addVariationParameters(layout,ids[densityBase],ids[densityVariation],
         "Density",0,8,.5f,{2,1});
     integer(jumpBias,"Jump Bias",0,100,50);
     integer(channel,"MIDI Channel",1,16,1);
-    choice(mode,"Playback Mode",{"Transport","Manual"},0);
+    choice(mode,"Playback Mode",{"Host Transport","Manual"},0);
     boolean(run,"Run",false);
     keys_assist::ModulationParameters::addTo(layout);
-    boolean(passThrough,"MIDI Note Pass-through",true);
+    boolean(passThrough,"MIDI Note Pass-through",false);
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{ids[ccPassThrough],2},
         "MIDI CC Pass-through",true));
     juce::StringArray tonicChannels{"Any channel"};

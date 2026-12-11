@@ -17,14 +17,14 @@ const char* MultitrackPlaybackProcessor::getPadParameterID(int key) {
 juce::AudioProcessorValueTreeState::ParameterLayout MultitrackPlaybackProcessor::createParameters() {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> p;
     p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"crossfade",1},"Crossfade (seconds)",juce::NormalisableRange<float>(0.f,15.f,0.1f),4.f));
-    p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"fade",1},"Master fade (seconds)",juce::NormalisableRange<float>(0.f,15.f,0.1f),3.f));
+    p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"fade",1},"Fade In (seconds)",juce::NormalisableRange<float>(0.f,15.f,0.1f),3.f));
     p.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"volume",1},"Volume",juce::NormalisableRange<float>(0.f,1.f,0.001f),0.8f));
     p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"play", 1}, "Start / Stop", false));
     for (int k = 0; k < 12; ++k)
         p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{getPadParameterID(k), 1},
             "Pad " + juce::String(keys_assist::pitchClassNames[k]), k == 0, juce::AudioParameterBoolAttributes{}.withMeta(true)));
     p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"midiTrigger", 1}, "Trigger via MIDI note", false));
-    p.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"playbackMode", 1}, "Playback mode", juce::StringArray{"Manual", "Transport"}, 0));
+    p.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"playbackMode", 1}, "Playback mode", juce::StringArray{"Manual", "Host Transport"}, 1));
     p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"loop", 2}, "Loop", true));
     return {p.begin(),p.end()};
 }

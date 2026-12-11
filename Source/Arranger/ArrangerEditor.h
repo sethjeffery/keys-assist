@@ -2,6 +2,7 @@
 #pragma once
 #include "../Shared/MidiControls.h"
 #include "ArrangerProcessor.h"
+#include <bitset>
 class ArrangerEditor : public juce::AudioProcessorEditor,private juce::Timer {
 public:
     explicit ArrangerEditor(ArrangerProcessor&);
@@ -48,13 +49,30 @@ private:
         void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
     } look;
     struct Roll:juce::Component {
-        ArrangerEditor& owner; bool controller=false,resize=false,creating=false; int dragX=0,dragY=0;
-        arranger::Note original;
+        ArrangerEditor& owner;
+        bool controller=false;
+        enum class Drag { none, create, left, right, move, copy, box };
+        Drag drag=Drag::none;
+        juce::Point<int> anchor;
+        juce::Rectangle<int> marquee;
+        std::bitset<arranger::maxNotes> selection;
+        std::vector<arranger::Note> clipboard, preview;
+        struct DragNote { int index; arranger::Note original; };
+        std::vector<DragNote> originals;
+        void clearSelection();
+        void selectNotes(juce::Rectangle<int>);
+        void syncSelection();
+        Drag edge(const arranger::Note&,float x) const;
+        void moveNotes(int64_t ticks,int pitches);
+        bool canInsert(const std::vector<arranger::Note>&) const;
+        bool insert(const std::vector<arranger::Note>&);
+        juce::Rectangle<float> noteBounds(const arranger::Note&) const;
         Roll(ArrangerEditor& o,bool c):owner(o),controller(c) { setWantsKeyboardFocus(true); }
         void paint(juce::Graphics&) override;
         void mouseDown(const juce::MouseEvent&) override;
         void mouseDrag(const juce::MouseEvent&) override;
         void mouseMove(const juce::MouseEvent&) override;
+        void mouseUp(const juce::MouseEvent&) override;
         void mouseMagnify(const juce::MouseEvent&,float) override;
         bool keyPressed(const juce::KeyPress&) override;
         float valueY(int value) const { return 8+(127-value)*(getHeight()-16.f)/127; }
@@ -106,7 +124,7 @@ private:
     juce::Label actionSeparator,velocitySeparator;
     std::array<SectionButton,8> sections;
     struct IconButton:juce::TextButton {
-        enum class Icon { duplicate, overflow, pencil, midi, follow };
+        enum class Icon { duplicate, overflow, pencil, selection, midi, follow };
         IconButton(Icon glyph,const char* title);
         Icon icon;
     };
@@ -115,7 +133,9 @@ private:
                overflow{IconButton::Icon::overflow,"Arrangement actions"},
                pencil{IconButton::Icon::pencil,"Rename arrangement"},
                learn{IconButton::Icon::midi,"MIDI Learn"},
-               follow{IconButton::Icon::follow,"Follow Playback"};
+               follow{IconButton::Icon::follow,"Follow Playback"},
+               drawMode{IconButton::Icon::pencil,"Draw mode"},
+               selectMode{IconButton::Icon::selection,"Select mode"};
     juce::TextButton addCC{"+"},removeCC{juce::String::fromUTF8("\xe2\x88\x92")};
     juce::ComboBox length,grid,next,transition,mode,ccSelector;
     juce::Slider velocity,channel,offset,tempo,transpose;

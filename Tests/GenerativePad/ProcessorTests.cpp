@@ -101,6 +101,9 @@ int main() {
         CHECK(p.parameters.getRawParameterValue(Slots::id(i,0))->load()==0);
         CHECK(p.parameters.getRawParameterValue(Slots::id(i,1))->load()==defaultCCs[i]);
     }
+    CHECK(p.parameters.getRawParameterValue("chordMovement")->load()==0);
+    CHECK(p.parameters.getRawParameterValue("passThrough")->load()==0);
+    set(p,"passThrough",1); // Exercise handing an already-playing pitch to a performer.
     set(p,"mode",1); set(p,"run",1); p.processBlock(audio,midi); CHECK(p.running.load());
     CHECK(p.parameters.getRawParameterValue("velocityBase")->load()==100);
     CHECK(p.parameters.getRawParameterValue("velocityVariation")->load()==10);

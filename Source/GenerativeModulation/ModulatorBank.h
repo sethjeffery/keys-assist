@@ -19,14 +19,16 @@ struct Modulator {
     keys_assist::Variation value{63.5,63.5}, wait{35,10}, glide{25,10};
     Wave waveform=Wave::sine;
     int period=25, phaseDegrees=0;
-    bool lfoSync=false, invert=false;
+    int lfoBase=0, lfoRange=127;
+    bool lfoSync=false, randomSync=false;
     int envelopeLength=2;
     bool loop=true;
-    Trigger trigger=Trigger::start;
+    Trigger trigger=Trigger::firstNote;
     int nodeCount=2;
     std::array<Node,maxNodes> nodes{{{0,0},{envelopeTicks,127}}};
 
-    int waveformAt(double phase) const;
+    double waveformAt(double phase) const;
+    int lfoEnd() const { return std::clamp(lfoBase+lfoRange,0,127); }
 
     std::pair<int,int> valueBounds() const {
         const auto [low,high]=value.bounds(0,127);
@@ -51,12 +53,10 @@ inline double waveformValue(Wave wave,double phase) {
 }
 inline double lfoValue(const Modulator& mod,double phase) {
     phase+=mod.phaseDegrees/360.;
-    const auto value=waveformValue(mod.waveform,phase-std::floor(phase));
-    return mod.invert ? 1-value : value;
+    return waveformValue(mod.waveform,phase-std::floor(phase));
 }
-inline int Modulator::waveformAt(double phase) const {
-    const auto [low,high]=valueBounds();
-    return low+(int)std::lround((high-low)*lfoValue(*this,phase));
+inline double Modulator::waveformAt(double phase) const {
+    return lfoBase+(lfoEnd()-lfoBase)*lfoValue(*this,phase);
 }
 inline double lfoSeconds(int period) {
     const double proportion=period*.01;

@@ -142,7 +142,7 @@ GenerativePadEditor::GenerativePadEditor(GenerativePadProcessor& p)
     const int choiceIds[]={p.mode,p.tonicChannel,p.tonicOctave};
     for (size_t i=0;i<choices.size();++i) {
         auto* parameter=dynamic_cast<juce::AudioParameterChoice*>(p.parameters.getParameter(p.ids[choiceIds[i]]));
-        choices[i].addItemList(i==0 ? juce::StringArray{"Host Transport","Manual"} : parameter->choices,1);
+        choices[i].addItemList(parameter->choices,1);
         choices[i].setTitle(choiceLabels[i]);
         globalPanel.addAndMakeVisible(choices[i]);
         auto& label=i==0 ? labels[0] : tonicLabels[i-1];

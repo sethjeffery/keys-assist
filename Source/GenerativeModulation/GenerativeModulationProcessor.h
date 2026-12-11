@@ -40,8 +40,8 @@ public:
     std::atomic<int> beatsPerBar{4};
 
 private:
-    enum Parameter { channel, mode, run, sync, passCC, fadeIn, parameterCount };
-    static constexpr const char* ids[] = {"channel","mode","run","sync","ccPassThrough","fadeIn"};
+    enum Parameter { channel, passCC, parameterCount };
+    static constexpr const char* ids[] = {"channel","ccPassThrough"};
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
     void process(juce::AudioBuffer<float>&,juce::MidiBuffer&,bool bypassed);
     std::array<std::atomic<float>*,parameterCount> values{};
@@ -56,7 +56,7 @@ private:
     struct Voice {
         modulator::Type type=modulator::Type::absent;
         modulator::Trigger trigger=modulator::Trigger::start;
-        bool triggered=false;
+        bool triggered=false, synced=false;
         double phase=0;
         int64_t next=0,phaseTime=0;
         int last=-1,rest=0;
@@ -64,11 +64,10 @@ private:
     };
     std::array<Voice,modulator::controllerCount> voices{};
     std::array<std::array<uint16_t,128>,16> heldNotes{};
-    int notesHeld=0,activeChannel=1,expressionValue=-1;
+    int notesHeld=0,activeChannel=1;
     double sampleRate=44100,lastBpm=120;
-    bool wasSynced=false,playing=false;
-    int64_t clock=0,fadeEnd=-1,nextFadeUpdate=0;
-    keys_assist::HeldExpression heldExpression;
+    bool hostWasPlaying=false,playing=false;
+    int64_t clock=0;
     generative::RandomGenerator random;
     juce::MidiBuffer incoming;
     std::atomic<bool> resetRequested{false};

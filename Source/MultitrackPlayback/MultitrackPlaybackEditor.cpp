@@ -61,7 +61,7 @@ MultitrackPlaybackEditor::MultitrackPlaybackEditor(MultitrackPlaybackProcessor& 
           {"Loop", "Repeats the audio when it reaches the end."},
           {"Trigger via MIDI note", "Select pads with MIDI notes from any octave. Releasing a note leaves its pad selected."},
           {"Crossfade", "Sets how long audio overlaps when switching pads."},
-          {"Fade", "Sets the fade time when playback starts or stops."},
+          {"Fade In", "Sets the fade time when playback starts or stops."},
           {"Volume", "Sets the overall playback level."}
       }) {
     for(int i=0;i<12;++i) {
@@ -74,7 +74,7 @@ MultitrackPlaybackEditor::MultitrackPlaybackEditor(MultitrackPlaybackProcessor& 
     midiTrigger.setComponentID("midiTrigger");
     midiTrigger.setTooltip("Select pads with MIDI notes from any octave. Note-offs leave the pad selected.");
     playbackMode.setComponentID("playbackMode");
-    playbackMode.addItemList({"Manual", "Transport"}, 1);
+    playbackMode.addItemList({"Manual", "Host Transport"}, 1);
     playbackModeLabel.setText("Playback", juce::dontSendNotification);
     playbackModeLabel.setColour(juce::Label::textColourId, juce::Colour(0xffa8bdc6));
     loop.setComponentID("loop");
@@ -93,7 +93,7 @@ MultitrackPlaybackEditor::MultitrackPlaybackEditor(MultitrackPlaybackProcessor& 
     addAndMakeVisible(help);
     addChildComponent(documentation);
     crossfadeLabel.setText("Crossfade",juce::dontSendNotification);
-    fadeLabel.setText("Fade",juce::dontSendNotification);
+    fadeLabel.setText("Fade In",juce::dontSendNotification);
     volumeLabel.setText("Volume",juce::dontSendNotification);
     for (auto* slider : {&crossfade, &fade, &volume}) {
         slider->setSliderStyle(juce::Slider::LinearHorizontal);

@@ -6,7 +6,6 @@
 namespace arranger {
 namespace {
 constexpr int stateVersion = 1;
-constexpr int64_t maxPatternTicks = 64 * 32 * ppq;
 }
 
 void validateSong(Song& song) {
@@ -136,7 +135,7 @@ bool decodeSong(const juce::ValueTree& root, Song& song) {
     song.channel = (int) root.getProperty("channel", song.channel);
     song.grid = (int) root.getProperty("grid", song.grid);
     song.transition = (int) root.getProperty("transition", song.transition);
-    song.passNotes = (bool) root.getProperty("passNotes", song.passNotes);
+    song.passNotes = (bool) root.getProperty("passNotes", true);
     song.passCC = (bool) root.getProperty("passCC", song.passCC);
     song.offsetMs = (double) root.getProperty("offset", song.offsetMs);
     song.manual = (bool) root.getProperty("manual", song.manual);

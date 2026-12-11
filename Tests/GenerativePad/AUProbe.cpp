@@ -81,7 +81,7 @@ int main(int argc,char** argv) {
         }
         if (info.flags&kAudioUnitParameterFlag_CFNameRelease) CFRelease(info.cfNameString);
     }
-    if (configured!=(MODULATION_ONLY ? 1 : 2)) return 7;
+    if (configured!=(MODULATION_ONLY ? 0 : 2)) return 7;
     AUMIDIOutputCallbackStruct cb{output,nullptr};
     check(AudioUnitSetProperty(unit,kAudioUnitProperty_MIDIOutputCallback,kAudioUnitScope_Global,0,&cb,sizeof(cb)));
     HostCallbackInfo host{}; host.transportStateProc=transport;
@@ -99,5 +99,5 @@ int main(int argc,char** argv) {
     }
     check(AudioUnitUninitialize(unit)); check(AudioComponentInstanceDispose(unit));
     std::printf("AU probe: generated note-ons=%d note-offs=%d CC11=%d transport queries=%d\n",ons,offs,cc,transportCalls);
-    return ons==(MODULATION_ONLY ? 0 : 1) && ons==offs && cc>1 && (!MODULATION_ONLY || modulationCC>1) && transportCalls>0 ? 0:1;
+    return ons==(MODULATION_ONLY ? 0 : 1) && ons==offs && (MODULATION_ONLY ? cc==0 && modulationCC>1 : cc>1) && transportCalls>0 ? 0:1;
 }

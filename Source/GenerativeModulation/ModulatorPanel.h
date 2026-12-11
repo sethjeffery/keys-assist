@@ -7,7 +7,7 @@ class ModulatorPanel final : public juce::Component, private juce::ListBoxModel 
 public:
     explicit ModulatorPanel(GenerativeModulationProcessor&);
     void resized() override;
-    void update(bool synced);
+    void update();
 
 private:
     using Modulator=modulator::Modulator;
@@ -31,6 +31,11 @@ private:
             return panel.shown.type==modulator::Type::envelope ? bounds.withTrimmedTop(22.f) : bounds;
         }
         ModulatorPanel& panel;
+        float valueY(double) const;
+        int snappedValue(float y,std::initializer_list<int>) const;
+        int snappedTick(float x) const;
+        enum class Handle { none, base, range };
+        Handle handle=Handle::none;
         int node=-1;
         float playPosition=-1.f;
     };
@@ -38,14 +43,14 @@ private:
     GenerativeModulationProcessor& processor;
     uint64_t revision=~uint64_t{0};
     int selected=-1, beatsPerBar=4;
-    bool syncDisplayed=false,refreshing=false;
+    bool refreshing=false;
     std::vector<int> controllers;
     Modulator shown;
     juce::ListBox list{"Modulators",this};
     juce::TextButton add{"+"}, remove{"Remove"}, ccButton;
     std::array<juce::TextButton,3> typeButtons;
     juce::ComboBox wave,length,trigger;
-    juce::ToggleButton loop{"Loop"}, lfoSync{"Sync"}, invert{"Invert"};
+    juce::ToggleButton loop{"Loop"}, lfoSync{"Sync"}, randomSync{"Sync"};
     juce::Label empty{"","Add a modulator"};
     juce::Label waveLabel{"","Waveform"}, periodLabel{"","Length"};
     juce::Label phaseLabel{"","Phase"};
@@ -53,7 +58,6 @@ private:
     std::array<juce::Label,3> randomLabels;
     std::array<keys_assist::RangeDial,3> randomRanges;
     keys_assist::ModulationReadout readout;
-    juce::Label minLabel{"","Min"}, maxLabel{"","Max"};
-    juce::Slider period, phase, minimum, maximum;
+    juce::Slider period, phase;
     Graph graph{*this};
 };
