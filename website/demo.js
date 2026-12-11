@@ -220,12 +220,102 @@ modulationButtons.forEach(button => button.addEventListener('click', () => {
 }));
 modulationWave.addEventListener('change', renderModulation);
 
+// Draw the dots directly to avoid filtering and blending animated backgrounds on iOS.
+const halftones = [...document.querySelectorAll('.halftone')].map(canvas => ({
+  canvas,
+  context: canvas.getContext('2d'),
+  spacing: canvas.closest('.download') ? 14 : 24,
+  color: getComputedStyle(canvas).color,
+  visible: false
+})).filter(({ context }) => context);
+const orbits = [
+  { duration: 11, turn: .52, start: [.19, .27], middle: [.31, .17], end: [.12, .43] },
+  { duration: 9, turn: .60, start: [.85, .69], middle: [.94, .38], end: [.74, .72] },
+  { duration: 5, turn: .42, start: [.49, .59], middle: [.61, .74], end: [.40, .43] }
+];
+let halftoneTime = 0;
+let halftoneFrame = 0;
+let lastHalftoneFrame;
+
+function drawHalftone({ canvas, context, spacing, color }) {
+  const { clientWidth: width, clientHeight: height } = canvas;
+  if (!width || !height) return;
+  const pixelRatio = Math.min(devicePixelRatio, 2);
+  const pixelWidth = Math.round(width * pixelRatio);
+  const pixelHeight = Math.round(height * pixelRatio);
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+  const centers = orbits.map(({ duration, turn, start, middle, end }) => {
+    const progress = 1 - Math.abs(1 - (halftoneTime / duration) % 2);
+    const [from, to, fraction] = progress < turn
+      ? [start, middle, progress / turn]
+      : [middle, end, (progress - turn) / (1 - turn)];
+    const eased = (1 - Math.cos(fraction * Math.PI)) / 2;
+    return from.map((value, index) => value + (to[index] - value) * eased);
+  });
+  context.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = color;
+  context.beginPath();
+  for (let y = spacing / 2; y < height; y += spacing) {
+    for (let x = spacing / 2; x < width; x += spacing) {
+      let influence = 0;
+      for (const [cx, cy] of centers) {
+        const distance = Math.hypot((x / width - cx) / .42, (y / height - cy) / .67);
+        influence += Math.max(0, 1 - distance);
+      }
+      const radius = spacing * Math.min(.44, .055 + influence * .24);
+      context.moveTo(x + radius, y);
+      context.arc(x, y, radius, 0, 2 * Math.PI);
+    }
+  }
+  context.fill();
+}
+
+function updateHalftoneAnimation() {
+  if (!paused && !document.hidden && halftones.some(({ visible }) => visible)) {
+    if (!halftoneFrame) halftoneFrame = requestAnimationFrame(animateHalftones);
+  } else {
+    cancelAnimationFrame(halftoneFrame);
+    halftoneFrame = 0;
+    lastHalftoneFrame = undefined;
+  }
+}
+
+function animateHalftones(now) {
+  halftoneFrame = 0;
+  halftoneTime += (now - (lastHalftoneFrame ?? now)) / 1000;
+  lastHalftoneFrame = now;
+  halftones.filter(({ visible }) => visible).forEach(drawHalftone);
+  updateHalftoneAnimation();
+}
+
+const halftoneVisibility = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    const halftone = halftones.find(({ canvas }) => canvas === target);
+    halftone.visible = isIntersecting;
+    if (isIntersecting) drawHalftone(halftone);
+  }
+  updateHalftoneAnimation();
+});
+const halftoneSize = new ResizeObserver(entries => {
+  for (const { target } of entries) {
+    drawHalftone(halftones.find(({ canvas }) => canvas === target));
+  }
+});
+for (const { canvas } of halftones) {
+  halftoneVisibility.observe(canvas);
+  halftoneSize.observe(canvas);
+}
+document.addEventListener('visibilitychange', updateHalftoneAnimation);
+
 const motion = document.querySelector('#motion');
 function setPaused(value) {
   paused = value;
   document.documentElement.classList.toggle('motion-paused', paused);
   motion.setAttribute('aria-pressed', paused);
   motion.textContent = paused ? 'Resume motion' : 'Pause motion';
+  updateHalftoneAnimation();
 }
 motion.addEventListener('click', () => setPaused(!paused));
 reducedMotion.addEventListener('change', event => setPaused(event.matches));

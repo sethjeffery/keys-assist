@@ -46,49 +46,10 @@ h1 { font-size: clamp(3.7rem, 11vw, 9rem); line-height: .97; letter-spacing: -.0
 .lede { max-width: 51ch; color: var(--muted); font-size: clamp(1.05rem, 2.1vw, 1.35rem); line-height: 1.55; }
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 49px; padding: 0 22px; border-radius: 6px; border: 1px solid #47746f; font-weight: 700; background: #192b2f; }
 .button:hover { background: #25433f; }
-@property --x1 { syntax: '<length-percentage>'; inherits: false; initial-value: 19%; }
-@property --y1 { syntax: '<length-percentage>'; inherits: false; initial-value: 27%; }
-@property --x2 { syntax: '<length-percentage>'; inherits: false; initial-value: 85%; }
-@property --y2 { syntax: '<length-percentage>'; inherits: false; initial-value: 69%; }
-@property --x3 { syntax: '<length-percentage>'; inherits: false; initial-value: 49%; }
-@property --y3 { syntax: '<length-percentage>'; inherits: false; initial-value: 59%; }
-.halftone-art {
-  position: absolute; z-index: -1; inset: 0; isolation: isolate;
-  background: var(--panel);
-  mix-blend-mode: lighten;
-}
 .halftone {
-  position: absolute; inset: 0;
-  --pattern: radial-gradient(closest-side, #707070 50%, white 100%) 0 / 24px 24px space;
-  --orb: rgb(0 0 0 / .25);
-  --map-base: #d9d9d9;
-  background:
-    var(--pattern),
-    radial-gradient(ellipse 43% 69% at var(--x1) var(--y1), var(--orb), transparent),
-    radial-gradient(ellipse 41% 65% at var(--x2) var(--y2), var(--orb), transparent),
-    radial-gradient(ellipse 42% 67% at var(--x3) var(--y3), var(--orb), transparent) var(--map-base);
-  background-blend-mode: multiply, multiply, multiply, multiply;
-  /* White dots expose the panel color; lighten blends the black field into the section background. */
-  filter: blur(6px) contrast(30) invert(1);
-  mix-blend-mode: multiply;
-  animation: orbit-one 11s ease-in-out infinite alternate,
-             orbit-two 9s ease-in-out infinite alternate,
-             orbit-three 5s ease-in-out infinite alternate;
-}
-@keyframes orbit-one {
-  0% { --x1: 19%; --y1: 27%; }
-  52% { --x1: 31%; --y1: 17%; }
-  100% { --x1: 12%; --y1: 43%; }
-}
-@keyframes orbit-two {
-  0% { --x2: 85%; --y2: 69%; }
-  60% { --x2: 94%; --y2: 38%; }
-  100% { --x2: 74%; --y2: 72%; }
-}
-@keyframes orbit-three {
-  0% { --x3: 49%; --y3: 59%; }
-  42% { --x3: 61%; --y3: 74%; }
-  100% { --x3: 40%; --y3: 43%; }
+  position: absolute; z-index: -1; inset: 0;
+  width: 100%; height: 100%; pointer-events: none;
+  color: var(--panel);
 }
 .section-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 19px; }
 #motion { background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 7px 10px; color: var(--muted); font-size: .8125rem; }
@@ -170,17 +131,12 @@ h2 { font-size: clamp(1.85rem, 3.6vw, 3.35rem); line-height: 1.04; letter-spacin
 .playhead { position: absolute; inset: 0 auto 0 0; width: 1px; background: #8bf6e0; z-index: 1; box-shadow: 0 0 6px #52cdbb; }
 .automation-scale { display: flex; flex-direction: column; justify-content: space-between; align-items: end; padding-right: 6px; color: var(--muted); font: .625rem ui-monospace, monospace; }
 .download { text-align: center; }
-.download .halftone {
-  --pattern: radial-gradient(closest-side, #606060 66%, white 100%) 0 / 14px 14px space;
-  --orb: rgb(0 0 0 / .1);
-  --map-base: #cdcdc5;
-}
 .download-inner { padding-block: 70px; }
 .download .button { background: var(--teal); color: #0d2222; min-height: 57px; padding-inline: 36px; margin-top: 28px; }
 .download .button:hover { background: #8ce6d9; }
 .download .compatibility { font-size: .8125rem; }
 footer { padding-block: 25px; color: var(--muted); font-size: .875rem; }
-.motion-paused .mark i, .motion-paused .halftone, .motion-paused .particle { animation-play-state: paused; }
+.motion-paused .mark i, .motion-paused .particle { animation-play-state: paused; }
 .motion-paused .playback button::before { transition: none; }
 @media (prefers-reduced-motion: no-preference) {
   html:not(.motion-paused) { scroll-behavior: smooth; }
