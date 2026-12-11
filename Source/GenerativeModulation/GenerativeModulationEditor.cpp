@@ -59,7 +59,7 @@ private:
         {"Modulators","Use + to add a modulator. Select a row to edit it or choose Remove to delete it."},
         {"MIDI CC","Choose the controller to send, then select Random, LFO, or Envelope."},
         {"Random","Glides between random targets. Set the value, wait, and glide ranges. Sync fixes timing to musical divisions. The white slider shows the latest CC value."},
-        {"LFO","Repeats a waveform. Drag the two graph handles to set the base value and signed range. Sync follows host tempo and Phase shifts the cycle."},
+        {"LFO","Repeats a waveform. Drag the white handle to set the base. Drag the blue handle vertically for range and horizontally for phase. Sync follows host tempo."},
         {"Envelope","Click to add a node. Drag to move it. Use Delete or right-click to remove a node."},
         {"Envelope Length and Loop","Set the length in bars using the host meter. Loop repeats the curve after it has been triggered."},
         {"Trigger","For LFO and Envelope, Start retriggers when the host transport starts. First note starts when the held-note count goes from zero to one. Every note restarts on each note-on."}

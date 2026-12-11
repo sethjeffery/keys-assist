@@ -32,6 +32,8 @@ private:
         }
         ModulatorPanel& panel;
         float valueY(double) const;
+        juce::Point<float> rangePosition() const;
+        juce::Point<float> rangeGrabOffset,lastRangePointer;
         int snappedValue(float y,std::initializer_list<int>) const;
         int snappedTick(float x) const;
         enum class Handle { none, base, range };
@@ -49,15 +51,19 @@ private:
     juce::ListBox list{"Modulators",this};
     juce::TextButton add{"+"}, remove{"Remove"}, ccButton;
     std::array<juce::TextButton,3> typeButtons;
-    juce::ComboBox wave,length,trigger;
+    struct WaveButton final : juce::TextButton {
+        modulator::Wave waveform=modulator::Wave::sine;
+        void paintButton(juce::Graphics&,bool,bool) override;
+    };
+    std::array<WaveButton,std::size(modulator::waveNames)> waveButtons;
+    juce::ComboBox length,trigger;
     juce::ToggleButton loop{"Loop"}, lfoSync{"Sync"}, randomSync{"Sync"};
     juce::Label empty{"","Add a modulator"};
     juce::Label waveLabel{"","Waveform"}, periodLabel{"","Length"};
-    juce::Label phaseLabel{"","Phase"};
     juce::Label envLengthLabel{"","Length"}, triggerLabel{"","Trigger"};
     std::array<juce::Label,3> randomLabels;
     std::array<keys_assist::RangeDial,3> randomRanges;
     keys_assist::ModulationReadout readout;
-    juce::Slider period, phase;
+    juce::Slider period;
     Graph graph{*this};
 };

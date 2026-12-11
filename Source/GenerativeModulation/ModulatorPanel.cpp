@@ -7,11 +7,27 @@ constexpr juce::uint32 teal=0xff59d1bf, grid=0xff40515c, text=0xffe9f0f2;
 int index(const juce::ComboBox& selector) { return std::max(0,selector.getSelectedItemIndex()); }
 }
 
+void ModulatorPanel::WaveButton::paintButton(juce::Graphics& g,bool highlighted,bool down)
+{
+    juce::TextButton::paintButton(g,highlighted,down);
+    const auto bounds=getLocalBounds().toFloat().reduced(8.f,9.f);
+    juce::Path shape;
+    shape.startNewSubPath(bounds.getX(),bounds.getBottom()-(float)waveformValue(waveform,0)*bounds.getHeight());
+    for (int i=1;i<=32;++i) {
+        const float t=i/32.f;
+        shape.lineTo(bounds.getX()+t*bounds.getWidth(),
+                     bounds.getBottom()-(float)waveformValue(waveform,t)*bounds.getHeight());
+    }
+    const auto colourId=getToggleState() ? textColourOnId : textColourOffId;
+    g.setColour(findColour(colourId));
+    g.strokePath(shape,juce::PathStrokeType(1.5f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+}
+
 ModulatorPanel::ModulatorPanel(GenerativeModulationProcessor& p) : processor(p)
 {
-    for (auto* control:std::initializer_list<juce::Component*>{&list,&add,&remove,&ccButton,&wave,&length,&trigger,
+    for (auto* control:std::initializer_list<juce::Component*>{&list,&add,&remove,&ccButton,&length,&trigger,
          &loop,&waveLabel,&periodLabel,&envLengthLabel,&triggerLabel,&period,
-         &lfoSync,&phaseLabel,&phase,&randomSync,&graph,&empty,&readout})
+         &lfoSync,&randomSync,&graph,&empty,&readout})
         addAndMakeVisible(control);
     graph.setComponentID("modulatorGraph");
     list.setColour(juce::ListBox::backgroundColourId,juce::Colour(0xff152027));
@@ -32,10 +48,24 @@ ModulatorPanel::ModulatorPanel(GenerativeModulationProcessor& p) : processor(p)
         button.onClick=[this,i] { edit([i](Modulator& mod) { mod.type=(Type)(i+1); }); };
         addAndMakeVisible(button);
     }
-    for(auto label:waveNames) wave.addItem(label,wave.getNumItems()+1);
+    for (size_t i=0;i<waveButtons.size();++i) {
+        auto& button=waveButtons[i];
+        button.waveform=(Wave)i;
+        button.setTitle(waveNames[i]);
+        button.setTooltip(waveNames[i]);
+        button.setRadioGroupId(2);
+        button.setClickingTogglesState(true);
+        const int left=i>0 ? juce::Button::ConnectedOnLeft : 0;
+        const int right=i+1<waveButtons.size() ? juce::Button::ConnectedOnRight : 0;
+        button.setConnectedEdges(left|right);
+        button.setColour(juce::TextButton::buttonColourId,juce::Colour(0xff2b3b43));
+        button.setColour(juce::TextButton::buttonOnColourId,juce::Colour(teal));
+        button.setColour(juce::TextButton::textColourOnId,juce::Colour(0xff10181d));
+        button.onClick=[this,i] { edit([i](Modulator& mod) { mod.waveform=(Wave)i; }); };
+        addAndMakeVisible(button);
+    }
     for(auto label:lengthNames) length.addItem(label,length.getNumItems()+1);
     for(auto label:triggerNames) trigger.addItem(label,trigger.getNumItems()+1);
-    wave.setTitle("Waveform");
     length.setTitle("Envelope length");
     trigger.setTitle("Trigger");
     trigger.setTooltip("First note triggers when no MIDI notes were held before the note-on.");
@@ -55,7 +85,6 @@ ModulatorPanel::ModulatorPanel(GenerativeModulationProcessor& p) : processor(p)
         processor.setModulator(selected,{});
         update();
     };
-    wave.onChange=[this] { edit([&](Modulator& mod) { mod.waveform=(Wave)index(wave); }); };
     length.onChange=[this] { edit([&](Modulator& mod) { mod.envelopeLength=index(length); }); };
     trigger.onChange=[this] { edit([&](Modulator& mod) { mod.trigger=(Trigger)index(trigger); }); };
     loop.onClick=[this] { edit([&](Modulator& mod) { mod.loop=loop.getToggleState(); }); };
@@ -95,12 +124,6 @@ ModulatorPanel::ModulatorPanel(GenerativeModulationProcessor& p) : processor(p)
     lfoSync.setTitle("LFO Tempo Sync");
     lfoSync.setTooltip("Set the LFO length in beats using the host tempo.");
     lfoSync.onClick=[this] { edit([&](Modulator& mod) { mod.lfoSync=lfoSync.getToggleState(); }); };
-    phase.setTitle("LFO Phase");
-    phase.setSliderStyle(juce::Slider::LinearHorizontal);
-    phase.setTextBoxStyle(juce::Slider::TextBoxRight,false,62,24);
-    phase.setRange(0,360,1);
-    phase.setTextValueSuffix(" deg");
-    phase.onValueChange=[this] { edit([&](Modulator& mod) { mod.phaseDegrees=(int)phase.getValue(); }); };
     update();
 }
 
@@ -163,7 +186,6 @@ void ModulatorPanel::update()
             typeButtons[i].setVisible(selected>=0);
             typeButtons[i].setToggleState((int)shown.type==(int)i+1,juce::dontSendNotification);
         }
-        wave.setSelectedItemIndex((int)shown.waveform,juce::dontSendNotification);
         length.setSelectedItemIndex(shown.envelopeLength,juce::dontSendNotification);
         trigger.setSelectedItemIndex((int)shown.trigger,juce::dontSendNotification);
         loop.setToggleState(shown.loop,juce::dontSendNotification);
@@ -173,7 +195,6 @@ void ModulatorPanel::update()
         lfoSync.setToggleState(shown.lfoSync,juce::dontSendNotification);
         randomSync.setToggleState(shown.randomSync,juce::dontSendNotification);
         keys_assist::formatRandomRanges(randomRanges,shown.randomSync);
-        phase.setValue(shown.phaseDegrees,juce::dontSendNotification);
         auto values=[](keys_assist::RangeDial& range,keys_assist::Variation setting) {
             range.base.setValue(setting.base,juce::dontSendNotification);
             range.variation.setValue(setting.amount,juce::dontSendNotification);
@@ -192,8 +213,11 @@ void ModulatorPanel::update()
         }
         readout.setVisible(random);
         randomSync.setVisible(random);
-        for(auto* control:std::initializer_list<juce::Component*>{&wave,&waveLabel,&period,&periodLabel,
-             &lfoSync,&phaseLabel,&phase})
+        for (size_t i=0;i<waveButtons.size();++i) {
+            waveButtons[i].setVisible(lfo);
+            waveButtons[i].setToggleState((int)shown.waveform==(int)i,juce::dontSendNotification);
+        }
+        for (auto* control:std::initializer_list<juce::Component*>{&waveLabel,&period,&periodLabel,&lfoSync})
             control->setVisible(lfo);
         for(auto* control:std::initializer_list<juce::Component*>{&length,&envLengthLabel,&loop})
             control->setVisible(envelope);
@@ -268,17 +292,20 @@ void ModulatorPanel::resized()
         return;
     }
 
-    auto first=area.removeFromTop(54);
-    GlobalPanel::field(envLengthLabel,length,first.getX(),first.getY(),134);
-    GlobalPanel::field(waveLabel,wave,first.getX(),first.getY(),134);
-    GlobalPanel::field(triggerLabel,trigger,first.getX()+148,first.getY(),152);
-    loop.setBounds(first.getX()+318,trigger.getY(),100,32);
+    const auto controls=area.removeFromTop(54);
+    const int x=controls.getX(), y=controls.getY();
     if (shown.type==Type::lfo) {
-        area.removeFromTop(8);
-        auto second=area.removeFromTop(54);
-        GlobalPanel::field(periodLabel,period,second.getX(),second.getY(),174);
-        lfoSync.setBounds(period.getRight()+8,period.getY(),69,32);
-        GlobalPanel::field(phaseLabel,phase,second.getX()+262,second.getY(),174);
+        constexpr int waveButtonWidth=34;
+        waveLabel.setBounds(x,y,waveButtonWidth*(int)waveButtons.size(),20);
+        for (size_t i=0;i<waveButtons.size();++i)
+            waveButtons[i].setBounds(x+waveButtonWidth*(int)i,y+22,waveButtonWidth,32);
+        GlobalPanel::field(periodLabel,period,x+148,y,160);
+        lfoSync.setBounds(x+314,period.getY(),58,32);
+        GlobalPanel::field(triggerLabel,trigger,x+384,y,140);
+    } else {
+        GlobalPanel::field(envLengthLabel,length,x,y,134);
+        GlobalPanel::field(triggerLabel,trigger,x+148,y,152);
+        loop.setBounds(x+318,trigger.getY(),100,32);
     }
     area.removeFromTop(10);
     graph.setBounds(area);
@@ -316,16 +343,16 @@ void ModulatorPanel::Graph::paint(juce::Graphics& g)
         }
         g.setColour(juce::Colour(teal));
         g.strokePath(waveform,juce::PathStrokeType(1.8f));
-        const auto baseY=valueY(mod.lfoBase), endY=valueY(mod.lfoEnd());
-        const float axis=bounds.getX(), rangeX=axis+20.f;
+        const auto baseY=valueY(mod.lfoBase);
+        const auto range=rangePosition();
         const float dashes[]={2.f,3.f};
         g.setColour(juce::Colour(0xff68b9ff).withAlpha(.48f));
-        g.drawDashedLine({rangeX,baseY,rangeX,endY},dashes,2,1.5f);
-        g.setColour(juce::Colours::white);
-        g.fillEllipse(axis-4,baseY-4,8,8);
-        g.setColour(juce::Colour(0xff68b9ff));
-        g.fillEllipse(rangeX-4,endY-4,8,8);
+        g.drawDashedLine({range.x,baseY,range.x,range.y},dashes,2,1.5f);
         drawPlayhead();
+        g.setColour(juce::Colours::white);
+        g.fillEllipse(bounds.getX()-4,baseY-4,8,8);
+        g.setColour(juce::Colour(0xff68b9ff));
+        g.fillEllipse(range.x-4,range.y-4,8,8);
         return;
     }
 
@@ -387,6 +414,15 @@ float ModulatorPanel::Graph::valueY(double value) const
     return bounds.getBottom()-bounds.getHeight()*(float)(value/127);
 }
 
+juce::Point<float> ModulatorPanel::Graph::rangePosition() const
+{
+    const auto bounds=plot();
+    const auto& mod=panel.shown;
+    const auto phase=mod.phaseDegrees>180 ? mod.phaseDegrees-360 : mod.phaseDegrees;
+    // A positive phase advances the waveform to the left.
+    return {bounds.getCentreX()-bounds.getWidth()*phase/360.f,valueY(mod.lfoEnd())};
+}
+
 int ModulatorPanel::Graph::snappedValue(float y,std::initializer_list<int> targets) const
 {
     for (const auto target:targets)
@@ -414,10 +450,14 @@ void ModulatorPanel::Graph::mouseDown(const juce::MouseEvent& event)
     handle=Handle::none;
     const auto bounds=plot();
     if (mod.type==Type::lfo && event.mods.isLeftButtonDown()) {
-        if (event.position.getDistanceFrom({bounds.getX(),valueY(mod.lfoBase)})<=9.f)
-            handle=Handle::base;
-        else if (event.position.getDistanceFrom({bounds.getX()+20.f,valueY(mod.lfoEnd())})<=9.f)
+        const auto range=rangePosition();
+        if (event.position.getDistanceFrom(range)<=9.f) {
             handle=Handle::range;
+            rangeGrabOffset=range-event.position;
+            lastRangePointer=event.position;
+        } else if (event.position.getDistanceFrom({bounds.getX(),valueY(mod.lfoBase)})<=9.f) {
+            handle=Handle::base;
+        }
         return;
     }
     if (mod.type!=Type::envelope) return;
@@ -452,7 +492,17 @@ void ModulatorPanel::Graph::mouseDrag(const juce::MouseEvent& event)
     if (panel.shown.type==Type::lfo && handle!=Handle::none) {
         panel.edit([&](Modulator& mod) {
             if (handle==Handle::base) mod.lfoBase=snappedValue(event.position.y,{0,64,127});
-            else mod.lfoRange=snappedValue(event.position.y,{mod.lfoBase})-mod.lfoBase;
+            else {
+                const auto bounds=plot();
+                const auto point=event.position+rangeGrabOffset;
+                if (!juce::approximatelyEqual(event.position.y,lastRangePointer.y))
+                    mod.lfoRange=snappedValue(point.y,{mod.lfoBase})-mod.lfoBase;
+                if (!juce::approximatelyEqual(event.position.x,lastRangePointer.x)) {
+                    const auto phase=juce::roundToInt((bounds.getCentreX()-point.x)*360.f/bounds.getWidth());
+                    mod.phaseDegrees=(juce::jlimit(-179,180,phase)+360)%360;
+                }
+                lastRangePointer=event.position;
+            }
         });
         return;
     }

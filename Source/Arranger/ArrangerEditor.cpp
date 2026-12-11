@@ -400,8 +400,8 @@ void ArrangerEditor::resized(){
     labels[5].setBounds(editorLeft+292-controlReduction,62,112,18);grid.setBounds(editorLeft+292-controlReduction,84,112,30);
     velocitySeparator.setBounds(editorLeft+416-controlReduction,66,1,48);
     labels[2].setBounds(editorLeft+428-controlReduction,62,140,18);velocity.setBounds(editorLeft+428-controlReduction,84,140,30);
-    drawMode.setBounds(editorLeft,124,28,26);
-    selectMode.setBounds(editorLeft+29,124,28,26);
+    drawMode.setBounds(velocity.getRight()+12,velocity.getY(),28,velocity.getHeight());
+    selectMode.setBounds(drawMode.getRight()+1,drawMode.getY(),28,drawMode.getHeight());
     const int noteY=156;
     const bool hasCC=data.sections[(size_t)selected].laneCount>0;
     const int bottomHeight=hasCC ? 66+controllerHeight : 54;

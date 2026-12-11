@@ -74,6 +74,8 @@ int main(){
     auto rowY=[](int pitch) { return (127-pitch)*14.f+6; };
     const float cell=barWidth/16.f;
     CHECK(draw->getToggleState() && !select->getToggleState());
+    CHECK(draw->getX()>velocity->getRight() && select->getX()>draw->getRight());
+    CHECK(draw->getY()==velocity->getY() && select->getY()==velocity->getY());
     gesture(2.3f*cell,rowY(60),4.9f*cell,rowY(60));
     CHECK(section().notes[0].start==480 && section().notes[0].duration==720);
     gesture(2.f*cell+2,rowY(60),3.f*cell+2,rowY(60));

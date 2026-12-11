@@ -249,10 +249,17 @@ static void testEditor() {
     juce::TextButton *add=nullptr,*remove=nullptr;
     juce::ToggleButton* randomSync=nullptr;
     juce::ComboBox *trigger=nullptr,*length=nullptr;
-    juce::Slider* current=nullptr;
+    juce::Slider *current=nullptr,*period=nullptr;
+    juce::ToggleButton* lfoSync=nullptr;
+    std::array<juce::Button*,4> waves{};
     juce::Component* graph=nullptr;
     std::function<void(juce::Component&)> collect=[&](auto& component) {
         if (auto* toggle=dynamic_cast<juce::ToggleButton*>(&component);toggle && toggle->getTooltip().contains("this Random")) randomSync=toggle;
+        for (size_t i=0;i<waves.size();++i)
+            if (component.getTitle()==modulator::waveNames[i]) waves[i]=dynamic_cast<juce::Button*>(&component);
+        if (component.getTitle()=="LFO cycle length") period=dynamic_cast<juce::Slider*>(&component);
+        if (component.getTitle()=="LFO Tempo Sync") lfoSync=dynamic_cast<juce::ToggleButton*>(&component);
+        CHECK(component.getTitle()!="LFO Phase");
         if (component.getTitle()=="Add modulator") add=dynamic_cast<juce::TextButton*>(&component);
         if (component.getTitle()=="Remove selected modulator") remove=dynamic_cast<juce::TextButton*>(&component);
         if (component.getTitle()=="Trigger") trigger=dynamic_cast<juce::ComboBox*>(&component);
@@ -292,18 +299,37 @@ static void testEditor() {
         return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),{x,y},
             juce::ModifierKeys::leftButtonModifier,1,0,0,0,0,graph,graph,time,{x,y},time,1,false);
     };
-    CHECK(trigger->getSelectedId()==2);
+    CHECK(trigger->getSelectedId()==2 && period && lfoSync);
+    CHECK(period->getY()==trigger->getY() && lfoSync->getY()==trigger->getY());
+    for (auto* wave:waves) CHECK(wave && wave->isVisible() && wave->getY()==trigger->getY());
+    CHECK(waves[0]->getToggleState());
+    waves[3]->setToggleState(true,juce::sendNotificationSync);
+    CHECK(!waves[0]->getToggleState() && processor.modulators()[2].waveform==modulator::Wave::square);
     const float lfoBottom=graph->getHeight()-18.f;
     const float middle=lfoBottom-(lfoBottom-18.f)*64.f/127;
     graph->mouseDown(mouse(30,lfoBottom));
     graph->mouseDrag(mouse(30,middle+3));
     CHECK(processor.modulators()[2].lfoBase==64);
-    graph->mouseDown(mouse(50,18));
-    graph->mouseDrag(mouse(50,lfoBottom));
-    CHECK(processor.modulators()[2].lfoRange==-64);
-    graph->mouseDown(mouse(50,lfoBottom));
-    graph->mouseDrag(mouse(50,middle+2));
-    CHECK(processor.modulators()[2].lfoRange==0);
+    const float centre=graph->getWidth()*.5f;
+    const float quarter=(graph->getWidth()-60.f)*.25f;
+    graph->mouseDown(mouse(centre,18));
+    graph->mouseDrag(mouse(centre+quarter,18));
+    CHECK(processor.modulators()[2].phaseDegrees==270);
+    CHECK(processor.modulators()[2].lfoRange==127);
+    graph->mouseDown(mouse(centre+quarter,18));
+    graph->mouseDrag(mouse(centre+quarter,lfoBottom));
+    CHECK(processor.modulators()[2].phaseDegrees==270 && processor.modulators()[2].lfoRange==-64);
+    graph->mouseDown(mouse(centre+quarter,lfoBottom));
+    graph->mouseDrag(mouse(30,middle+2));
+    CHECK(processor.modulators()[2].phaseDegrees==180 && processor.modulators()[2].lfoRange==0);
+
+    // At 180 degrees and zero range, both handles occupy the same position.
+    graph->mouseDown(mouse(30,middle));
+    graph->mouseDrag(mouse(centre,middle));
+    CHECK(processor.modulators()[2].phaseDegrees==0 && processor.modulators()[2].lfoBase==64);
+    graph->mouseDown(mouse(30,middle));
+    graph->mouseDrag(mouse(30,lfoBottom));
+    CHECK(processor.modulators()[2].lfoBase==0 && processor.modulators()[2].lfoRange==0);
     envelope->onClick();
     CHECK(envelope->getToggleState() && !lfo->getToggleState());
     CHECK(processor.modulators()[2].type==modulator::Type::envelope && graph->isVisible());
