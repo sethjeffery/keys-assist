@@ -350,7 +350,7 @@ void ModulatorPanel::Graph::paint(juce::Graphics& g)
         g.drawDashedLine({range.x,baseY,range.x,range.y},dashes,2,1.5f);
         drawPlayhead();
         g.setColour(juce::Colours::white);
-        g.fillEllipse(bounds.getX()-4,baseY-4,8,8);
+        g.fillEllipse(range.x-4,baseY-4,8,8);
         g.setColour(juce::Colour(0xff68b9ff));
         g.fillEllipse(range.x-4,range.y-4,8,8);
         return;
@@ -455,7 +455,7 @@ void ModulatorPanel::Graph::mouseDown(const juce::MouseEvent& event)
             handle=Handle::range;
             rangeGrabOffset=range-event.position;
             lastRangePointer=event.position;
-        } else if (event.position.getDistanceFrom({bounds.getX(),valueY(mod.lfoBase)})<=9.f) {
+        } else if (event.position.getDistanceFrom({range.x,valueY(mod.lfoBase)})<=9.f) {
             handle=Handle::base;
         }
         return;
@@ -498,7 +498,9 @@ void ModulatorPanel::Graph::mouseDrag(const juce::MouseEvent& event)
                 if (!juce::approximatelyEqual(event.position.y,lastRangePointer.y))
                     mod.lfoRange=snappedValue(point.y,{mod.lfoBase})-mod.lfoBase;
                 if (!juce::approximatelyEqual(event.position.x,lastRangePointer.x)) {
-                    const auto phase=juce::roundToInt((bounds.getCentreX()-point.x)*360.f/bounds.getWidth());
+                    constexpr float snapPixels=5.f;
+                    const auto offset=bounds.getCentreX()-point.x;
+                    const auto phase=std::abs(offset)<=snapPixels ? 0 : juce::roundToInt(offset*360.f/bounds.getWidth());
                     mod.phaseDegrees=(juce::jlimit(-179,180,phase)+360)%360;
                 }
                 lastRangePointer=event.position;

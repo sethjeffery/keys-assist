@@ -9,7 +9,7 @@ Open **Modulation**. New instances start with a Random modulator on **CC 1 (Mod 
 | Type | Controls |
 | --- | --- |
 | Random | Choose the base Value, Wait, and Glide. Hover over or focus a dial, then drag its outer handle in either direction to set variation. The white slider shows the latest CC value. Each Random modulator has its own **Sync** checkbox for fixed Wait and Glide divisions at the host tempo. |
-| LFO | Choose a waveform and cycle length. Drag the dot on the vertical axis to set the base, then drag the blue dot vertically to set the range or horizontally to shift phase. Moving the blue dot below the base inverts the waveform. The horizontal centre is zero phase. **Sync** sets the length in beats. |
+| LFO | Choose a waveform and cycle length. Drag the white dot vertically to set the base, then drag the blue dot vertically to set the range or horizontally to shift phase. Moving the blue dot below the base inverts the waveform. Phase snaps to zero near the horizontal centre. **Sync** sets the length in beats. |
 | Envelope | Click to add a point, drag to move it, and press Delete or right-click to remove it. Set the length from ¼ to four bars. The ruler follows the host time signature. |
 
 An LFO or envelope defaults to **First note**, which triggers when the number of held notes goes from zero to one. Choose **Every note** to retrigger on each note-on, or **Start** to retrigger when the host transport starts. Once triggered, modulation continues through transport stops. The moving line shows the oscillator or envelope position. Turn on **Loop** to repeat the envelope after it triggers.

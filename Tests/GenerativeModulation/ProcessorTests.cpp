@@ -307,29 +307,34 @@ static void testEditor() {
     CHECK(!waves[0]->getToggleState() && processor.modulators()[2].waveform==modulator::Wave::square);
     const float lfoBottom=graph->getHeight()-18.f;
     const float middle=lfoBottom-(lfoBottom-18.f)*64.f/127;
-    graph->mouseDown(mouse(30,lfoBottom));
-    graph->mouseDrag(mouse(30,middle+3));
-    CHECK(processor.modulators()[2].lfoBase==64);
     const float centre=graph->getWidth()*.5f;
     const float quarter=(graph->getWidth()-60.f)*.25f;
+    graph->mouseDown(mouse(centre,lfoBottom));
+    graph->mouseDrag(mouse(centre,middle+3));
+    CHECK(processor.modulators()[2].lfoBase==64);
+
     graph->mouseDown(mouse(centre,18));
     graph->mouseDrag(mouse(centre+quarter,18));
     CHECK(processor.modulators()[2].phaseDegrees==270);
     CHECK(processor.modulators()[2].lfoRange==127);
+    graph->mouseDown(mouse(centre+quarter,middle));
+    graph->mouseDrag(mouse(centre+quarter,lfoBottom));
+    CHECK(processor.modulators()[2].phaseDegrees==270 && processor.modulators()[2].lfoBase==0);
+    graph->mouseDown(mouse(centre+quarter,lfoBottom));
+    graph->mouseDrag(mouse(centre+quarter,middle));
+    CHECK(processor.modulators()[2].lfoBase==64);
+
     graph->mouseDown(mouse(centre+quarter,18));
     graph->mouseDrag(mouse(centre+quarter,lfoBottom));
     CHECK(processor.modulators()[2].phaseDegrees==270 && processor.modulators()[2].lfoRange==-64);
     graph->mouseDown(mouse(centre+quarter,lfoBottom));
-    graph->mouseDrag(mouse(30,middle+2));
-    CHECK(processor.modulators()[2].phaseDegrees==180 && processor.modulators()[2].lfoRange==0);
+    graph->mouseDrag(mouse(centre+3,middle+2));
+    CHECK(processor.modulators()[2].phaseDegrees==0 && processor.modulators()[2].lfoRange==0);
 
-    // At 180 degrees and zero range, both handles occupy the same position.
-    graph->mouseDown(mouse(30,middle));
-    graph->mouseDrag(mouse(centre,middle));
-    CHECK(processor.modulators()[2].phaseDegrees==0 && processor.modulators()[2].lfoBase==64);
-    graph->mouseDown(mouse(30,middle));
-    graph->mouseDrag(mouse(30,lfoBottom));
-    CHECK(processor.modulators()[2].lfoBase==0 && processor.modulators()[2].lfoRange==0);
+    // The blue handle remains draggable when both handles coincide.
+    graph->mouseDown(mouse(centre,middle));
+    graph->mouseDrag(mouse(centre-quarter,middle));
+    CHECK(processor.modulators()[2].phaseDegrees==90 && processor.modulators()[2].lfoBase==64);
     envelope->onClick();
     CHECK(envelope->getToggleState() && !lfo->getToggleState());
     CHECK(processor.modulators()[2].type==modulator::Type::envelope && graph->isVisible());
