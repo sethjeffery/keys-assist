@@ -45,7 +45,8 @@ int main(int argc,char** argv) {
     std::vector<AudioUnitParameterID> parameters(parameterBytes/sizeof(AudioUnitParameterID));
     check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,parameters.data(),&parameterBytes));
     if(parameters.size()!=27)return 7;
-    AudioUnitParameterID selectSecond=0,activeSecond=0,activeFirst=0,currentSection=0;int selects=0,actives=0;
+    AudioUnitParameterID selectSecond=0,activeSecond=0,activeFirst=0,currentSection=0,passNotes=0;int selects=0,actives=0;
+    bool foundPassNotes=false;
     for(auto id:parameters){
         AudioUnitParameterInfo info{};UInt32 infoSize=sizeof(info);
         check(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterInfo,kAudioUnitScope_Global,id,&info,&infoSize));
@@ -55,6 +56,11 @@ int main(int argc,char** argv) {
         if(std::strcmp(name,"Section 2 Select")==0)selectSecond=id;
         if(std::strcmp(name,"Section 2 Active")==0)activeSecond=id;
         if(std::strcmp(name,"Section 1 Active")==0)activeFirst=id;
+        if(std::strcmp(name,"Pass MIDI Notes")==0) {
+            if(info.defaultValue!=0 || !(info.flags&kAudioUnitParameterFlag_IsWritable))return 19;
+            passNotes=id;
+            foundPassNotes=true;
+        }
         if(std::strcmp(name,"Current Section")==0) {
             if(!(info.flags&kAudioUnitParameterFlag_IsWritable) || !(info.flags&kAudioUnitParameterFlag_IsReadable))return 13;
             if(info.unit!=kAudioUnitParameterUnit_Indexed || info.minValue!=0 || info.maxValue!=11 || info.defaultValue!=4
@@ -65,6 +71,7 @@ int main(int argc,char** argv) {
         if(info.flags&kAudioUnitParameterFlag_CFNameRelease)CFRelease(info.cfNameString);
     }
     if(selects!=8 || actives!=8)return 10;
+    if(!foundPassNotes)return 19;
     auto checkNames=[&](CFStringRef second) {
         CFArrayRef names=nullptr;
         UInt32 bytes=sizeof(names);
@@ -109,6 +116,14 @@ int main(int argc,char** argv) {
         if(i==7002)check(MusicDeviceMIDIEvent(unit,0x81,75,0,31));
         render();
     }
+    if(inputOns!=0 || inputOffs!=0)return 20;
+    check(AudioUnitSetParameter(unit,passNotes,kAudioUnitScope_Global,0,1,0));
+    hostSample+=512;
+    check(MusicDeviceMIDIEvent(unit,0x91,75,100,27));
+    render();
+    hostSample+=512;
+    check(MusicDeviceMIDIEvent(unit,0x81,75,0,31));
+    render();
     check(AudioUnitSetParameter(unit,currentSection,kAudioUnitScope_Global,0,5,0));
     hostSample+=512;render();
     AudioUnitParameterValue selected=0,active=0,previous=0;
