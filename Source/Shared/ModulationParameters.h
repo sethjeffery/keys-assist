@@ -9,7 +9,7 @@ inline void addVariationParameters(juce::AudioProcessorValueTreeState::Parameter
                                    const juce::String& name,float minimum,float maximum,float step,
                                    Variation initial)
 {
-    layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{baseID,5},name+" Base",
+    layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{baseID,5},name,
         juce::NormalisableRange<float>{minimum,maximum,step},(float)initial.base));
     layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{amountID,5},name+" Variation",
         juce::NormalisableRange<float>{0,maximum-minimum,step},(float)initial.amount));
