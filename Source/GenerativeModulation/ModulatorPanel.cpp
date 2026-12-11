@@ -451,12 +451,12 @@ void ModulatorPanel::Graph::mouseDown(const juce::MouseEvent& event)
     const auto bounds=plot();
     if (mod.type==Type::lfo && event.mods.isLeftButtonDown()) {
         const auto range=rangePosition();
-        if (event.position.getDistanceFrom(range)<=9.f) {
-            handle=Handle::range;
-            rangeGrabOffset=range-event.position;
-            lastRangePointer=event.position;
-        } else if (event.position.getDistanceFrom({range.x,valueY(mod.lfoBase)})<=9.f) {
-            handle=Handle::base;
+        const juce::Point<float> base{range.x,valueY(mod.lfoBase)};
+        if (event.position.getDistanceFrom(range)<=9.f) handle=Handle::range;
+        else if (event.position.getDistanceFrom(base)<=9.f) handle=Handle::base;
+        if (handle!=Handle::none) {
+            lfoGrabOffset=(handle==Handle::range ? range : base)-event.position;
+            lastLfoPointer=event.position;
         }
         return;
     }
@@ -490,22 +490,21 @@ void ModulatorPanel::Graph::mouseDown(const juce::MouseEvent& event)
 void ModulatorPanel::Graph::mouseDrag(const juce::MouseEvent& event)
 {
     if (panel.shown.type==Type::lfo && handle!=Handle::none) {
+        const auto point=event.position+lfoGrabOffset;
         panel.edit([&](Modulator& mod) {
-            if (handle==Handle::base) mod.lfoBase=snappedValue(event.position.y,{0,64,127});
-            else {
+            if (!juce::approximatelyEqual(event.position.y,lastLfoPointer.y)) {
+                if (handle==Handle::base) mod.lfoBase=snappedValue(point.y,{0,64,127});
+                else mod.lfoRange=snappedValue(point.y,{mod.lfoBase})-mod.lfoBase;
+            }
+            if (!juce::approximatelyEqual(event.position.x,lastLfoPointer.x)) {
                 const auto bounds=plot();
-                const auto point=event.position+rangeGrabOffset;
-                if (!juce::approximatelyEqual(event.position.y,lastRangePointer.y))
-                    mod.lfoRange=snappedValue(point.y,{mod.lfoBase})-mod.lfoBase;
-                if (!juce::approximatelyEqual(event.position.x,lastRangePointer.x)) {
-                    constexpr float snapPixels=5.f;
-                    const auto offset=bounds.getCentreX()-point.x;
-                    const auto phase=std::abs(offset)<=snapPixels ? 0 : juce::roundToInt(offset*360.f/bounds.getWidth());
-                    mod.phaseDegrees=(juce::jlimit(-179,180,phase)+360)%360;
-                }
-                lastRangePointer=event.position;
+                constexpr float snapPixels=5.f;
+                const auto offset=bounds.getCentreX()-point.x;
+                const auto phase=std::abs(offset)<=snapPixels ? 0 : juce::roundToInt(offset*360.f/bounds.getWidth());
+                mod.phaseDegrees=(juce::jlimit(-179,180,phase)+360)%360;
             }
         });
+        lastLfoPointer=event.position;
         return;
     }
     if (panel.shown.type!=Type::envelope || node<0 || node>=panel.shown.nodeCount) return;

@@ -313,6 +313,14 @@ static void testEditor() {
     graph->mouseDrag(mouse(centre,middle+3));
     CHECK(processor.modulators()[2].lfoBase==64);
 
+    graph->mouseDown(mouse(centre,middle));
+    graph->mouseDrag(mouse(centre-quarter,middle));
+    CHECK(processor.modulators()[2].phaseDegrees==90 && processor.modulators()[2].lfoBase==64);
+    CHECK(processor.modulators()[2].lfoRange==127);
+    graph->mouseDown(mouse(centre-quarter,middle));
+    graph->mouseDrag(mouse(centre+3,middle));
+    CHECK(processor.modulators()[2].phaseDegrees==0 && processor.modulators()[2].lfoBase==64);
+
     graph->mouseDown(mouse(centre,18));
     graph->mouseDrag(mouse(centre+quarter,18));
     CHECK(processor.modulators()[2].phaseDegrees==270);

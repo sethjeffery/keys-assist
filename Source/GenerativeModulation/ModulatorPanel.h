@@ -33,7 +33,7 @@ private:
         ModulatorPanel& panel;
         float valueY(double) const;
         juce::Point<float> rangePosition() const;
-        juce::Point<float> rangeGrabOffset,lastRangePointer;
+        juce::Point<float> lfoGrabOffset,lastLfoPointer;
         int snappedValue(float y,std::initializer_list<int>) const;
         int snappedTick(float x) const;
         enum class Handle { none, base, range };
